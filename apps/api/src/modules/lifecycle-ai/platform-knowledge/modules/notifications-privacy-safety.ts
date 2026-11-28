@@ -1,6 +1,6 @@
-import type { PlatformKnowledgeModule } from "../types.js";
+import type { PlatformKnowledgeModuleDraft } from "../types.js";
 
-export const NOTIFICATIONS_PRIVACY_SAFETY_MODULES: readonly PlatformKnowledgeModule[] = [
+export const NOTIFICATIONS_PRIVACY_SAFETY_MODULES: readonly PlatformKnowledgeModuleDraft[] = [
   {
     moduleId: "notifications",
     category: "notifications",
@@ -34,9 +34,9 @@ export const NOTIFICATIONS_PRIVACY_SAFETY_MODULES: readonly PlatformKnowledgeMod
     surfaces: ["notifications", "workspace"],
     relatedModuleIds: ["notifications", "collaboration"],
     content: [
-      "Reminders are time-aware or priority-related prompts for next steps — for example Collaboration Sessions",
+      "Reminders are next-step or deadline prompts — for example Collaboration Sessions",
       "or pending civic actions the Participant may still need to complete.",
-      "Reminders never vote, publish, send messages, or accept Commitments on anyone’s behalf.",
+      "Reminders never vote, publish, or accept Commitments on anyone’s behalf.",
       "Completed Reminders may move to Archive alongside completed Notifications.",
     ].join(" "),
   },
@@ -73,14 +73,29 @@ export const NOTIFICATIONS_PRIVACY_SAFETY_MODULES: readonly PlatformKnowledgeMod
     category: "media",
     label: "Media",
     topicLabel: "Media",
-    keywords: ["media", "cover", "image", "upload", "verification", "trusted media"],
-    surfaces: ["initiative", "initiatives", "archive"],
-    relatedModuleIds: ["safety", "initiatives"],
+    keywords: [
+      "media",
+      "cover image",
+      "profile image",
+      "avatar",
+      "upload",
+      "jpeg",
+      "gif",
+      "youtube",
+      "vimeo",
+    ],
+    surfaces: ["initiative", "initiatives", "profile", "blog"],
+    relatedModuleIds: ["safety", "initiatives", "blog_publishing"],
     content: [
-      "Initiatives and related surfaces may include cover media and other media assets.",
-      "Some media may require verification or moderation before it is trusted for public presentation.",
-      "The Assistant may explain that media can require verification; it must not describe internal moderation algorithms",
-      "or ways to bypass Safety checks.",
+      "Signed-in participants can upload a profile image, an Initiative cover image, and Blog images.",
+      "Profile images and Initiative cover images accept JPEG, PNG, and WEBP. A profile image is at most 2 MB. An Initiative cover image is at most 5 MB. The shortest side must be at least 128 pixels.",
+      "Blog images accept JPEG, PNG, WEBP, and GIF, and are at most 5 MB. A Blog cover can use a Blog image or an Initiative image upload.",
+      "An Initiative cover can instead be a YouTube or Vimeo link. The platform stores the provider and video id. It does not accept an uploaded video file on that cover.",
+      "A participant can remove an uploaded media item they are allowed to delete. Replacing a cover keeps the previous cover if the new upload fails.",
+      "Blog publications may also show an Integrity Media cover or external video when that publication is linked. That is not a general file upload.",
+      "Media resource logos are administrator uploads for media resources. They are not a participant profile image, Initiative cover, or Blog image, and the participant steps for uploading one are not part of this guidance.",
+      "Shared documents in conversations and collaboration are a separate upload from these images.",
+      "Do not describe storage credentials, upload internals, or a bypass of the type and size checks.",
     ].join(" "),
   },
   {
@@ -125,6 +140,7 @@ export const NOTIFICATIONS_PRIVACY_SAFETY_MODULES: readonly PlatformKnowledgeMod
       "It never publishes, votes, sends messages, edits stored drafts, accepts Commitments, or mutates civic records automatically.",
       "Suggestions require Participant review. Session history is temporary for the modal session and is not stored as Direct Messages.",
       "When platform knowledge does not support an answer, the Assistant must admit uncertainty rather than invent features.",
+      "This catalog is shared grounding for platform facts. It does not select an external model, and a missing fact is not permission to invent Humanity Union functionality.",
     ].join(" "),
   },
 ];

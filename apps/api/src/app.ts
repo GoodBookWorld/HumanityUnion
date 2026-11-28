@@ -38,6 +38,10 @@ import {
  * intentionally NOT mounted. Canonical Assistant HTTP surface only:
  */
 import { assistantRouter } from "./modules/lifecycle-ai/index.js";
+import {
+  assistantAdminAnalyticsRouter,
+  assistantAdminDiagnosticsRouter,
+} from "./modules/lifecycle-ai/assistant-admin.routes.js";
 import languageRouter from "./modules/language/language.routes.js";
 import { globalSearchRouter } from "./modules/global-search/index.js";
 import { platformStatisticsRouter } from "./modules/platform-statistics/index.js";
@@ -354,6 +358,8 @@ app.use("/api/v1/admin/public-choice", adminPublicChoiceRouter);
 app.use("/api/v1/admin/media-resources", adminMediaResourcesRouter);
 app.use("/api/v1/admin/country-people", adminCountryAffiliationRouter);
 app.use("/api/v1/admin/analytics", adminTrafficAnalyticsRouter);
+app.use("/api/v1/admin/analytics", assistantAdminAnalyticsRouter);
+app.use("/api/v1/admin/diagnostics", assistantAdminDiagnosticsRouter);
 app.use("/api/v1/public/analytics", publicTrafficAnalyticsRouter);
 app.use("/api/v1/auth", authRouter);
 app.use("/api/v1/auth/account-deletion", accountDeletionCancellationRouter);

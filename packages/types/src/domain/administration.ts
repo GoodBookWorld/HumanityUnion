@@ -190,7 +190,8 @@ export type AdministrationAuditAction =
   | "account.deletion.requested"
   | "account.deletion.confirmed"
   | "account.deletion.cancelled"
-  | "account.deletion.finalized";
+  | "account.deletion.finalized"
+  | "assistant.operational_settings.update";
 
 export interface AdministrationAuditRecord {
   readonly auditId: string;

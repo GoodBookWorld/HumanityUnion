@@ -7,7 +7,7 @@ import type {
   LifecycleAiAssistantSessionContext,
   LifecycleAiProviderDiagnostics,
 } from "@hu/types";
-import { INITIATIVE_LIFECYCLE_AI_ASSIST_OPERATIONS } from "@hu/types";
+import { DEFAULT_PLATFORM_LANGUAGE, INITIATIVE_LIFECYCLE_AI_ASSIST_OPERATIONS, normalizeLanguageCode } from "@hu/types";
 
 import type { RequestIdentity } from "../initiatives/identity/request-identity.types.js";
 import { getInitiativeById } from "../initiatives/initiative.store.js";
@@ -219,6 +219,10 @@ export async function requestLifecycleAiAssist(
     sourceContextSummary: providerContext.sourceContextSummary,
     platformKnowledgePrompt: retrievedKnowledge.promptBlock,
     platformKnowledgeVersion: retrievedKnowledge.platformKnowledgeVersion,
+    sourceContentLanguage: normalizeLanguageCode(
+      initiative.metadata?.language,
+      DEFAULT_PLATFORM_LANGUAGE,
+    ),
   };
 
   const prompt = buildLifecycleAiPrompt(providerRequestBase);

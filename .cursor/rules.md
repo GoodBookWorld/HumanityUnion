@@ -41,6 +41,16 @@ These rules apply to every future task inside the Humanity Union project.
 
 See `docs/BARREL_EXPORT_POLICY.md` for the full policy.
 
+## Assistant Knowledge Synchronization
+
+Every user-facing functionality change reviews `apps/api/src/modules/lifecycle-ai/platform-knowledge/`.
+
+The change updates the affected knowledge modules, including authoritative facts, workflow clauses, restrictions, and fact localization keys, or the change summary records why no knowledge update is required. Follow `docs/ASSISTANT_KNOWLEDGE_SYNCHRONIZATION.md` for ownership, source references, module revision, fact coverage, deprecation, localization keys, and validation.
+
+Do not describe planned or quarantined functionality as available. Do not add administrator procedures, credentials, or private records to the catalog.
+
+Future Assistant features must comply with `docs/HUMANITY_UNION_INTELLIGENCE_POLICY.md`. The policy is provider-independent. Policy changes require explicit approval, a version increment, review, and regression validation.
+
 ## Chat Agent Continuity
 
 AI recovery entry: `architecture/recovery/chat-agent/README.md`

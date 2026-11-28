@@ -8,10 +8,9 @@ let activeProvider: LifecycleAiProvider | null = null;
 /**
  * Resolves the configured Lifecycle AI provider.
  *
- * Product policy: there is NO silent fallback from Gemini → deterministic.
- * If `LIFECYCLE_AI_PROVIDER=gemini`, callers always receive
- * `GeminiLifecycleAiProvider` (which fails with a calm LifecycleAiError when
- * unavailable). Deterministic mode is selected only by explicit configuration.
+ * Product policy: deterministic mode is selected only by explicit configuration.
+ * A budget-limit or provider-failure fallback is applied by the Assistant
+ * service and recorded separately. This resolver does not swap providers.
  */
 export function resolveLifecycleAiProvider(): LifecycleAiProvider {
   if (activeProvider) {

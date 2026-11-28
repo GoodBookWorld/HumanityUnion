@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 import type {
@@ -36,7 +37,8 @@ export type BlogAuthoringAssistantField =
   | "socialTitle"
   | "socialDescription"
   | "structure"
-  | "clarity";
+  | "clarity"
+  | "note";
 
 interface PendingSuggestion {
   readonly suggestionId: string;
@@ -52,6 +54,7 @@ export interface BlogAuthoringAssistantPanelProps {
   readonly title: string;
   readonly excerpt: string;
   readonly content: string;
+  readonly originalLanguage: string;
   readonly optimization: BlogPublicationOptimization;
   readonly disabled?: boolean;
   readonly onApplyField: (input: {
@@ -135,6 +138,16 @@ const ACTIONS: readonly {
   },
 ];
 
+function resolveSuggestionField(
+  sectionId: string | null | undefined,
+  fallback: BlogAuthoringAssistantField,
+): BlogAuthoringAssistantField {
+  if (!sectionId || sectionId === "assistant") {
+    return "note";
+  }
+  return mapSectionToField(sectionId) ?? fallback;
+}
+
 function mapSectionToField(sectionId: string | null | undefined): BlogAuthoringAssistantField | null {
   switch (sectionId) {
     case "title":
@@ -184,31 +197,55 @@ function fieldLabel(field: BlogAuthoringAssistantField): string {
       return "Structure";
     case "clarity":
       return "Clarity";
+    case "note":
+      return "Note";
     default:
       return field;
   }
+}
+
+function isInsertableField(field: BlogAuthoringAssistantField): boolean {
+  return field !== "clarity" && field !== "structure" && field !== "note";
+}
+
+function boundPlainText(value: string, maxChars: number): string {
+  const trimmed = value.trim();
+  if (trimmed.length <= maxChars) {
+    return trimmed;
+  }
+  const marker = "\n…\n";
+  const room = Math.max(0, maxChars - marker.length);
+  const headLength = Math.ceil(room * 0.62);
+  const tailLength = Math.max(0, room - headLength);
+  return `${trimmed.slice(0, headLength).trimEnd()}${marker}${trimmed.slice(trimmed.length - tailLength).trimStart()}`;
 }
 
 function buildDraftExcerpt(input: {
   title: string;
   excerpt: string;
   content: string;
+  originalLanguage: string;
   optimization: BlogPublicationOptimization;
 }): string {
   const plainContent = input.content
+    .replace(/<\/p>/gi, "\n\n")
+    .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<[^>]*>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 6000);
-  return [
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  const header = [
     `title: ${input.title.trim() || "(untitled)"}`,
     `excerpt: ${input.excerpt.trim() || "(none)"}`,
+    `originalLanguage: ${input.originalLanguage.trim() || "en"}`,
     `seoTitle: ${input.optimization.seoTitle?.trim() || "(none)"}`,
     `seoDescription: ${input.optimization.seoDescription?.trim() || "(none)"}`,
     `socialTitle: ${input.optimization.socialTitle?.trim() || "(none)"}`,
     `socialDescription: ${input.optimization.socialDescription?.trim() || "(none)"}`,
-    `content:\n${plainContent || "(empty)"}`,
+    "content:",
   ].join("\n");
+  const room = Math.max(200, 3900 - header.length);
+  return `${header}\n${boundPlainText(plainContent, room) || "(empty)"}`;
 }
 
 export function BlogAuthoringAssistantPanel({
@@ -216,10 +253,12 @@ export function BlogAuthoringAssistantPanel({
   title,
   excerpt,
   content,
+  originalLanguage,
   optimization,
   disabled,
   onApplyField,
 }: BlogAuthoringAssistantPanelProps) {
+  const t = useTranslations("workspace.publishingPage");
   const assistant = useOptionalHumanityUnionAssistant();
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -228,10 +267,10 @@ export function BlogAuthoringAssistantPanel({
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    const excerptText = buildDraftExcerpt({ title, excerpt, content, optimization });
+    const excerptText = buildDraftExcerpt({ title, excerpt, content, originalLanguage, optimization });
     setLifecycleAiDraftExcerpt(BLOG_AUTHORING_ASSISTANT_STAGE_KEY, excerptText);
     return () => clearLifecycleAiDraftExcerpt(BLOG_AUTHORING_ASSISTANT_STAGE_KEY);
-  }, [title, excerpt, content, optimization]);
+  }, [title, excerpt, content, originalLanguage, optimization]);
 
   useEffect(() => {
     const onApply = (event: Event) => {
@@ -241,7 +280,7 @@ export function BlogAuthoringAssistantPanel({
       }
       const next: PendingSuggestion[] = detail.suggestions
         .map((suggestion) => {
-          const field = mapSectionToField(suggestion.targetSectionId) ?? "clarity";
+          const field = resolveSuggestionField(suggestion.targetSectionId, "note");
           return {
             suggestionId: suggestion.suggestionId,
             field,
@@ -276,7 +315,13 @@ export function BlogAuthoringAssistantPanel({
     try {
       const pagePath =
         typeof window !== "undefined" ? window.location.pathname : "/workspace/publishing/new";
-      const draftExcerpt = buildDraftExcerpt({ title, excerpt, content, optimization });
+      const draftExcerpt = buildDraftExcerpt({
+        title,
+        excerpt,
+        content,
+        originalLanguage,
+        optimization,
+      });
       const result: HumanityUnionAssistantAssistResult = await requestHumanityUnionAssistantAssist({
         surfaceId: "blog",
         pagePath,
@@ -284,6 +329,7 @@ export function BlogAuthoringAssistantPanel({
         targetSectionId: action.field,
         instructions: action.instructions,
         currentDraftExcerpt: draftExcerpt,
+        publicationLanguage: originalLanguage,
       });
 
       if (result.autoApplied || result.autoPublished) {
@@ -292,11 +338,12 @@ export function BlogAuthoringAssistantPanel({
 
       const rows: PendingSuggestion[] = result.suggestions
         .map((suggestion) => {
-          const field =
-            mapSectionToField(suggestion.targetSectionId) ??
-            (action.id === "social" && suggestion.targetSectionId === "socialDescription"
+          const field = resolveSuggestionField(
+            suggestion.targetSectionId,
+            action.id === "social" && suggestion.targetSectionId === "socialDescription"
               ? "socialDescription"
-              : action.field);
+              : action.field,
+          );
           return {
             suggestionId: suggestion.suggestionId,
             field,
@@ -419,7 +466,10 @@ export function BlogAuthoringAssistantPanel({
               <p className="hu-label">{row.label}</p>
               <p className="hu-caption">{row.provenanceNote}</p>
               <pre className="blog-authoring-assistant__proposal">{row.proposedText}</pre>
-              {confirmId === row.suggestionId ? (
+              {isInsertableField(row.field) ? null : (
+                <p className="hu-caption">{t("editor.helpers.editorialNotInserted")}</p>
+              )}
+              {isInsertableField(row.field) && confirmId === row.suggestionId ? (
                 <div className="blog-authoring-assistant__confirm">
                   <p className="hu-caption">
                     Large change — confirm before replacing your current {row.label.toLowerCase()}.
@@ -443,7 +493,7 @@ export function BlogAuthoringAssistantPanel({
                     </Button>
                   </div>
                 </div>
-              ) : (
+              ) : isInsertableField(row.field) ? (
                 <div className="hu-form-actions">
                   <Button
                     type="button"
@@ -463,6 +513,17 @@ export function BlogAuthoringAssistantPanel({
                   >
                     Replace
                   </Button>
+                  <Button
+                    type="button"
+                    variant="tertiary"
+                    className="hu-button--sm"
+                    onClick={() => dismissSuggestion(row.suggestionId)}
+                  >
+                    Dismiss
+                  </Button>
+                </div>
+              ) : (
+                <div className="hu-form-actions">
                   <Button
                     type="button"
                     variant="tertiary"

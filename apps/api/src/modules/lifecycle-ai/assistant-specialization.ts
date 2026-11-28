@@ -336,6 +336,22 @@ const SURFACE_SPECIALIZATIONS: Record<HumanityUnionAssistantSurfaceId, Assistant
     defaultOperations: PLATFORM_ORIENTATION_OPS,
     canApplySuggestionsToDraft: false,
   },
+  platform: {
+    featureLabel: "Humanity Union",
+    pageLabel: "Humanity Union",
+    specializationSummary:
+      "Answer general platform questions from verified knowledge. This page is not an Initiative and has no Lifecycle stage.",
+    instructionBlock:
+      "This is a general platform page. Do not assume an Initiative, a Lifecycle stage, or Author Mode. Answer from verified platform knowledge.",
+    suggestedQuestions: [
+      "What is Humanity Union?",
+      "How do I register?",
+      "How can I become an author?",
+    ],
+    stageId: null,
+    defaultOperations: PLATFORM_ORIENTATION_OPS,
+    canApplySuggestionsToDraft: false,
+  },
 };
 
 export function resolveAssistantSpecialization(

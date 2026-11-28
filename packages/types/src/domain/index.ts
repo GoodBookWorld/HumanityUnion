@@ -2199,6 +2199,15 @@ export {
 } from "./initiative-activity-areas.js";
 export type { InitiativeActivityAreaOption } from "./initiative-activity-areas.js";
 export type {
+  AssistantAnalyticsPeriod,
+  AssistantAnalyticsReport,
+  AssistantCountRow,
+  AssistantDiagnosticsFact,
+  AssistantDiagnosticsModule,
+  AssistantDiagnosticsView,
+  AssistantOperationalSettingsInput,
+} from "./assistant-admin-analytics.js";
+export type {
   TrafficAdminReport,
   TrafficAdminSummary,
   TrafficGeographyRow,

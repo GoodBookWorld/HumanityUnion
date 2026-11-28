@@ -46,9 +46,48 @@ interface InitiativeCollaborativeAnalysisFormProps {
   onTogglePreview: () => void;
 }
 
+const ANALYSIS_LOCAL_DRAFT_PREFIX = "hu:collaborative-analysis-draft:";
+
 function buildFormState(analysis: InitiativeCollaborativeAnalysis): AnalysisFormState {
   // 03C.5A — Author Mode never binds raw `{lifecycleStage:...}` tokens into inputs.
   return presentCollaborativeAnalysisForAuthorEditor(analysis);
+}
+
+function analysisDraftStorageKey(analysisId: string): string {
+  return `${ANALYSIS_LOCAL_DRAFT_PREFIX}${analysisId}`;
+}
+
+function readLocalAnalysisDraft(
+  analysis: InitiativeCollaborativeAnalysis,
+): AnalysisFormState | null {
+  if (typeof window === "undefined" || analysis.status !== "draft") {
+    return null;
+  }
+  try {
+    const raw = window.sessionStorage.getItem(analysisDraftStorageKey(analysis.analysisId));
+    if (!raw) {
+      return null;
+    }
+    const parsed = JSON.parse(raw) as { updatedAt?: string; fields?: Partial<AnalysisFormState> };
+    if (parsed.updatedAt !== analysis.updatedAt || !parsed.fields) {
+      return null;
+    }
+    const presented = buildFormState(analysis);
+    const next = { ...presented };
+    for (const key of ANALYSIS_FORM_SECTION_KEYS) {
+      const value = parsed.fields[key];
+      if (typeof value === "string") {
+        next[key] = value;
+      }
+    }
+    return next;
+  } catch {
+    return null;
+  }
+}
+
+function analysisFieldsDiffer(left: AnalysisFormState, right: AnalysisFormState): boolean {
+  return ANALYSIS_FORM_SECTION_KEYS.some((key) => left[key] !== right[key]);
 }
 
 function detailFromError(error: unknown, fallback: string): string {
@@ -78,16 +117,44 @@ export function InitiativeCollaborativeAnalysisForm({
 }: InitiativeCollaborativeAnalysisFormProps) {
   const t = useTranslations("initiativeExperience");
   const actions = useAuthorActionLabels();
-  const [form, setForm] = useState<AnalysisFormState>(() => buildFormState(analysis));
+  const [form, setForm] = useState<AnalysisFormState>(
+    () => readLocalAnalysisDraft(analysis) ?? buildFormState(analysis),
+  );
   const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const generatePhase = useSaveButtonPhase();
   const savePhase = useSaveButtonPhase();
   const publishPhase = useSaveButtonPhase();
 
   useEffect(() => {
-    setForm(buildFormState(analysis));
+    setForm(readLocalAnalysisDraft(analysis) ?? buildFormState(analysis));
     setMessage(null);
   }, [analysis]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    const key = analysisDraftStorageKey(analysis.analysisId);
+    const presented = buildFormState(analysis);
+    const dirty = analysis.status === "draft" && analysisFieldsDiffer(form, presented);
+    if (!dirty) {
+      window.sessionStorage.removeItem(key);
+      return;
+    }
+    window.sessionStorage.setItem(
+      key,
+      JSON.stringify({
+        updatedAt: analysis.updatedAt,
+        fields: Object.fromEntries(ANALYSIS_FORM_SECTION_KEYS.map((field) => [field, form[field]])),
+      }),
+    );
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [analysis, form]);
 
   useEffect(() => {
     setLifecycleAiDraftExcerpt(
@@ -121,13 +188,17 @@ export function InitiativeCollaborativeAnalysisForm({
           suggestions: detail.suggestions,
           knownKeys: ANALYSIS_FORM_SECTION_KEYS,
           fallbackKey: "summary",
+          mode: detail.mode,
         });
+        if (result.applied) {
+          queueMicrotask(() => {
+            setMessage({
+              tone: "success",
+              text: t("author.analysis.messages.aiApplied"),
+            });
+          });
+        }
         return result.applied ? result.next : current;
-      });
-
-      setMessage({
-        tone: "success",
-        text: t("author.analysis.messages.aiApplied"),
       });
     }
 

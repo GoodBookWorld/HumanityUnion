@@ -4,6 +4,7 @@ import type {
   InitiativeLifecycleProfile,
   InitiativeLifecycleStageId,
 } from "@hu/types";
+import { resolveInitiativeLifecycleProfile } from "@hu/types";
 import { getInitiativeLifecycleStageDefinition } from "@hu/types";
 
 import { buildInitiativeAnalysisSourceSnapshot } from "../initiative-collaborative-analysis/initiative-analysis-source-snapshot.service.js";
@@ -290,7 +291,7 @@ export async function buildLifecycleAiProviderContext(input: {
    */
   readonly petitionWorkingDraft?: PetitionWorkingDraft;
 }): Promise<LifecycleAiAllowedProviderContext> {
-  const lifecycleProfile = (input.initiative.lifecycleProfile ?? "STANDARD") as InitiativeLifecycleProfile;
+  const lifecycleProfile = resolveInitiativeLifecycleProfile(input.initiative.lifecycleProfile);
   const sources = await resolveStageSources(
     input.stageId,
     input.initiative.initiativeId,

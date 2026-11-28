@@ -1,6 +1,6 @@
-import type { PlatformKnowledgeModule } from "../types.js";
+import type { PlatformKnowledgeModuleDraft } from "../types.js";
 
-export const INITIATIVES_COLLABORATION_MODULES: readonly PlatformKnowledgeModule[] = [
+export const INITIATIVES_COLLABORATION_MODULES: readonly PlatformKnowledgeModuleDraft[] = [
   {
     moduleId: "initiatives",
     category: "initiatives",
@@ -16,17 +16,97 @@ export const INITIATIVES_COLLABORATION_MODULES: readonly PlatformKnowledgeModule
       "cover",
       "public initiative",
       "author workspace",
+      "create an initiative",
+      "start new initiative",
     ],
     surfaces: ["initiatives", "initiative", "workspace", "discussion", "analysis"],
-    relatedModuleIds: ["discussion", "allies", "lifecycle_overview"],
-    content: [
-      "An Initiative is the sole canonical civic root on Humanity Union. Lifecycle artifacts require valid Initiative ancestry.",
-      "The Author (steward) owns drafting responsibility for Author Workspace content.",
-      "Draft work remains private until the Author publishes. Publish makes a version publicly visible and starts public consequences for that stage.",
-      "Public Initiatives may show Discussion, support signals, cover media, Active Allies, and Lifecycle stage results according to publication state.",
-      "Public/private presentation boundaries: Author Workspace is private drafting; Public Preview inspects public appearance;",
-      "Public Viewer shows published results. Allies do not receive Author Workspace editing controls.",
-    ].join(" "),
+    relatedModuleIds: ["discussion", "allies", "lifecycle_overview", "public_choice"],
+    labelKeys: [
+      "workspace.home.quickActions.create-initiative",
+      "initiativeExperience.manage.createHeading",
+      "initiativeExperience.manage.actions.saveDraft",
+      "initiativeExperience.manage.actions.publish",
+    ],
+    factCoverage: "authoritative",
+    workflows: [
+      {
+        workflowId: "create_initiative",
+        intentId: "explain_initiatives",
+        authentication: "authenticated",
+        audiences: ["participant"],
+        startRoute: "/initiatives/create",
+        labelKeys: [
+          "initiativeExperience.manage.lifecycleRoute.standard.title",
+          "initiativeExperience.manage.lifecycleRoute.publicChoice.title",
+          "initiativeExperience.manage.actions.saveDraft",
+          "initiativeExperience.manage.actions.publish",
+        ],
+        steps: [
+          { clauseId: "open_form", text: "Sign in. Open Create New Initiative at /initiatives/create, or open Start New Initiative on Workspace Initiatives at /workspace/initiatives. Both show the same embedded form." },
+          { clauseId: "choose_route", text: "Enter a title and short description, then choose a Lifecycle route: Standard Initiative or Public Choice." },
+          { clauseId: "public_choice_country", text: "Public Choice requires a country. A news article can be attached when the create link includes that article, and it can be removed before publication." },
+          { clauseId: "save_or_publish", text: "Choose Save Draft to keep a private draft, or Publish Initiative to create the draft if needed and publish it." },
+          { clauseId: "similar_notice", text: "If similar Initiatives are found, review them and continue only if you still want to publish. The overlap notice does not block creation." },
+        ],
+        result: { clauseId: "draft_or_published", text: "A saved draft stays with the steward. A published Initiative opens at /initiatives/public/{initiativeId}#manage." },
+        restrictions: [
+          { clauseId: "visitor_sign_in", text: "A visitor who is not signed in sees Log in and Create account, with a return to /initiatives/create." },
+          { clauseId: "no_other_route", text: "There is no separate creation route beyond /initiatives/create and the embedded Workspace form." },
+          { clauseId: "assistant_never_creates", text: "The Assistant never creates or publishes an Initiative." },
+        ],
+      },
+    ],
+    facts: [
+      { factId: "initiatives.civic_root", kind: "definition", statement: "An Initiative is the sole canonical civic root on Humanity Union. Lifecycle artifacts require valid Initiative ancestry." },
+      {
+        factId: "initiatives.create_locations",
+        kind: "route",
+        statement: "A signed-in participant creates one at /initiatives/create or from Start New Initiative in Workspace Initiatives. The form is embedded on those pages.",
+        workflowId: "create_initiative",
+        route: "/initiatives/create",
+        requiresFactIds: ["initiatives.no_other_route", "initiatives.assistant_never_creates", "initiatives.open_form"],
+      },
+      {
+        factId: "initiatives.route_choice",
+        kind: "procedure",
+        statement: "The form asks for a Standard Initiative or a Public Choice route before Save Draft or Publish Initiative.",
+        workflowId: "create_initiative",
+        requiresFactIds: ["initiatives.choose_route"],
+      },
+      {
+        factId: "initiatives.steward_owns_draft",
+        kind: "permission",
+        statement: "The Author (steward) owns drafting responsibility for Author Workspace content.",
+        workflowId: "create_initiative",
+        requiresFactIds: ["initiatives.draft_or_published"],
+      },
+      {
+        factId: "initiatives.private_until_publish",
+        kind: "restriction",
+        statement: "Draft work remains private until the Author publishes. Publish makes a version publicly visible and starts public consequences for that stage.",
+        workflowId: "create_initiative",
+        requiresFactIds: ["initiatives.draft_or_published", "initiatives.save_or_publish"],
+      },
+      {
+        factId: "initiatives.public_presentation",
+        kind: "definition",
+        statement: "Public Initiatives may show Discussion, support signals, cover media, Active Allies, and Lifecycle stage results according to publication state.",
+      },
+      {
+        factId: "initiatives.presentation_boundaries",
+        kind: "restriction",
+        statement: "Public/private presentation boundaries: Author Workspace is private drafting; Public Preview inspects public appearance; Public Viewer shows published results. Allies do not receive Author Workspace editing controls.",
+      },
+      { factId: "initiatives.open_form", kind: "procedure", workflowId: "create_initiative", clauseId: "open_form", route: "/initiatives/create", requiresFactIds: ["initiatives.visitor_sign_in", "initiatives.no_other_route"] },
+      { factId: "initiatives.choose_route", kind: "procedure", workflowId: "create_initiative", clauseId: "choose_route" },
+      { factId: "initiatives.public_choice_country", kind: "restriction", workflowId: "create_initiative", clauseId: "public_choice_country" },
+      { factId: "initiatives.save_or_publish", kind: "procedure", workflowId: "create_initiative", clauseId: "save_or_publish", requiresFactIds: ["initiatives.assistant_never_creates"] },
+      { factId: "initiatives.similar_notice", kind: "definition", workflowId: "create_initiative", clauseId: "similar_notice" },
+      { factId: "initiatives.draft_or_published", kind: "route", workflowId: "create_initiative", clauseId: "draft_or_published", route: "/initiatives/public/{initiativeId}" },
+      { factId: "initiatives.visitor_sign_in", kind: "restriction", workflowId: "create_initiative", clauseId: "visitor_sign_in", route: "/initiatives/create" },
+      { factId: "initiatives.no_other_route", kind: "restriction", workflowId: "create_initiative", clauseId: "no_other_route", route: "/initiatives/create" },
+      { factId: "initiatives.assistant_never_creates", kind: "restriction", workflowId: "create_initiative", clauseId: "assistant_never_creates" },
+    ],
   },
   {
     moduleId: "discussion",
@@ -74,6 +154,9 @@ export const INITIATIVES_COLLABORATION_MODULES: readonly PlatformKnowledgeModule
       "Accepted collaboration yields Active Ally status for that Initiative’s team context.",
       "Collaboration tools may include Direct Messaging, Initiative Group Chat / Collaboration Channel,",
       "Collaboration Sessions, and Shared Documents for coordination.",
+      "Shared Documents accept PDF, PNG, JPG, JPEG, WEBP, TXT, DOCX, XLSX, PPTX, ODT, ODS, and ODP, up to 20 MB.",
+      "A conversation member can upload, replace, download, or remove a document in that direct conversation. On an Initiative collaboration channel or session, the Author or an Active Ally can do the same.",
+      "Each document shows a participant-facing status: Verified, Could not be automatically verified, Rejected, or Blocked.",
       "These tools support work; they do not replace Lifecycle publication steps or vote on behalf of anyone.",
     ].join(" "),
   },
@@ -85,6 +168,7 @@ export const INITIATIVES_COLLABORATION_MODULES: readonly PlatformKnowledgeModule
     keywords: [
       "active ally",
       "active allies",
+      "edit author workspace",
       "ally",
       "allies",
       "collaborator",

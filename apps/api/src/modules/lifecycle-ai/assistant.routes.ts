@@ -14,11 +14,13 @@ import {
   toLifecycleAiPublicMessage,
 } from "./lifecycle-ai.errors.js";
 import { assistantAssistRateLimiter } from "./assistant-rate-limit.js";
+import { anonymousAssistantAssistAllowed, anonymousAssistantSessionAllowed } from "./assistant-page-context.js";
 import {
   getHumanityUnionAssistantSessionContext,
   requestHumanityUnionAssistantAssist,
   type PlatformAssistantAssistBody,
 } from "./platform-assistant.service.js";
+import type { RequestIdentity } from "../initiatives/identity/request-identity.types.js";
 
 /**
  * Canonical Humanity Union Assistant HTTP surface (Pack 02).
@@ -46,14 +48,19 @@ function handleServiceError(res: Response, error: unknown): void {
   res.status(resolveLifecycleAiHttpStatus(error)).json(createFailureResponse(message));
 }
 
+function anonymousAssistantIdentity(): RequestIdentity {
+  return { participantId: "" };
+}
+
 assistantRouter.get("/session-context", authenticationMiddleware, async (req, res) => {
-  if (!req.auth?.id) {
+  const pagePath = typeof req.query.pagePath === "string" ? req.query.pagePath : undefined;
+  if (!req.auth?.id && !anonymousAssistantSessionAllowed(pagePath)) {
     res.status(401).json(createFailureResponse("Authentication required."));
     return;
   }
 
   try {
-    const identity = await resolveRequestIdentity(req);
+    const identity = req.auth?.id ? await resolveRequestIdentity(req) : anonymousAssistantIdentity();
     const surfaceRaw = typeof req.query.surfaceId === "string" ? req.query.surfaceId : "";
     const initiativeId =
       typeof req.query.initiativeId === "string" ? req.query.initiativeId : undefined;
@@ -61,7 +68,6 @@ assistantRouter.get("/session-context", authenticationMiddleware, async (req, re
       typeof req.query.stageId === "string"
         ? (req.query.stageId as InitiativeLifecycleStageId)
         : undefined;
-    const pagePath = typeof req.query.pagePath === "string" ? req.query.pagePath : undefined;
 
     if (!isHumanityUnionAssistantSurfaceId(surfaceRaw)) {
       res.status(400).json(createFailureResponse("This Assistant request could not be completed."));
@@ -86,16 +92,25 @@ assistantRouter.post(
   authenticationMiddleware,
   assistantAssistRateLimiter,
   async (req, res) => {
-  if (!req.auth?.id) {
+  const body = req.body as PlatformAssistantAssistBody;
+  if (
+    !req.auth?.id &&
+    !anonymousAssistantAssistAllowed({
+      pagePath: body?.pagePath,
+      operation: body?.operation,
+      draftId: body?.draftId,
+      currentDraftExcerpt: body?.currentDraftExcerpt,
+    })
+  ) {
     res.status(401).json(createFailureResponse("Authentication required."));
     return;
   }
 
   try {
-    const body = req.body as PlatformAssistantAssistBody;
     // HU-LC-05C.4B.2 — a Petition working draft needs a verified, non-bootstrap Participant.
-    const identity =
-      body?.draftId !== undefined && body?.draftId !== null
+    const identity = !req.auth?.id
+      ? anonymousAssistantIdentity()
+      : body?.draftId !== undefined && body?.draftId !== null
         ? await resolvePetitionMutationActor(req)
         : await resolveRequestIdentity(req);
 

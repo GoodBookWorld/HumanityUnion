@@ -4,16 +4,27 @@ import type {
   InitiativePublicImpactReportSectionId,
 } from "@hu/types";
 
-import { getLifecycleAiStageApplyContract } from "./lifecycle-ai-stage-apply-contract";
+import type { LifecycleAiSuggestionApplyMode } from "./lifecycle-ai-suggestion-events";
 
 /**
  * Lifecycle Staging Fix 03 / 03B — pure Apply contract for Author forms.
  *
  * Suggestions never auto-apply; the Author must invoke this after reviewing.
- * Field-level suggestions update only matching keys; whole-document mode
- * applies every known Section id present in the suggestion list (multiple
- * fields). Unscoped advisory without section ids lands on fallback only.
+ * Field-level suggestions update only known, non-forbidden section ids.
+ * Apply appends to that field. Replace overwrites it.
+ * Unscoped, unknown, and forbidden text is never written.
  */
+
+function mergeSuggestionText(
+  existing: string,
+  text: string,
+  mode: LifecycleAiSuggestionApplyMode | undefined,
+): string {
+  if (mode === "apply" && existing.trim()) {
+    return `${existing.trim()}\n\n${text}`;
+  }
+  return text;
+}
 
 export interface ApplyLifecycleAiSuggestionsResult<T extends { [K in keyof T]: string }> {
   readonly next: T;
@@ -30,6 +41,7 @@ export function applyLifecycleAiSuggestionsToFields<T extends { [K in keyof T]: 
   readonly knownKeys: readonly (keyof T & string)[];
   readonly fallbackKey: keyof T & string;
   readonly forbiddenKeys?: readonly string[];
+  readonly mode?: LifecycleAiSuggestionApplyMode;
 }): ApplyLifecycleAiSuggestionsResult<T> {
   const known = new Set<string>(input.knownKeys);
   const forbidden = new Set(input.forbiddenKeys ?? []);
@@ -49,8 +61,9 @@ export function applyLifecycleAiSuggestionsToFields<T extends { [K in keyof T]: 
     }
 
     const key = sectionId as keyof T & string;
-    if (next[key] !== text) {
-      (next as Record<string, string>)[key] = text;
+    const merged = mergeSuggestionText(String(next[key] ?? ""), text, input.mode);
+    if (next[key] !== merged) {
+      (next as Record<string, string>)[key] = merged;
       if (!changedKeys.includes(key)) {
         changedKeys.push(key);
       }
@@ -62,28 +75,7 @@ export function applyLifecycleAiSuggestionsToFields<T extends { [K in keyof T]: 
     return { next, applied: changedKeys.length > 0, changedKeys };
   }
 
-  const advisory = input.suggestions
-    .map((item) => item.suggestedText.trim())
-    .filter(Boolean)
-    .join("\n\n");
-
-  if (!advisory) {
-    return { next: input.current, applied: false, changedKeys: [] };
-  }
-
-  const fallback = input.fallbackKey;
-  if (forbidden.has(String(fallback))) {
-    return { next: input.current, applied: false, changedKeys: [] };
-  }
-
-  const existing = String(next[fallback] ?? "").trim();
-  const merged = existing ? `${existing}\n\n${advisory}` : advisory;
-  if (merged === next[fallback]) {
-    return { next: input.current, applied: false, changedKeys: [] };
-  }
-
-  (next as Record<string, string>)[fallback] = merged;
-  return { next, applied: true, changedKeys: [fallback] };
+  return { next: input.current, applied: false, changedKeys: [] };
 }
 
 export interface ApplyPublicImpactAiSuggestionsResult {
@@ -95,8 +87,7 @@ export interface ApplyPublicImpactAiSuggestionsResult {
 
 /**
  * Public Impact sections apply — only matching sectionIds update; unrelated
- * sections stay untouched. Whole-document mode fills every targeted section.
- * Unscoped advisory without section ids lands on executive_summary only.
+ * sections stay untouched. Unscoped advisory is not written.
  */
 export function applyLifecycleAiSuggestionsToPublicImpactSections(input: {
   readonly sections: readonly InitiativePublicImpactReportSection[];
@@ -105,8 +96,8 @@ export function applyLifecycleAiSuggestionsToPublicImpactSections(input: {
     "targetSectionId" | "suggestedText"
   >[];
   readonly title: string;
+  readonly mode?: LifecycleAiSuggestionApplyMode;
 }): ApplyPublicImpactAiSuggestionsResult {
-  const contract = getLifecycleAiStageApplyContract("public_impact");
   const knownIds = new Set(input.sections.map((section) => section.sectionId));
   let title = input.title;
   const sections: InitiativePublicImpactReportSection[] = input.sections.map((section) => ({
@@ -124,7 +115,7 @@ export function applyLifecycleAiSuggestionsToPublicImpactSections(input: {
 
     const sectionId = suggestion.targetSectionId?.trim();
     if (sectionId === "title") {
-      title = text;
+      title = mergeSuggestionText(title, text, input.mode);
       if (!changedSectionIds.includes("title")) {
         changedSectionIds.push("title");
       }
@@ -136,7 +127,8 @@ export function applyLifecycleAiSuggestionsToPublicImpactSections(input: {
       const index = sections.findIndex((section) => section.sectionId === sectionId);
       if (index >= 0) {
         const current = sections[index]!;
-        sections[index] = { ...current, body: text };
+        const body = mergeSuggestionText(current.body, text, input.mode);
+        sections[index] = { ...current, body };
         if (!changedSectionIds.includes(sectionId)) {
           changedSectionIds.push(sectionId);
         }
@@ -154,37 +146,12 @@ export function applyLifecycleAiSuggestionsToPublicImpactSections(input: {
     };
   }
 
-  const advisory = input.suggestions
-    .map((item) => item.suggestedText.trim())
-    .filter(Boolean)
-    .join("\n\n");
-
-  if (!advisory) {
-    return {
-      title: input.title,
-      sections,
-      applied: false,
-      changedSectionIds: [],
-    };
-  }
-
-  const fallback = contract?.fallbackKey ?? "executive_summary";
-  const index = sections.findIndex((section) => section.sectionId === fallback);
-  if (index >= 0) {
-    const current = sections[index]!;
-    const merged = current.body.trim() ? `${current.body.trim()}\n\n${advisory}` : advisory;
-    sections[index] = { ...current, body: merged };
-    return {
-      title,
-      sections,
-      applied: true,
-      changedSectionIds: [fallback],
-    };
-  }
-
   return {
-    title,
-    sections,
+    title: input.title,
+    sections: input.sections.map((section) => ({
+      ...section,
+      evidenceReferences: [...section.evidenceReferences],
+    })),
     applied: false,
     changedSectionIds: [],
   };
@@ -220,6 +187,7 @@ export function applyLifecycleAiSuggestionsToCandidateCollection<
   readonly fallbackKey: keyof TPackage & string;
   /** Maps AI section id → candidate form key (e.g. milestoneTitle → title). */
   readonly candidateKeyAliases?: Readonly<Record<string, keyof TCandidate & string>>;
+  readonly mode?: LifecycleAiSuggestionApplyMode;
 }): ApplyCandidateCollectionResult<TPackage, TCandidate> {
   const forbidden = new Set(input.forbiddenKeys ?? []);
   const packageKnown = new Set<string>(input.packageKeys);
@@ -243,8 +211,9 @@ export function applyLifecycleAiSuggestionsToCandidateCollection<
 
     if (packageKnown.has(sectionId)) {
       const key = sectionId as keyof TPackage & string;
-      if (packageFields[key] !== text) {
-        (packageFields as Record<string, string>)[key] = text;
+      const merged = mergeSuggestionText(String(packageFields[key] ?? ""), text, input.mode);
+      if (packageFields[key] !== merged) {
+        (packageFields as Record<string, string>)[key] = merged;
         if (!changedKeys.includes(key)) {
           changedKeys.push(key);
         }
@@ -259,8 +228,9 @@ export function applyLifecycleAiSuggestionsToCandidateCollection<
 
     if (candidateKey && candidates.length > 0) {
       const first = candidates[0]!;
-      if (first[candidateKey] !== text) {
-        (first as Record<string, string>)[candidateKey] = text;
+      const merged = mergeSuggestionText(String(first[candidateKey] ?? ""), text, input.mode);
+      if (first[candidateKey] !== merged) {
+        (first as Record<string, string>)[candidateKey] = merged;
         candidates[0] = first;
         const changed = `candidate.0.${String(candidateKey)}`;
         if (!changedKeys.includes(changed)) {
@@ -280,29 +250,10 @@ export function applyLifecycleAiSuggestionsToCandidateCollection<
     };
   }
 
-  const advisory = input.suggestions
-    .map((item) => item.suggestedText.trim())
-    .filter(Boolean)
-    .join("\n\n");
-
-  if (!advisory || forbidden.has(String(input.fallbackKey))) {
-    return {
-      packageFields: input.packageFields,
-      candidates: input.candidates.map((candidate) => ({ ...candidate })),
-      applied: false,
-      changedKeys: [],
-    };
-  }
-
-  const fallback = input.fallbackKey;
-  const existing = String(packageFields[fallback] ?? "").trim();
-  const merged = existing ? `${existing}\n\n${advisory}` : advisory;
-  (packageFields as Record<string, string>)[fallback] = merged;
-
   return {
-    packageFields,
-    candidates,
-    applied: true,
-    changedKeys: [fallback],
+    packageFields: input.packageFields,
+    candidates: input.candidates.map((candidate) => ({ ...candidate })),
+    applied: false,
+    changedKeys: [],
   };
 }

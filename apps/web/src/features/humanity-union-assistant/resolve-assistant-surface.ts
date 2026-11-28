@@ -2,6 +2,7 @@ import type {
   HumanityUnionAssistantSurfaceId,
   InitiativeLifecycleStageId,
 } from "@hu/types";
+import { parsePublicSeoLocalePrefixedPath } from "@hu/types";
 
 export interface ResolvedAssistantLaunchContext {
   readonly surfaceId: HumanityUnionAssistantSurfaceId;
@@ -112,7 +113,10 @@ export function resolveAssistantLaunchContext(
   pathname: string,
   hash = "",
 ): ResolvedAssistantLaunchContext {
-  const path = pathname.replace(/\/+$/, "") || "/";
+  const rawPath = pathname.replace(/\/+$/, "") || "/";
+  const path =
+    (parsePublicSeoLocalePrefixedPath(rawPath)?.localeFreePath ?? rawPath).replace(/\/+$/, "") ||
+    "/";
   const normalizedHash = hash.replace(/^#/, "").trim().toLowerCase();
 
   if (path === "/workspace" || path === "/workspace/home") {
@@ -162,11 +166,11 @@ export function resolveAssistantLaunchContext(
     return standalone;
   }
 
-  if (path.startsWith("/initiatives") || path === "/") {
+  if (path.startsWith("/initiatives")) {
     return { surfaceId: "initiatives" };
   }
 
-  if (path.includes("archive") || path.startsWith("/knowledge")) {
+  if (path.includes("/archive") || path.endsWith("/archive")) {
     return { surfaceId: "archive" };
   }
 
@@ -179,8 +183,7 @@ export function resolveAssistantLaunchContext(
     return { surfaceId: "blog" };
   }
 
-  // Guest / public fallback — platform orientation, never private context.
-  return { surfaceId: "initiatives" };
+  return { surfaceId: "platform" };
 }
 
 /** Catalog key under `initiativeExperience` for Workspace widget blurbs. */

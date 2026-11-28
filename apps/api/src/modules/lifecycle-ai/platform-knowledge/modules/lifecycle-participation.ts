@@ -1,11 +1,34 @@
-import type { PlatformKnowledgeModule } from "../types.js";
+import {
+  getInitiativeLifecycleStageDefinition,
+  getLifecycleStageRouteForProfile,
+  type InitiativeLifecycleProfile,
+  type InitiativeLifecycleStageId,
+} from "@hu/types";
+
+import type { PlatformKnowledgeModuleDraft } from "../types.js";
+
+function routeSentence(profile: InitiativeLifecycleProfile): string {
+  return getLifecycleStageRouteForProfile(profile)
+    .map((stageId) => getInitiativeLifecycleStageDefinition(stageId)?.label ?? stageId)
+    .join(" → ");
+}
+
+function standardNextLabel(stageId: InitiativeLifecycleStageId): string {
+  const route = getLifecycleStageRouteForProfile("STANDARD");
+  const index = route.indexOf(stageId);
+  const next = index >= 0 ? route[index + 1] : undefined;
+  if (!next) {
+    return "no further STANDARD stage";
+  }
+  return getInitiativeLifecycleStageDefinition(next)?.label ?? next;
+}
 
 function stageKnowledge(input: {
   readonly moduleId: string;
   readonly label: string;
   readonly topicLabel: string;
   readonly keywords: readonly string[];
-  readonly surfaces: PlatformKnowledgeModule["surfaces"];
+  readonly surfaces: PlatformKnowledgeModuleDraft["surfaces"];
   readonly purpose: string;
   readonly input: string;
   readonly output: string;
@@ -14,8 +37,11 @@ function stageKnowledge(input: {
   readonly assistantRole: string;
   readonly publicationMeaning: string;
   readonly nextStage: string;
+  readonly stageId?: InitiativeLifecycleStageId;
   readonly relatedModuleIds?: readonly string[];
-}): PlatformKnowledgeModule {
+}): PlatformKnowledgeModuleDraft {
+  const stage = input.stageId ? getInitiativeLifecycleStageDefinition(input.stageId) : null;
+  const nextStage = input.stageId ? standardNextLabel(input.stageId) : input.nextStage;
   return {
     moduleId: input.moduleId,
     category: input.moduleId === "civic_archive" ? "civic_archive" : "lifecycle",
@@ -24,6 +50,8 @@ function stageKnowledge(input: {
     keywords: input.keywords,
     surfaces: input.surfaces,
     relatedModuleIds: input.relatedModuleIds,
+    stageIds: input.stageId ? [input.stageId] : undefined,
+    lifecycleProfiles: input.stageId ? ["STANDARD"] : undefined,
     content: [
       `According to the current Initiative Lifecycle — ${input.label}:`,
       `Purpose: ${input.purpose}`,
@@ -33,13 +61,23 @@ function stageKnowledge(input: {
       `Participant role: ${input.participantRole}`,
       `AI Assistant role: ${input.assistantRole}`,
       `Publication meaning: ${input.publicationMeaning}`,
-      `Next stage: ${input.nextStage}`,
+      stage
+        ? `Author Mode applies: ${stage.authorModeApplies ? "yes" : "no"}. Unpublished draft on this stage: ${stage.supportsDraft ? "yes" : "no"}. Formal publication event: ${stage.supportsPublication ? "yes" : "no"}.`
+        : null,
+      input.stageId
+        ? nextStage === "no further STANDARD stage"
+          ? "On the STANDARD profile, this is the last stage."
+          : `On the STANDARD profile, the next stage is ${nextStage}.`
+        : `Next stage: ${input.nextStage}`,
+      "PUBLIC_CHOICE uses a shorter route: Initiative → Discussion → Collective Decision → Civic Archive. Stages that are not on that route are not steps of a Public Choice Initiative.",
       "This knowledge explains the stage. Stage Intelligence instructions (separate) tell the Assistant how to help within Author Workspace drafting.",
-    ].join("\n"),
+    ]
+      .filter((line): line is string => line !== null)
+      .join("\n"),
   };
 }
 
-export const LIFECYCLE_PARTICIPATION_MODULES: readonly PlatformKnowledgeModule[] = [
+export const LIFECYCLE_PARTICIPATION_MODULES: readonly PlatformKnowledgeModuleDraft[] = [
   {
     moduleId: "lifecycle_overview",
     category: "lifecycle",
@@ -49,18 +87,22 @@ export const LIFECYCLE_PARTICIPATION_MODULES: readonly PlatformKnowledgeModule[]
       "lifecycle",
       "stages",
       "initiative lifecycle",
+      "author mode",
       "overview",
       "sequence",
       "ordered stages",
     ],
     surfaces: "all",
-    relatedModuleIds: ["initiatives"],
+    relatedModuleIds: ["initiatives", "public_choice", "lifecycle_revision"],
+    lifecycleProfiles: ["STANDARD", "PUBLIC_CHOICE"],
     content: [
-      "According to the current Initiative Lifecycle, stages advance in this order:",
-      "Initiative → Discussion → Collaborative Analysis → Improvement Proposals → Revision → Petition →",
-      "Decision Session → Collective Decision → Implementation Commitments → Implementation Tracking →",
-      "Official Responses → Public Impact → Civic Archive.",
-      "Each published stage creates a public civic record the Author remains responsible for.",
+      "Initiative is both the civic root and the first registry stage.",
+      "Two Lifecycle profiles use the same stage registry. A missing profile resolves to STANDARD.",
+      `STANDARD route: ${routeSentence("STANDARD")}.`,
+      `PUBLIC_CHOICE route: ${routeSentence("PUBLIC_CHOICE")}.`,
+      "User-facing Public Choice wording Create, Discussion, Vote, Result, and Archive projects that shorter route. Result is the Collective Decision projection, not a new stage.",
+      "Revision is version history. It is not a navigable stage on either route.",
+      "Author Mode does not apply to the Initiative or Discussion registry stages. It can apply from Collaborative Analysis onward.",
       "Stages build on earlier work; later stages must not invent earlier evidence that was never published.",
     ].join(" "),
   },
@@ -73,11 +115,14 @@ export const LIFECYCLE_PARTICIPATION_MODULES: readonly PlatformKnowledgeModule[]
     purpose: "Establish the civic root: problem, intent, and public identity of the Initiative.",
     input: "Author intent, title, description, metadata, optional cover media.",
     output: "A published Initiative others can find, discuss, and follow through the Lifecycle.",
-    authorRole: "Drafts and publishes the Initiative; remains responsible for published wording.",
+    authorRole:
+      "The steward owns the Initiative record. Author Mode does not apply to this registry stage.",
     participantRole: "May view public Initiatives, Support/Do Not Support, and join Discussion when available.",
     assistantRole: "Explain Initiative structure, drafting clarity, and Lifecycle navigation — never publish.",
-    publicationMeaning: "The Initiative becomes publicly visible as the civic root.",
+    publicationMeaning:
+      "The Initiative record is the civic root. This registry stage does not add a second draft/publish cycle on top of that record.",
     nextStage: "Discussion",
+    stageId: "initiative",
     relatedModuleIds: ["initiatives", "lifecycle_overview"],
   }),
   stageKnowledge({
@@ -86,14 +131,16 @@ export const LIFECYCLE_PARTICIPATION_MODULES: readonly PlatformKnowledgeModule[]
     topicLabel: "Discussion",
     keywords: ["discussion stage"],
     surfaces: ["discussion", "initiative"],
-    purpose: "Collect constructive civic conversation, evidence signals, and proposal candidates.",
+    purpose:
+      "Collect constructive civic conversation, evidence signals, and proposal candidates. On PUBLIC_CHOICE, Discussion continues to Collective Decision rather than Collaborative Analysis.",
     input: "Published Initiative context and Participant comments.",
     output: "Discussion record with Helpful/Not Helpful signals and proposal-marked contributions.",
     authorRole: "Hosts and moderates within platform rules; may later synthesize Discussion in Analysis.",
     participantRole: "Contribute comments; mark helpfulness; express Ready to Collaborate when offered.",
     assistantRole: "Help draft constructive comments and clarify Discussion norms — never invent quotes.",
     publicationMeaning: "Comments and signals become part of the Initiative’s public conversation record.",
-    nextStage: "Collaborative Analysis",
+    nextStage: "Collaborative Analysis on STANDARD; Collective Decision on PUBLIC_CHOICE",
+    stageId: "discussion",
     relatedModuleIds: ["discussion", "lifecycle_overview"],
   }),
   stageKnowledge({
@@ -116,6 +163,7 @@ export const LIFECYCLE_PARTICIPATION_MODULES: readonly PlatformKnowledgeModule[]
     assistantRole: "Help separate evidence vs opinion, spot gaps, and improve clarity — never auto-publish.",
     publicationMeaning: "Analysis becomes a public synthesis others can cite in later stages.",
     nextStage: "Improvement Proposals",
+    stageId: "analysis",
     relatedModuleIds: ["lifecycle_overview", "discussion"],
   }),
   stageKnowledge({
@@ -125,48 +173,38 @@ export const LIFECYCLE_PARTICIPATION_MODULES: readonly PlatformKnowledgeModule[]
     keywords: ["improvement proposals", "proposal", "proposals"],
     surfaces: ["proposal"],
     purpose: "Capture concrete improvement options grounded in Analysis and Discussion.",
-    input: "Published Analysis, Discussion proposal candidates, Initiative goals.",
-    output: "Published Improvement Proposals describing optional changes.",
-    authorRole: "Drafts and publishes proposals; remains responsible for claims.",
-    participantRole: "Review proposals; discuss trade-offs; prepare for Revision choices.",
-    assistantRole: "Help clarify options and evidence needs without choosing winners.",
-    publicationMeaning: "Proposals are public options for consideration, not automatic adoption.",
-    nextStage: "Revision",
+    input: "Analysis, Discussion proposal candidates, and Initiative goals.",
+    output: "A submitted Improvement Proposal for the Initiative steward to decide.",
+    authorRole:
+      "Participants with access draft a proposal and use Submit Proposal. The steward records a decision.",
+    participantRole:
+      "Submit a proposal and discuss trade-offs. Accepting a proposal records the steward decision only.",
+    assistantRole: "Help clarify options and evidence needs without choosing winners or submitting the proposal.",
+    publicationMeaning:
+      "This stage has no formal publication event. Submit Proposal sends the proposal to the Initiative steward. Accepting it does not edit the Initiative text and does not publish a stage document.",
+    nextStage: "Petition",
+    stageId: "proposal",
     relatedModuleIds: ["lifecycle_overview", "lifecycle_analysis"],
   }),
   stageKnowledge({
     moduleId: "lifecycle_revision",
     label: "Revision",
     topicLabel: "Revision",
-    keywords: ["revision", "revised initiative"],
+    keywords: ["revision", "revised initiative", "version history", "revision history"],
     surfaces: ["revision"],
-    purpose: "Produce the revised Initiative text that will ground Petition and later decisions.",
-    input: "Selected Improvement Proposals and prior Initiative wording.",
-    output: "Published Revision — the working public text for subsequent stages.",
-    authorRole: "Integrates accepted improvements; publishes the Revision they stand behind.",
-    participantRole: "Read the Revision that later Petition and Decision stages will reference.",
-    assistantRole: "Help keep wording clear and neutral; never silently rewrite published history.",
-    publicationMeaning: "The Revision becomes the reference text for Petition and Decision work.",
-    nextStage: "Petition",
+    purpose:
+      "Preserve version history for Initiative records. Revision is not a navigable STANDARD or PUBLIC_CHOICE stage.",
+    input: "Earlier published wording and later records that point at a revision id.",
+    output: "A revision reference later records may cite. It is not a route step between Improvement Proposals and Petition.",
+    authorRole: "Remains responsible for published wording. Version history does not create a separate Lifecycle page.",
+    participantRole: "Read cited revision history when a Petition or later record exposes a revision reference.",
+    assistantRole: "Explain version history. Never describe Revision as the next stage after Improvement Proposals.",
+    publicationMeaning:
+      "A revision reference identifies historical content. It does not publish a Revision stage and it does not change the STANDARD route.",
+    nextStage: "Not a route stage. On STANDARD, Improvement Proposals continue to Petition.",
     relatedModuleIds: ["lifecycle_overview", "lifecycle_proposal"],
   }),
-  stageKnowledge({
-    moduleId: "lifecycle_petition",
-    label: "Petition",
-    topicLabel: "Petition",
-    keywords: ["petition", "signature", "endorsement", "petition statistics"],
-    surfaces: ["petition"],
-    purpose: "Gather public expressions of support for the revised civic request.",
-    input: "Published Revision and clear petition request text.",
-    output: "Petition record with signatures and public participation statistics.",
-    authorRole: "Publishes a clear, evidence-aware request; does not coerce signatures.",
-    participantRole: "May sign or decline; statistics reflect platform participation, not government authority.",
-    assistantRole: "Help clarify the request and unsupported claims; never forge signatures.",
-    publicationMeaning:
-      "Petition statistics represent public participation on the Humanity Union platform. They are indicators of civic interest and support, not an official governmental or legally binding vote.",
-    nextStage: "Decision Session",
-    relatedModuleIds: ["participation_representative", "lifecycle_overview"],
-  }),
+  petitionKnowledge(),
   stageKnowledge({
     moduleId: "lifecycle_decision_session",
     label: "Decision Session",
@@ -181,6 +219,7 @@ export const LIFECYCLE_PARTICIPATION_MODULES: readonly PlatformKnowledgeModule[]
     assistantRole: "Help compare options neutrally; do not tell people how to vote.",
     publicationMeaning: "Decision Session materials become the public preparation record.",
     nextStage: "Collective Decision",
+    stageId: "decision_session",
     relatedModuleIds: ["lifecycle_overview", "lifecycle_collective_decision"],
   }),
   stageKnowledge({
@@ -201,8 +240,10 @@ export const LIFECYCLE_PARTICIPATION_MODULES: readonly PlatformKnowledgeModule[]
     authorRole: "Hosts the decision process within platform rules; does not rewrite results.",
     participantRole: "Eligible Participants may vote; results are transparent according to stage rules.",
     assistantRole: "Explain process and neutrality; never cast or change votes.",
-    publicationMeaning: "The Collective Decision defines WHAT should be pursued next — not WHO must implement it.",
-    nextStage: "Implementation Commitments",
+    publicationMeaning:
+      "The Collective Decision defines WHAT should be pursued next — not WHO must implement it. On PUBLIC_CHOICE, this stage is the Vote/Result projection and the next route stage is Civic Archive.",
+    nextStage: "Implementation Commitments on STANDARD; Civic Archive on PUBLIC_CHOICE",
+    stageId: "collective_decision",
     relatedModuleIds: ["lifecycle_overview", "commitments", "participation_representative"],
   }),
   {
@@ -253,7 +294,8 @@ export const LIFECYCLE_PARTICIPATION_MODULES: readonly PlatformKnowledgeModule[]
       "Author and committed Participants update Tracking with evidence-aware status — not promotional claims.",
       "AI Assistant role: help describe progress clearly and neutrally; never invent completed work.",
       "Publication meaning: Tracking becomes the evidence base for Public Impact.",
-      "Next stage: Official Responses (when applicable), then Public Impact.",
+      "On the STANDARD profile, the next stage is Official Responses, then Public Impact.",
+      "Implementation Tracking is not a PUBLIC_CHOICE route stage.",
     ].join("\n"),
   },
   stageKnowledge({
@@ -267,9 +309,10 @@ export const LIFECYCLE_PARTICIPATION_MODULES: readonly PlatformKnowledgeModule[]
     output: "Published Official Response records linked to the Initiative.",
     authorRole: "May facilitate accurate presentation; must not fabricate institutional replies.",
     participantRole: "Read official responses as part of the public record.",
-    assistantRole: "Help clarify what an Official Response is; never invent institutional statements.",
+    assistantRole: "Help clarify what an Official Response is; must not invent institutional statements.",
     publicationMeaning: "Official Responses become part of the public accountability record.",
     nextStage: "Public Impact",
+    stageId: "official_response",
     relatedModuleIds: ["lifecycle_overview", "tracking"],
   }),
   stageKnowledge({
@@ -286,6 +329,7 @@ export const LIFECYCLE_PARTICIPATION_MODULES: readonly PlatformKnowledgeModule[]
     assistantRole: "Help strengthen evidence links; popularity is not proof of impact.",
     publicationMeaning: "Public Impact becomes the public outcomes record before Archive.",
     nextStage: "Civic Archive",
+    stageId: "public_impact",
     relatedModuleIds: ["tracking", "civic_archive"],
   }),
   stageKnowledge({
@@ -302,6 +346,7 @@ export const LIFECYCLE_PARTICIPATION_MODULES: readonly PlatformKnowledgeModule[]
     assistantRole: "Help summarize lessons without inventing Archive contents that were never published.",
     publicationMeaning: "Archive preserves public learning; it is not a place to hide failures or invent success.",
     nextStage: "Lifecycle complete for this Initiative path (knowledge remains discoverable).",
+    stageId: "archive",
     relatedModuleIds: ["lifecycle_overview", "lifecycle_public_impact"],
   }),
   {
@@ -322,14 +367,115 @@ export const LIFECYCLE_PARTICIPATION_MODULES: readonly PlatformKnowledgeModule[]
     ],
     surfaces: ["petition", "initiative", "collective_decision", "initiatives"],
     relatedModuleIds: ["lifecycle_petition", "participant_member"],
-    content: [
-      "Representative participation on Humanity Union includes Support / Do Not Support signals,",
-      "Petition signatures, and related public statistics involving Participants, Members, and Visitors where allowed.",
-      "These are indicators of civic interest and platform participation.",
-      "Formal Collective Decision voting is a distinct Lifecycle action with its own eligibility rules —",
-      "do not conflate Petition signatures or Support signals with Collective Decision votes.",
-      "Canonical Petition principle: Petition statistics represent public participation on the Humanity Union platform.",
-      "They are indicators of civic interest and support, not an official governmental or legally binding vote.",
-    ].join(" "),
+    factCoverage: "authoritative",
+    facts: [
+      {
+        factId: "participation_representative.forms",
+        kind: "definition",
+        statement: "Representative participation on Humanity Union includes Support / Do Not Support signals, Petition signatures, and related public statistics involving Participants, Members, and Visitors where allowed.",
+      },
+      {
+        factId: "participation_representative.civic_indicators",
+        kind: "definition",
+        statement: "These are indicators of civic interest and platform participation.",
+        requiresFactIds: ["participation_representative.not_binding_vote"],
+      },
+      {
+        factId: "participation_representative.not_collective_decision",
+        kind: "restriction",
+        statement: "Formal Collective Decision voting is a distinct Lifecycle action with its own eligibility rules — do not conflate Petition signatures or Support signals with Collective Decision votes.",
+      },
+      {
+        factId: "participation_representative.not_binding_vote",
+        kind: "restriction",
+        statement: "Canonical Petition principle: Petition statistics represent public participation on the Humanity Union platform. They are indicators of civic interest and support, not an official governmental or legally binding vote.",
+      },
+    ],
   },
 ];
+
+function petitionKnowledge(): PlatformKnowledgeModuleDraft {
+  const stage = getInitiativeLifecycleStageDefinition("petition");
+  const authorMode = stage
+    ? `Author Mode applies: ${stage.authorModeApplies ? "yes" : "no"}. Unpublished draft on this stage: ${stage.supportsDraft ? "yes" : "no"}. Formal publication event: ${stage.supportsPublication ? "yes" : "no"}.`
+    : "Author Mode metadata for Petition is unavailable.";
+  const nextStage = standardNextLabel("petition");
+  return {
+    moduleId: "lifecycle_petition",
+    category: "lifecycle",
+    label: "Petition",
+    topicLabel: "Petition",
+    keywords: ["petition", "signature", "endorsement", "petition statistics", "petition slots"],
+    surfaces: ["petition"],
+    relatedModuleIds: ["participation_representative", "lifecycle_overview"],
+    stageIds: ["petition"],
+    lifecycleProfiles: ["STANDARD"],
+    factCoverage: "authoritative",
+    facts: [
+      {
+        factId: "lifecycle_petition.purpose",
+        kind: "definition",
+        statement: "According to the current Initiative Lifecycle — Petition: Purpose: Gather public expressions of support. An Initiative may hold more than one Petition, within the slot limit.",
+      },
+      {
+        factId: "lifecycle_petition.input",
+        kind: "definition",
+        statement: "Input: A working draft, then a published Petition with a stable Petition identity.",
+      },
+      {
+        factId: "lifecycle_petition.output",
+        kind: "definition",
+        statement: "Output: A published Petition with signatures. Withdrawn signatures are not counted as active signatures.",
+      },
+      {
+        factId: "lifecycle_petition.author_role",
+        kind: "permission",
+        statement: "Author role: Creates a working draft and publishes it through the Petition slot. Publication keeps that slot permanently. Deleting a draft releases its slot.",
+        requiresFactIds: ["lifecycle_petition.slot_limit"],
+      },
+      {
+        factId: "lifecycle_petition.one_signature",
+        kind: "permission",
+        statement: "Participant role: A participant may sign an open Petition once. Withdraw Signature is available while the Petition stays open and its withdrawal policy permits withdrawal.",
+        requiresFactIds: ["lifecycle_petition.slot_limit", "lifecycle_petition.not_binding_vote"],
+      },
+      {
+        factId: "lifecycle_petition.assistant_role",
+        kind: "restriction",
+        statement: "AI Assistant role: Help clarify the request and unsupported claims; never forge or withdraw signatures.",
+      },
+      {
+        factId: "lifecycle_petition.slot_limit",
+        kind: "restriction",
+        statement: "Publication meaning: An Initiative can hold at most 3 Petition slots, shared by working drafts, publications in progress, and published Petitions. A published Petition keeps its petition id and its slot. Only Draft or Ready Petitions can be edited. Initiative and decision identity are fixed once the Petition exists. Traceability is stored once and is not recomputed. Signatures are separate records: while the Petition is Open, a participant has one signature, and Withdraw Signature marks it Withdrawn instead of deleting the record. Active signature counts omit withdrawn signatures.",
+      },
+      {
+        factId: "lifecycle_petition.not_binding_vote",
+        kind: "restriction",
+        statement: "Petition statistics represent public participation on the Humanity Union platform. They are indicators of civic interest and support, not an official governmental or legally binding vote. A revision reference on a Petition is version history, not a Lifecycle route stage.",
+      },
+      {
+        factId: "lifecycle_petition.author_mode",
+        kind: "definition",
+        statement: authorMode,
+      },
+      {
+        factId: "lifecycle_petition.next_stage",
+        kind: "definition",
+        statement: nextStage === "no further STANDARD stage"
+          ? "On the STANDARD profile, this is the last stage."
+          : `On the STANDARD profile, the next stage is ${nextStage}.`,
+      },
+      {
+        factId: "lifecycle_petition.public_choice_boundary",
+        kind: "restriction",
+        statement: "PUBLIC_CHOICE uses a shorter route: Initiative → Discussion → Collective Decision → Civic Archive. Stages that are not on that route are not steps of a Public Choice Initiative.",
+      },
+      {
+        factId: "lifecycle_petition.explanation_boundary",
+        kind: "definition",
+        statement: "This knowledge explains the stage. Stage Intelligence instructions (separate) tell the Assistant how to help within Author Workspace drafting.",
+      },
+    ],
+  };
+}

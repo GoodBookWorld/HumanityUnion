@@ -30,14 +30,15 @@ describe("Admin Panel Pack 03 — Views & Participant directory", () => {
     assert.equal(resolveAdminPanelSectionId("/admin/public-choice"), "public-choice");
   });
 
-  it("Views secondary navigation has Traffic, Insights, Subscribers", () => {
+  it("Views secondary navigation has Traffic, Insights, Subscribers, and AI Assistant", () => {
     assert.deepEqual(
       ADMIN_VIEWS_SECTIONS.map((section) => section.label),
-      ["Traffic", "Insights", "Subscribers"],
+      ["Traffic", "Insights", "Subscribers", "AI Assistant"],
     );
     assert.equal(resolveAdminViewsSectionId("/admin/views"), "traffic");
     assert.equal(resolveAdminViewsSectionId("/admin/views/insights"), "insights");
     assert.equal(resolveAdminViewsSectionId("/admin/views/subscribers"), "subscribers");
+    assert.equal(resolveAdminViewsSectionId("/admin/views/assistant"), "assistant");
 
     const nav = read("features/administration/components/AdminViewsNavigation.tsx");
     assert.match(nav, /ADMIN_VIEWS_SECTIONS/);
@@ -52,6 +53,7 @@ describe("Admin Panel Pack 03 — Views & Participant directory", () => {
       "app/admin/views/page.tsx",
       "app/admin/views/insights/page.tsx",
       "app/admin/views/subscribers/page.tsx",
+      "app/admin/views/assistant/page.tsx",
     ]) {
       assert.match(read(relative), /AdminAccessGate/);
     }

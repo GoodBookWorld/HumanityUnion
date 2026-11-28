@@ -55,6 +55,20 @@ export function formatConversationHistoryBlock(
   return ["Recent conversation (temporary browser session only):", ...lines].join("\n");
 }
 
+const OUTPUT_FORMAT_MARKER = "\nOutput format rules:";
+
+function keepPromptEnds(value: string, maxChars: number): string {
+  const clean = value.trim();
+  if (maxChars <= 0 || clean.length === 0) return "";
+  if (clean.length <= maxChars) return clean;
+  const marker = "\n…\n";
+  if (maxChars <= marker.length + 8) return truncateText(clean, maxChars);
+  const room = maxChars - marker.length;
+  const headLength = Math.ceil(room * 0.62);
+  const tailLength = room - headLength;
+  return `${clean.slice(0, headLength).trimEnd()}${marker}${clean.slice(clean.length - tailLength).trimStart()}`;
+}
+
 export function enforcePromptBudget(
   prompt: LifecycleAiProviderPrompt,
   config: LifecycleAiConfig,
@@ -65,12 +79,23 @@ export function enforcePromptBudget(
     return prompt;
   }
 
-  // Prefer preserving system policy; truncate user context first.
-  const systemBudget = Math.min(prompt.systemPrompt.length, Math.floor(maxChars * 0.55));
-  const userBudget = Math.max(0, maxChars - systemBudget);
+  // The stage-format catalog is the disposable tail of the system prompt.
+  // Drop it before discarding the publication draft or cutting the policy head.
+  const catalogAt = prompt.systemPrompt.indexOf(OUTPUT_FORMAT_MARKER);
+  if (catalogAt > 0) {
+    const systemWithoutCatalog = prompt.systemPrompt.slice(0, catalogAt).trimEnd();
+    if (systemWithoutCatalog.length + prompt.userPrompt.length <= maxChars) {
+      return { systemPrompt: systemWithoutCatalog, userPrompt: prompt.userPrompt };
+    }
+  }
+
+  // A long system prompt must leave room for the draft. Short questions keep
+  // nearly the whole system prompt; a long draft can use up to half the budget.
+  const userBudget = Math.min(prompt.userPrompt.length, Math.floor(maxChars / 2));
+  const systemBudget = Math.max(0, maxChars - userBudget);
   return {
     systemPrompt: truncateText(prompt.systemPrompt, systemBudget),
-    userPrompt: truncateText(prompt.userPrompt, userBudget),
+    userPrompt: keepPromptEnds(prompt.userPrompt, userBudget),
   };
 }
 

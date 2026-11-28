@@ -216,6 +216,10 @@ export const MONGO_COLLECTIONS = {
   integrityMediaAuthorMessageAudit: "integrity_media_author_message_audit",
   // HU-MEM-04B — Web critical health events. Seven-day TTL plus a 100-document cap.
   webSystemHealthEvents: "web_system_health_events",
+  /** HU-AI-06B — privacy-preserving Assistant daily aggregates. No raw interactions. */
+  assistantAnalyticsDaily: "assistant_analytics_daily",
+  /** HU-AI-06B — shared external-attempt reservations. Not an analytics record. */
+  assistantExternalLimits: "assistant_external_limits",
 } as const;
 
 export type MongoCollectionName = (typeof MONGO_COLLECTIONS)[keyof typeof MONGO_COLLECTIONS];

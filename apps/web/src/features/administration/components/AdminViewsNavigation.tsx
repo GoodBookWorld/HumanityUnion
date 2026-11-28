@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
 
 import {
   ADMIN_VIEWS_SECTIONS,
@@ -13,6 +14,7 @@ import "./admin-views-navigation.css";
 export function AdminViewsNavigation() {
   const pathname = usePathname() ?? "/admin/views";
   const activeId = resolveAdminViewsSectionId(pathname);
+  const t = useTranslations("assistantAdmin");
 
   return (
     <nav className="admin-views-navigation" aria-label="Views sections">
@@ -27,7 +29,7 @@ export function AdminViewsNavigation() {
                 className={`admin-views-navigation__link${active ? " admin-views-navigation__link--active" : ""}`}
                 aria-current={active ? "page" : undefined}
               >
-                {section.label}
+                {section.id === "assistant" ? t("nav") : section.label}
               </Link>
             </li>
           );

@@ -20,10 +20,23 @@ export interface LifecycleAiConfig {
   readonly maxRequestsPerMinute: number;
   readonly maxRequestsPerDay: number;
   readonly duplicateRequestWindowMs: number;
+  /** Shared external Gemini attempts per UTC day, including retries. */
+  readonly externalMaxAttemptsPerDay: number;
+  /** Shared estimated-expenditure ceiling in USD per UTC day. Not an invoice. */
+  readonly externalMaxUsdPerDay: number;
+  /** Combined generative and supplementary attempts per participant per UTC day. */
+  readonly externalMaxAttemptsPerParticipantPerDay: number;
+  /** Global anonymous Assistant requests per UTC day. Does not enable anonymous Gemini. */
+  readonly anonymousMaxRequestsPerDay: number;
 }
 
 function parsePositiveInt(raw: string | undefined, fallback: number): number {
   const parsed = Number.parseInt(raw ?? "", 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+function parsePositiveNumber(raw: string | undefined, fallback: number): number {
+  const parsed = Number(raw);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
@@ -62,6 +75,22 @@ export function resolveLifecycleAiConfig(): LifecycleAiConfig {
     duplicateRequestWindowMs: parsePositiveInt(
       process.env.LIFECYCLE_AI_DUPLICATE_WINDOW_MS,
       4_000,
+    ),
+    externalMaxAttemptsPerDay: parsePositiveInt(
+      process.env.LIFECYCLE_AI_EXTERNAL_MAX_ATTEMPTS_PER_DAY,
+      500,
+    ),
+    externalMaxUsdPerDay: parsePositiveNumber(
+      process.env.LIFECYCLE_AI_EXTERNAL_MAX_USD_PER_DAY,
+      2,
+    ),
+    externalMaxAttemptsPerParticipantPerDay: parsePositiveInt(
+      process.env.LIFECYCLE_AI_EXTERNAL_MAX_ATTEMPTS_PER_PARTICIPANT_PER_DAY,
+      30,
+    ),
+    anonymousMaxRequestsPerDay: parsePositiveInt(
+      process.env.LIFECYCLE_AI_ANONYMOUS_MAX_REQUESTS_PER_DAY,
+      2_000,
     ),
   };
 }

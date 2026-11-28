@@ -1893,6 +1893,18 @@ const MODULE_INDEXES: ReadonlyArray<{
     collectionName: MONGO_COLLECTIONS.seoSearchSyncState,
     indexes: SEARCH_SYNC_STATE_INDEXES,
   },
+  {
+    collectionName: MONGO_COLLECTIONS.assistantAnalyticsDaily,
+    indexes: [
+      { key: { day: 1 }, unique: true, name: "assistant_analytics_daily_day_unique" },
+    ],
+  },
+  {
+    collectionName: MONGO_COLLECTIONS.assistantExternalLimits,
+    indexes: [
+      { key: { expireAt: 1 }, expireAfterSeconds: 0, name: "assistant_external_limits_expire_ttl" },
+    ],
+  },
 ];
 
 /**

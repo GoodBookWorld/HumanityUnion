@@ -33,7 +33,7 @@ function surfaceCatalogKey(
   surfaceId: HumanityUnionAssistantSurfaceId,
   publicationAuthoring: boolean,
 ): string {
-  if (publicationAuthoring) {
+  if (surfaceId === "blog" && publicationAuthoring) {
     return "publicationAuthoring";
   }
   return surfaceId;
@@ -47,6 +47,20 @@ function surfaceCatalogKey(
 export function resolveAssistantPresentation(
   input: ResolveAssistantPresentationInput,
 ): AssistantPresentation {
+  if (input.surfaceId === "platform") {
+    const featureLabel = input.siteName;
+    const name = firstName(input.displayName);
+    const values = { name, feature: featureLabel, siteName: input.siteName };
+    return {
+      featureLabel,
+      greeting: input.t("assistant.surfaces.workspace.greeting", values),
+      suggestedQuestions: [
+        input.t("assistant.surfaces.initiatives.q1", values),
+        input.t("assistant.surfaces.initiatives.q2", values),
+        input.t("assistant.surfaces.initiatives.q3", values),
+      ],
+    };
+  }
   const catalogKey = surfaceCatalogKey(
     input.surfaceId,
     Boolean(input.publicationAuthoring),

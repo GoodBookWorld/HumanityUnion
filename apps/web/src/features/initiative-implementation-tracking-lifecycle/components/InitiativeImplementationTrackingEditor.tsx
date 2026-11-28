@@ -181,6 +181,7 @@ export function InitiativeImplementationTrackingEditor({
         candidateKeyAliases: { milestoneTitle: "title" },
         forbiddenKeys: contract!.forbiddenKeys,
         fallbackKey: "summary",
+        mode: detail.mode,
       });
 
       if (!result.applied) {

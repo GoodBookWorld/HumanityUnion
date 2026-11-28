@@ -1,4 +1,6 @@
-import { resolveCorsOrigin } from "./validate-production-environment.js";
+import { resolveConfiguredWebOrigins } from "./configured-web-origins.js";
+
+export { configuredPlatformHostnames, resolveConfiguredWebOrigins } from "./configured-web-origins.js";
 
 /**
  * Launch Blocker Recovery Pack 01 — credentialed browser origins.
@@ -13,27 +15,6 @@ import { resolveCorsOrigin } from "./validate-production-environment.js";
 
 function resolveNodeEnv(): string {
   return process.env.NODE_ENV ?? "development";
-}
-
-function parseOriginList(raw: string | undefined): string[] {
-  if (!raw) {
-    return [];
-  }
-
-  return raw
-    .split(",")
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0);
-}
-
-export function resolveConfiguredWebOrigins(): string[] {
-  const fromEnv = parseOriginList(resolveCorsOrigin());
-
-  if (fromEnv.length > 0) {
-    return [...new Set(fromEnv)];
-  }
-
-  return ["http://localhost:3000"];
 }
 
 function isLoopbackHttpOrigin(origin: string): boolean {

@@ -31,7 +31,13 @@ describe("resolveAssistantLaunchContext (Pack 04 / Hardening Pack 02)", () => {
     assert.equal(resolveAssistantLaunchContext("/notifications").surfaceId, "notifications");
     assert.equal(resolveAssistantLaunchContext("/preferences").surfaceId, "preferences");
     assert.equal(resolveAssistantLaunchContext("/profile").surfaceId, "profile");
-    assert.equal(resolveAssistantLaunchContext("/").surfaceId, "initiatives");
+    assert.equal(resolveAssistantLaunchContext("/").surfaceId, "platform");
+    assert.equal(resolveAssistantLaunchContext("/").stageId, undefined);
+    assert.equal(resolveAssistantLaunchContext("/uk/").surfaceId, "platform");
+    assert.equal(resolveAssistantLaunchContext("/uk/initiatives").surfaceId, "initiatives");
+    assert.equal(resolveAssistantLaunchContext("/membership").surfaceId, "platform");
+    assert.equal(resolveAssistantLaunchContext("/unknown-page").surfaceId, "platform");
+    assert.equal(resolveAssistantLaunchContext("/blog").surfaceId, "blog");
   });
 
   it("maps standalone Lifecycle public routes to the matching stage surface", () => {

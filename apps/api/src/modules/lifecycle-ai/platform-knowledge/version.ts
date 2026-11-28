@@ -2,7 +2,7 @@
  * Pack 05 — version identifier for the canonical platform knowledge corpus.
  * Surfaced in development diagnostics only; not shown to ordinary users.
  */
-export const PLATFORM_KNOWLEDGE_VERSION = "hu-platform-knowledge-1.1.0" as const;
+export const PLATFORM_KNOWLEDGE_VERSION = "hu-platform-knowledge-1.3.1" as const;
 
 export const ASSISTANT_UNKNOWN_PLATFORM_KNOWLEDGE_REPLY =
   "I don't have enough confirmed platform information to answer that accurately.";

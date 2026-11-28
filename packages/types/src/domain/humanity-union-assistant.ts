@@ -38,7 +38,9 @@ export type HumanityUnionAssistantSurfaceId =
   | "notifications"
   | "messages"
   /** Blog Publishing Domain — educational guidance only; never publishes. */
-  | "blog";
+  | "blog"
+  /** General pages. Not an Initiative and not a Lifecycle stage. */
+  | "platform";
 
 export const HUMANITY_UNION_ASSISTANT_SURFACE_IDS: readonly HumanityUnionAssistantSurfaceId[] = [
   "workspace",
@@ -61,6 +63,7 @@ export const HUMANITY_UNION_ASSISTANT_SURFACE_IDS: readonly HumanityUnionAssista
   "notifications",
   "messages",
   "blog",
+  "platform",
 ] as const;
 
 /**
@@ -90,6 +93,11 @@ export interface HumanityUnionAssistantSessionContext {
   readonly greeting: string;
   readonly participantDisplayName: string;
   readonly currentPageLabel: string;
+  /**
+   * Catalog key under initiativeExperience for the current page label.
+   * Absent when the page keeps the surface label.
+   */
+  readonly pageLabelKey?: string | null;
   readonly currentFeatureLabel: string;
   readonly surfaceId: HumanityUnionAssistantSurfaceId;
   readonly initiativeId: string | null;
@@ -132,6 +140,11 @@ export interface HumanityUnionAssistantAssistRequest {
   readonly targetSectionId?: string;
   readonly currentDraftExcerpt?: string;
   /**
+   * HU-AI-05B — publication language for Blog authoring suggestions.
+   * The server accepts only a language code. It does not grant permissions.
+   */
+  readonly publicationLanguage?: string;
+  /**
    * Production Hardening Pack 01 — recent in-browser session turns only.
    * Server applies max-history truncation; never persisted server-side.
    */
@@ -157,6 +170,9 @@ export interface HumanityUnionAssistantAssistResult {
   readonly autoPublished: false;
   readonly outOfScope: boolean;
   readonly diagnostics?: LifecycleAiProviderDiagnostics;
+  readonly responseLanguage?: string;
+  readonly translationStatus?: "source_english" | "english_fallback" | "localized" | "mixed";
+  readonly textDirection?: "ltr" | "rtl";
 }
 
 export function isHumanityUnionAssistantSurfaceId(

@@ -12,6 +12,10 @@
  *   + Authorized Sources
  *   + Safety Policy
  *   + Participant Request
+ *
+ * Generative Blog and Lifecycle prompts receive the canonical Intelligence
+ * Policy once, loaded from docs/HUMANITY_UNION_INTELLIGENCE_POLICY.md.
+ * This communication layer does not restate that policy.
  */
 
 /** Pack 03 out-of-scope reply — used by service short-circuit and prompt boundary. */

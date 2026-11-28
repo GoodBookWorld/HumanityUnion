@@ -688,9 +688,10 @@ export function BlogPostEditor({
                   title={title}
                   excerpt={excerpt}
                   content={content}
+                  originalLanguage={initialPost?.originalLanguage ?? "en"}
                   optimization={optimization}
                   disabled={readOnly}
-                  onApplyField={({ field, text, mode }) => {
+                  onApplyField={({ field, text }) => {
                     const next = text.trim();
                     if (!next) {
                       return;
@@ -722,17 +723,6 @@ export function BlogPostEditor({
                         ...prev,
                         socialDescription: next.slice(0, 320),
                       }));
-                    } else if (field === "structure" || field === "clarity") {
-                      const safe = next
-                        .replace(/&/g, "&amp;")
-                        .replace(/</g, "&lt;")
-                        .replace(/>/g, "&gt;");
-                      const block = `<blockquote><p><strong>${
-                        field === "structure"
-                          ? t("editor.helpers.structureSuggestion")
-                          : t("editor.helpers.claritySuggestion")
-                      }</strong></p><p>${safe.replace(/\n/g, "<br />")}</p></blockquote>`;
-                      setContent(mode === "replace" ? block : `${block}${content}`);
                     }
                     markDirty();
                   }}

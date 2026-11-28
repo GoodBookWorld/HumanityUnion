@@ -63,6 +63,10 @@ export interface LifecycleAiProviderDiagnostics {
   readonly surfaceId?: string;
   readonly presentationMode?: string;
   readonly conversationHistoryTurns?: number;
+  /** HU-AI-03B — routing category. Development diagnostics only; never a raw question. */
+  readonly routeCategory?: string;
+  readonly routeReasonCode?: string;
+  readonly routeLocale?: string;
 }
 
 export interface InitiativeLifecycleAiAssistRequest {

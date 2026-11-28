@@ -48,6 +48,7 @@ describe("Lifecycle AI privacy context boundary", () => {
         "initiativeId",
         "initiativeTitle",
         "instructions",
+        "lifecycleProfile",
         "operation",
         "participantDisplayName",
         "presentationMode",
@@ -63,6 +64,23 @@ describe("Lifecycle AI privacy context boundary", () => {
     assert.equal(serialized.includes("accesstoken"), false);
     assert.equal(serialized.includes("conversationid"), false);
     assert.equal(serialized.includes("shareddocumentcontent"), false);
+    assert.equal(context.lifecycleProfile, "STANDARD");
+    assert.equal(serialized.includes("member-1"), false);
+    assert.equal(serialized.includes(initiative.stewardId.toLowerCase()), false);
+  });
+
+  it("transmits only the public lifecycle profile enum", async () => {
+    const context = await buildLifecycleAiProviderContext({
+      identity: { participantId: "member-1", displayName: "Alex Author" },
+      initiative: { ...initiative, lifecycleProfile: "participant-secret-id" as never },
+      stageId: "analysis",
+      stageLabel: "Collaborative Analysis",
+      presentationMode: "author_workspace",
+      operation: "explain",
+      instructions: "What is an Active Ally?",
+    });
+    assert.equal(context.lifecycleProfile, "STANDARD");
+    assert.equal(JSON.stringify(context).includes("participant-secret-id"), false);
   });
 
   it("does not include draft excerpts unless the operation requires them", async () => {

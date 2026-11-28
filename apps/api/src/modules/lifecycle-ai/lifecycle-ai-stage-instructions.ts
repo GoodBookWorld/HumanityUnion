@@ -86,9 +86,9 @@ const OPERATION_INSTRUCTIONS: Record<InitiativeLifecycleAiAssistOperation, strin
   generate_draft:
     "Produce structured draft suggestions for the stage's primary sections. Return concrete draft text the Author can edit. Explain briefly what each section is for when helpful.",
   regenerate_section:
-    "Regenerate only the requested section. Leave other sections untouched in your suggestions.",
+    "Regenerate only the requested section. Return only its replacement text. Leave other sections untouched and do not add editorial commentary.",
   improve_wording:
-    "Improve clarity, neutrality, and civic tone of the provided draft excerpt without changing factual meaning. Note what improved and why.",
+    "Improve clarity, neutrality, and civic tone of the provided draft excerpt without changing factual meaning. Return only the replacement text for the requested section, with no editorial commentary.",
   identify_missing_information:
     "List missing evidence or unanswered questions, framed as learning prompts the Author can act on before publishing.",
   identify_contradictions:

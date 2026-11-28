@@ -8,6 +8,8 @@ export interface AssistantSessionTurn {
   readonly role: "assistant" | "participant";
   readonly text: string;
   readonly meta?: string;
+  readonly textDirection?: "ltr" | "rtl";
+  readonly responseLanguage?: string;
 }
 
 export interface AssistantBrowserSessionState {

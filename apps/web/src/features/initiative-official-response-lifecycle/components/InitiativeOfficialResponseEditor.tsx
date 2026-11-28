@@ -239,6 +239,7 @@ export function InitiativeOfficialResponseEditor({
         candidateKeyAliases: { responseSummary: "summary" },
         forbiddenKeys: contract!.forbiddenKeys,
         fallbackKey: "summary",
+        mode: detail.mode,
       });
 
       if (!result.applied) {

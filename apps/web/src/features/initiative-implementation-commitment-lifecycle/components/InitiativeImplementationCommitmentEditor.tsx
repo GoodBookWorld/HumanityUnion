@@ -159,6 +159,7 @@ export function InitiativeImplementationCommitmentEditor({
         ],
         forbiddenKeys: contract!.forbiddenKeys,
         fallbackKey: "summary",
+        mode: detail.mode,
       });
 
       if (!result.applied) {

@@ -28,7 +28,7 @@ export interface LifecycleAiStageApplyContract {
   readonly knownKeys: readonly string[];
   /** Never written by Apply (votes, assignees, historical bodies, etc.). */
   readonly forbiddenKeys: readonly string[];
-  /** Whole-document advisory without section ids lands here only as last resort. */
+  /** Historical whole-document key. Unscoped advisory is not written here. */
   readonly fallbackKey: string;
   /** Package-level keys for candidate-collection stages. */
   readonly packageKeys?: readonly string[];

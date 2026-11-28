@@ -16,7 +16,11 @@ import type {
 
 import { isAuthenticationRequiredError } from "../../../lib/api-client";
 import { getLifecycleAiDraftExcerpt } from "../../lifecycle-ai-assistant/lifecycle-ai-draft-excerpt-bridge";
-import { dispatchLifecycleAiApplySuggestions } from "../../lifecycle-ai-assistant/lifecycle-ai-suggestion-events";
+import { getLifecycleAiStageApplyContract } from "../../lifecycle-ai-assistant/lifecycle-ai-stage-apply-contract";
+import {
+  dispatchLifecycleAiApplySuggestions,
+  type LifecycleAiSuggestionApplyMode,
+} from "../../lifecycle-ai-assistant/lifecycle-ai-suggestion-events";
 import {
   getHumanityUnionAssistantSessionContext,
   requestHumanityUnionAssistantAssist,
@@ -29,9 +33,28 @@ import {
   toAssistConversationHistory,
   type AssistantSessionTurn,
 } from "../assistant-session-memory";
+import { translateAssistantPageLabel } from "../assistant-page-label";
 import { resolveAssistantPresentation } from "../resolve-assistant-presentation";
 
 import "../humanity-union-assistant.css";
+
+const AUTHORING_OPERATIONS: readonly InitiativeLifecycleAiAssistOperation[] = [
+  "generate_draft",
+  "regenerate_section",
+  "improve_wording",
+  "identify_missing_information",
+  "identify_contradictions",
+  "summarize_source_themes",
+];
+
+const LARGE_SUGGESTION_CHARS = 800;
+
+function isBlogPublicationAuthoring(input: {
+  readonly surfaceId?: string;
+  readonly presentationMode?: string | null;
+} | null): boolean {
+  return input?.surfaceId === "blog" && input.presentationMode === "author_workspace";
+}
 
 export interface HumanityUnionAssistantModalProps {
   readonly isOpen: boolean;
@@ -76,6 +99,12 @@ export function HumanityUnionAssistantModal({
   const [turns, setTurns] = useState<AssistantSessionTurn[]>([]);
   const [sessionId, setSessionId] = useState<string>("");
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  const [targetSectionId, setTargetSectionId] = useState("");
+  const [dismissedSuggestionIds, setDismissedSuggestionIds] = useState<readonly string[]>([]);
+  const [confirmSuggestion, setConfirmSuggestion] = useState<{
+    id: string;
+    mode: LifecycleAiSuggestionApplyMode;
+  } | null>(null);
   const greetedForSessionRef = useRef<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -135,7 +164,7 @@ export function HumanityUnionAssistantModal({
               displayName: session.participantDisplayName,
               siteName,
               t,
-              publicationAuthoring: session.presentationMode === "author_workspace",
+              publicationAuthoring: isBlogPublicationAuthoring(session),
             }).greeting,
             meta: session.specializationSummary,
           };
@@ -259,7 +288,7 @@ export function HumanityUnionAssistantModal({
           displayName: context.participantDisplayName,
           siteName,
           t,
-          publicationAuthoring: context.presentationMode === "author_workspace",
+          publicationAuthoring: isBlogPublicationAuthoring(context),
         }).greeting,
         meta: context.specializationSummary,
       };
@@ -294,7 +323,7 @@ export function HumanityUnionAssistantModal({
           displayName: context.participantDisplayName,
           siteName,
           t,
-          publicationAuthoring: context.presentationMode === "author_workspace",
+          publicationAuthoring: isBlogPublicationAuthoring(context),
         }).greeting,
         meta: context.specializationSummary,
       };
@@ -309,10 +338,13 @@ export function HumanityUnionAssistantModal({
   async function runAssist(
     operation: InitiativeLifecycleAiAssistOperation,
     instructions?: string,
+    requestedSectionId?: string,
   ) {
     setBusy(true);
     setAssistError(null);
     setApplyNotice(null);
+    setDismissedSuggestionIds([]);
+    setConfirmSuggestion(null);
     abortRef.current?.abort();
     abortRef.current = new AbortController();
 
@@ -347,6 +379,7 @@ export function HumanityUnionAssistantModal({
                   (surfaceId === "blog" ? "blog_authoring" : "analysis"),
               ) || undefined
             : undefined,
+        targetSectionId: requestedSectionId?.trim() || undefined,
         pagePath,
       });
 
@@ -362,6 +395,8 @@ export function HumanityUnionAssistantModal({
           id: assistResult.requestId,
           role: "assistant",
           text: replyText,
+          textDirection: assistResult.textDirection,
+          responseLanguage: assistResult.responseLanguage,
         },
       ]);
       setQuestion("");
@@ -424,17 +459,97 @@ export function HumanityUnionAssistantModal({
     );
   }
 
-  const publicationAuthoring = context?.presentationMode === "author_workspace";
+  function sectionLabel(sectionId: string): string {
+    const stageKey = context?.stageId;
+    const candidates = stageKey
+      ? [`author.${stageKey}.fields.${sectionId}`, `author.analysis.fields.${sectionId}`]
+      : [`author.analysis.fields.${sectionId}`];
+    for (const key of candidates) {
+      if (t.has(key)) {
+        return t(key);
+      }
+    }
+    return sectionId;
+  }
+
+  function suggestionIsApplicable(sectionId: string | null): boolean {
+    if (!context?.canApplySuggestionsToDraft || context.presentationMode !== "author_workspace") {
+      return false;
+    }
+    const stageKey = context.stageId;
+    if (!stageKey || !sectionId) {
+      return false;
+    }
+    const contract = getLifecycleAiStageApplyContract(stageKey);
+    if (!contract || contract.forbiddenKeys.includes(sectionId)) {
+      return false;
+    }
+    return contract.knownKeys.includes(sectionId);
+  }
+
+  function dismissSuggestion(suggestionId: string): void {
+    setDismissedSuggestionIds((current) =>
+      current.includes(suggestionId) ? current : [...current, suggestionId],
+    );
+    setConfirmSuggestion((current) => (current?.id === suggestionId ? null : current));
+  }
+
+  function applyLifecycleSuggestion(
+    suggestion: HumanityUnionAssistantAssistResult["suggestions"][number],
+    mode: LifecycleAiSuggestionApplyMode,
+  ): void {
+    if (!result || !context?.canApplySuggestionsToDraft || !initiativeId || !context.stageId) {
+      return;
+    }
+    if (!suggestionIsApplicable(suggestion.targetSectionId)) {
+      return;
+    }
+    if (suggestion.suggestedText.length > LARGE_SUGGESTION_CHARS && confirmSuggestion?.id !== suggestion.suggestionId) {
+      setConfirmSuggestion({ id: suggestion.suggestionId, mode });
+      return;
+    }
+    dispatchLifecycleAiApplySuggestions({
+      initiativeId,
+      stageId: context.stageId,
+      suggestions: [suggestion],
+      mode,
+    });
+    dismissSuggestion(suggestion.suggestionId);
+    const section = sectionLabel(suggestion.targetSectionId ?? "");
+    setApplyNotice(
+      t(mode === "replace" ? "assistant.modal.replacedLocally" : "assistant.modal.appliedLocally", {
+        section,
+      }),
+    );
+  }
+
+  function runAuthoringAction(operation: InitiativeLifecycleAiAssistOperation): void {
+    const needsSection = operation === "improve_wording" || operation === "regenerate_section";
+    const contract = context?.stageId ? getLifecycleAiStageApplyContract(context.stageId) : null;
+    if (needsSection && contract && !targetSectionId) {
+      setAssistError(t("assistant.modal.chooseSection"));
+      return;
+    }
+    void runAssist(operation, undefined, needsSection ? targetSectionId : undefined);
+  }
+
+  const publicationAuthoring = isBlogPublicationAuthoring(context);
+  const guestSession = context?.viewerRole === "guest";
   const presentation = context
     ? resolveAssistantPresentation({
         surfaceId: context.surfaceId,
-        displayName: context.participantDisplayName,
+        displayName: guestSession
+          ? t("assistant.modal.visitorName")
+          : context.participantDisplayName,
         siteName,
         t,
         publicationAuthoring,
       })
     : null;
-  const contextLabel = presentation?.featureLabel ?? t("assistant.modal.loadingContext");
+  const contextLabel =
+    translateAssistantPageLabel(t, context?.pageLabelKey) ??
+    presentation?.featureLabel ??
+    t("assistant.modal.loadingContext");
   const suggestedQuestions = presentation?.suggestedQuestions ?? [];
   const showDevDiagnostics =
     process.env.NODE_ENV === "development" &&
@@ -442,6 +557,23 @@ export function HumanityUnionAssistantModal({
   const activeDiagnostics = result?.diagnostics ?? context?.diagnostics;
   const sourcesLabel =
     context?.availableSourceLabels.join(" · ") || t("assistant.modal.platformKnowledge");
+  const lifecycleAuthoring =
+    context?.presentationMode === "author_workspace" &&
+    context.canApplySuggestionsToDraft &&
+    context.surfaceId !== "blog";
+  const authoringOperations = lifecycleAuthoring
+    ? AUTHORING_OPERATIONS.filter((operation) => context?.allowedOperations.includes(operation))
+    : [];
+  const sectionContract =
+    lifecycleAuthoring && context?.stageId
+      ? getLifecycleAiStageApplyContract(context.stageId)
+      : null;
+  const sectionChoices = sectionContract
+    ? sectionContract.knownKeys.filter((key) => !sectionContract.forbiddenKeys.includes(key))
+    : [];
+  const visibleSuggestions =
+    result?.suggestions.filter((suggestion) => !dismissedSuggestionIds.includes(suggestion.suggestionId)) ??
+    [];
 
   return (
     <div className="hu-assistant-modal__backdrop" onClick={onClose}>
@@ -503,6 +635,19 @@ export function HumanityUnionAssistantModal({
 
           {context && !needsSignIn ? (
             <>
+              {guestSession ? (
+                <div className="hu-assistant-modal__guest">
+                  <p>{t("assistant.modal.guestPublicGuidance", { siteName })}</p>
+                  <div className="hu-assistant-modal__actions">
+                    <Link href="/login" className="hu-assistant-modal__link-button">
+                      {t("assistant.modal.signIn")}
+                    </Link>
+                    <Link href="/register" className="hu-assistant-modal__link-button secondary">
+                      {t("assistant.modal.register")}
+                    </Link>
+                  </div>
+                </div>
+              ) : null}
               <div
                 className="hu-assistant-modal__session-bar"
                 role="toolbar"
@@ -534,6 +679,16 @@ export function HumanityUnionAssistantModal({
                 {context.initiativeTitle ? ` · ${context.initiativeTitle}` : ""}
                 {context.stageLabel ? ` · ${context.stageLabel}` : ""}
               </p>
+              {presentation ? (
+                <p className="hu-assistant-modal__notice">
+                  {t(
+                    lifecycleAuthoring || publicationAuthoring
+                      ? "assistant.modal.authoringGuidance"
+                      : "assistant.modal.publicGuidance",
+                    { feature: presentation.featureLabel },
+                  )}
+                </p>
+              ) : null}
 
               <div
                 ref={conversationRef}
@@ -547,7 +702,7 @@ export function HumanityUnionAssistantModal({
                         ? t("assistant.modal.roleAssistant")
                         : t("assistant.modal.roleYou")}
                     </h3>
-                    <p>
+                    <p dir={turn.role === "assistant" ? turn.textDirection : undefined} lang={turn.responseLanguage}>
                       {turn.id === "greeting" && presentation
                         ? presentation.greeting
                         : turn.text}
@@ -582,6 +737,42 @@ export function HumanityUnionAssistantModal({
                       </li>
                     ))}
                   </ul>
+                </>
+              ) : null}
+
+              {authoringOperations.length > 0 ? (
+                <>
+                  <p className="hu-assistant-modal__notice">{t("assistant.modal.authoringActions")}</p>
+                  {sectionChoices.length > 0 ? (
+                    <label className="hu-assistant-modal__section">
+                      <span>{t("assistant.modal.sectionLabel")}</span>
+                      <select
+                        value={targetSectionId}
+                        disabled={busy}
+                        onChange={(event) => setTargetSectionId(event.target.value)}
+                      >
+                        <option value="">{t("assistant.modal.chooseSection")}</option>
+                        {sectionChoices.map((sectionId) => (
+                          <option key={sectionId} value={sectionId}>
+                            {sectionLabel(sectionId)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : null}
+                  <div className="hu-assistant-modal__actions">
+                    {authoringOperations.map((operation) => (
+                      <button
+                        key={operation}
+                        type="button"
+                        className="secondary"
+                        disabled={busy}
+                        onClick={() => runAuthoringAction(operation)}
+                      >
+                        {t(`assistant.operations.${operation}`)}
+                      </button>
+                    ))}
+                  </div>
                 </>
               ) : null}
 
@@ -686,12 +877,75 @@ export function HumanityUnionAssistantModal({
             </p>
           ) : null}
 
-          {result && context?.canApplySuggestionsToDraft ? (
+          {result && context?.canApplySuggestionsToDraft && surfaceId === "blog" ? (
             <div className="hu-assistant-modal__actions">
               <button type="button" className="secondary" onClick={handleUseSuggestions}>
                 {t("assistant.modal.useSuggestion")}
               </button>
             </div>
+          ) : null}
+          {surfaceId !== "blog" && visibleSuggestions.length > 0 ? (
+            <ul className="hu-assistant-modal__review-list">
+              {visibleSuggestions.map((suggestion) => {
+                const applicable = suggestionIsApplicable(suggestion.targetSectionId);
+                const pendingMode =
+                  confirmSuggestion?.id === suggestion.suggestionId ? confirmSuggestion.mode : null;
+                return (
+                  <li key={suggestion.suggestionId}>
+                    <p>{suggestion.suggestedText}</p>
+                    {applicable ? null : (
+                      <p className="hu-assistant-modal__notice">
+                        {t("assistant.modal.editorialNotInserted")}
+                      </p>
+                    )}
+                    {applicable && pendingMode ? (
+                      <div className="hu-assistant-modal__review-actions">
+                        <p className="hu-assistant-modal__notice">{t("assistant.modal.confirmLarge")}</p>
+                        <button
+                          type="button"
+                          onClick={() => applyLifecycleSuggestion(suggestion, pendingMode)}
+                        >
+                          {t("assistant.modal.confirmReplace")}
+                        </button>
+                        <button type="button" className="secondary" onClick={() => setConfirmSuggestion(null)}>
+                          {t("assistant.modal.cancel")}
+                        </button>
+                      </div>
+                    ) : applicable ? (
+                      <div className="hu-assistant-modal__review-actions">
+                        <button type="button" onClick={() => applyLifecycleSuggestion(suggestion, "apply")}>
+                          {t("assistant.modal.apply")}
+                        </button>
+                        <button
+                          type="button"
+                          className="secondary"
+                          onClick={() => applyLifecycleSuggestion(suggestion, "replace")}
+                        >
+                          {t("assistant.modal.replace")}
+                        </button>
+                        <button
+                          type="button"
+                          className="secondary"
+                          onClick={() => dismissSuggestion(suggestion.suggestionId)}
+                        >
+                          {t("assistant.modal.dismiss")}
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="hu-assistant-modal__review-actions">
+                        <button
+                          type="button"
+                          className="secondary"
+                          onClick={() => dismissSuggestion(suggestion.suggestionId)}
+                        >
+                          {t("assistant.modal.dismiss")}
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
           ) : null}
         </div>
 

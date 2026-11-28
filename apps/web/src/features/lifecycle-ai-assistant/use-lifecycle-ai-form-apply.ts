@@ -93,6 +93,7 @@ export function useLifecycleAiFormApply<TForm extends { [K in keyof TForm]: stri
         knownKeys,
         fallbackKey,
         forbiddenKeys: contract.forbiddenKeys,
+        mode: detail.mode,
       });
       if (!result.applied) {
         return;

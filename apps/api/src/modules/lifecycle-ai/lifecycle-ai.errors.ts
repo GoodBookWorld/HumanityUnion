@@ -14,7 +14,9 @@ export type LifecycleAiErrorCode =
   | "safety_rejected"
   | "forbidden"
   | "not_found"
-  | "bad_request";
+  | "bad_request"
+  | "budget_exceeded"
+  | "budget_unavailable";
 
 const PUBLIC_MESSAGES: Record<LifecycleAiErrorCode, string> = {
   not_configured: "The AI Assistant is not configured for this environment.",
@@ -28,6 +30,8 @@ const PUBLIC_MESSAGES: Record<LifecycleAiErrorCode, string> = {
   forbidden: "Lifecycle AI Assistant is only available in Author Workspace.",
   not_found: "Initiative or Lifecycle stage not found.",
   bad_request: "This AI Assistant request could not be completed.",
+  budget_exceeded: "The AI Assistant is temporarily unavailable.",
+  budget_unavailable: "The AI Assistant is temporarily unavailable.",
 };
 
 export class LifecycleAiError extends Error {
@@ -80,7 +84,10 @@ export function resolveLifecycleAiHttpStatus(error: unknown): number {
       case "not_configured":
         return 400;
       case "rate_limited":
+      case "budget_exceeded":
         return 429;
+      case "budget_unavailable":
+        return 503;
       default:
         return 503;
     }

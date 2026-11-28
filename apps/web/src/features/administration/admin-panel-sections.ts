@@ -60,7 +60,7 @@ export const ADMIN_PANEL_SECTIONS: readonly AdminPanelSection[] = [
   { id: "audit", label: "Audit", href: "/admin/audit" },
 ] as const;
 
-export type AdminViewsSectionId = "traffic" | "insights" | "subscribers";
+export type AdminViewsSectionId = "traffic" | "insights" | "subscribers" | "assistant";
 
 export interface AdminViewsSection {
   readonly id: AdminViewsSectionId;
@@ -73,6 +73,7 @@ export const ADMIN_VIEWS_SECTIONS: readonly AdminViewsSection[] = [
   { id: "traffic", label: "Traffic", href: "/admin/views" },
   { id: "insights", label: "Insights", href: "/admin/views/insights" },
   { id: "subscribers", label: "Subscribers", href: "/admin/views/subscribers" },
+  { id: "assistant", label: "AI Assistant", href: "/admin/views/assistant" },
 ] as const;
 
 export function resolveAdminPanelSectionId(pathname: string): AdminPanelSectionId {
@@ -106,6 +107,10 @@ export function resolveAdminViewsSectionId(pathname: string): AdminViewsSectionI
     normalized.startsWith("/admin/views/subscribers/")
   ) {
     return "subscribers";
+  }
+
+  if (normalized === "/admin/views/assistant" || normalized.startsWith("/admin/views/assistant/")) {
+    return "assistant";
   }
 
   return "traffic";

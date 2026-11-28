@@ -20,6 +20,7 @@ temp
 *.log
 .DS_Store
 README.md
-docs
+docs/**
+!docs/HUMANITY_UNION_INTELLIGENCE_POLICY.md
 agent-transcripts
 .cursor

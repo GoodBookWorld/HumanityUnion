@@ -1,0 +1,28 @@
+/* HU-AI-06B — Assistant admin. Logical alignment so RTL locales do not depend on left/right. */
+.admin-assistant .admin-traffic__table th,
+.admin-assistant .admin-traffic__table td {
+  text-align: start;
+}
+
+.admin-assistant__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.25rem 0 1rem;
+}
+
+.admin-assistant__policy {
+  max-height: 20rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  text-align: start;
+  margin: 0.75rem 0 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid rgba(26, 77, 109, 0.12);
+  border-radius: 0.4rem;
+}
+
+.admin-assistant__note {
+  margin: 0.5rem 0 0;
+  max-width: 46rem;
+}

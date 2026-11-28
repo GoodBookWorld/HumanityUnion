@@ -343,7 +343,7 @@
 
 .hu-assistant-modal__suggestions-list button {
   width: 100%;
-  text-align: left;
+  text-align: start;
   border: 1px solid rgba(28, 36, 48, 0.16);
   background: #fffdf9;
   padding: 0.65rem 0.75rem;
@@ -445,6 +445,11 @@
   white-space: pre-wrap;
   line-height: 1.45;
   overflow-wrap: anywhere;
+}
+
+.hu-assistant-modal__bubble p[dir="ltr"],
+.hu-assistant-modal__bubble p[dir="rtl"] {
+  unicode-bidi: isolate;
 }
 
 .hu-assistant-open-button {
@@ -574,4 +579,38 @@
 
 .hu-assistant-modal__diagnostics li {
   margin: 0.2rem 0;
+}
+
+.hu-assistant-modal__section {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.5rem 0 0.75rem;
+}
+
+.hu-assistant-modal__section select {
+  font: inherit;
+  padding: 0.45rem 0.6rem;
+  max-width: 100%;
+}
+
+.hu-assistant-modal__review-list {
+  list-style: none;
+  margin: 0.5rem 0 0.85rem;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.hu-assistant-modal__review-list p {
+  margin: 0;
+  white-space: pre-wrap;
+  text-align: start;
+}
+
+.hu-assistant-modal__review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: start;
+  gap: 0.4rem;
+  margin-top: 0.45rem;
 }

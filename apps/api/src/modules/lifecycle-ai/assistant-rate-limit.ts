@@ -5,6 +5,7 @@ import type { NextFunction, Request, Response } from "express";
 import { normalizeAssistantDraftId } from "./assistant-draft-id.js";
 import { resolveLifecycleAiConfig } from "./lifecycle-ai.config.js";
 import { LifecycleAiError } from "./lifecycle-ai.errors.js";
+import { recordAssistantRateLimitRejection } from "./assistant-analytics.js";
 
 interface MinuteBucket {
   count: number;
@@ -79,6 +80,7 @@ export function assertAssistantAssistWithinLimits(req: Request): void {
   if (!minute || minute.resetAt <= now) {
     minuteBuckets.set(key, { count: 1, resetAt: now + 60_000 });
   } else if (minute.count >= config.maxRequestsPerMinute) {
+    void recordAssistantRateLimitRejection();
     throw new LifecycleAiError("rate_limited", "per-minute assistant budget exceeded");
   } else {
     minute.count += 1;
@@ -89,6 +91,7 @@ export function assertAssistantAssistWithinLimits(req: Request): void {
   if (!day || day.dayKey !== today) {
     dayBuckets.set(key, { count: 1, dayKey: today });
   } else if (day.count >= config.maxRequestsPerDay) {
+    void recordAssistantRateLimitRejection();
     throw new LifecycleAiError("rate_limited", "per-day assistant budget exceeded");
   } else {
     day.count += 1;
@@ -116,6 +119,7 @@ export function assertAssistantAssistWithinLimits(req: Request): void {
   const duplicateKey = `dup:${fingerprint}`;
   const existing = duplicateBuckets.get(duplicateKey);
   if (existing && existing.expiresAt > now) {
+    void recordAssistantRateLimitRejection();
     throw new LifecycleAiError("rate_limited", "duplicate rapid assistant request");
   }
   duplicateBuckets.set(duplicateKey, {

@@ -94,6 +94,7 @@ export const ADMINISTRATION_AUDIT_ACTIONS: readonly AdministrationAuditAction[] 
   "participant.suspend",
   "participant.restore",
   "participant.suspension_review.submit",
+  "assistant.operational_settings.update",
 ] as const;
 
 const READ_SENSITIVE_PATTERNS = [
@@ -164,6 +165,9 @@ export function deriveAdminAuditCategory(action: AdministrationAuditAction): Adm
   }
   if (action.startsWith("rrp.")) {
     return "membership";
+  }
+  if (action.startsWith("assistant.")) {
+    return "administration";
   }
   return "other";
 }

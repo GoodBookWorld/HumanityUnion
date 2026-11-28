@@ -1,6 +1,6 @@
-import type { PlatformKnowledgeModule } from "../types.js";
+import type { PlatformKnowledgeModuleDraft } from "../types.js";
 
-export const IDENTITY_WORKSPACE_MODULES: readonly PlatformKnowledgeModule[] = [
+export const IDENTITY_WORKSPACE_MODULES: readonly PlatformKnowledgeModuleDraft[] = [
   {
     moduleId: "platform_identity",
     category: "platform_identity",
@@ -18,9 +18,11 @@ export const IDENTITY_WORKSPACE_MODULES: readonly PlatformKnowledgeModule[] = [
       "civic collaboration",
     ],
     surfaces: "all",
+    relatedModuleIds: ["society_identity", "institutions"],
     content: [
-      "Humanity Union is a civic collaboration platform where Participants organize Initiatives,",
+      "The Humanity Union web platform is a civic collaboration platform where Participants organize Initiatives,",
       "discuss evidence, advance a public Lifecycle, and preserve outcomes for others to learn from.",
+      "The platform is distinct from Humanity Union Society, the Canadian nonprofit that is the legal foundation of the platform.",
       "The platform role is to host structured participation — not to replace public institutions or cast official government votes.",
       "Core operating expectations: constructive collaboration, transparency of published records,",
       "voluntary participation, personal responsibility for published content, preference for evidence over popularity,",
@@ -37,22 +39,48 @@ export const IDENTITY_WORKSPACE_MODULES: readonly PlatformKnowledgeModule[] = [
       "participant",
       "member",
       "membership",
+      "only people who can participate",
       "signed-in",
       "identity",
       "visitor",
       "terminology",
     ],
     surfaces: "all",
-    relatedModuleIds: ["participation_representative"],
-    content: [
-      "Canonical terminology: Participant is the universal foundational actor identity on Humanity Union.",
-      "A signed-in Participant may use Workspace tools, join Discussions, support Initiatives, accept Commitments,",
-      "and collaborate when invited — Membership is not required for ordinary platform participation.",
-      "Member is an earned or honorary status within the Participant identity. Membership supports continuity and recognition;",
-      "it does not grant decision authority over other Participants and must never be described as a prerequisite for basic civic actions.",
-      "Visitors may view many public surfaces; authenticated identity is required for personal Workspace context and Assistant sessions that use personal context.",
-      "Always use Participant-first language.",
-    ].join(" "),
+    relatedModuleIds: ["participation_representative", "membership"],
+    factCoverage: "authoritative",
+    facts: [
+      {
+        factId: "participant_member.foundational_identity",
+        kind: "definition",
+        statement: "Canonical terminology: Participant is the universal foundational actor identity on Humanity Union.",
+      },
+      {
+        factId: "participant_member.ordinary_tools",
+        kind: "permission",
+        statement: "A signed-in Participant may use Workspace tools, join Discussions, support Initiatives, accept Commitments, and collaborate when invited. Membership is not a prerequisite for ordinary participation.",
+      },
+      {
+        factId: "participant_member.member_status",
+        kind: "definition",
+        statement: "Member is a voluntary Membership status within the Participant identity. Membership supports the civic platform; it does not change voting power and must never be described as a prerequisite for basic civic actions.",
+      },
+      {
+        factId: "participant_member.separate_from_author",
+        kind: "restriction",
+        statement: "Membership application is a separate flow from Blog Author application. See the membership module.",
+        requiresFactIds: ["participant_member.member_status"],
+      },
+      {
+        factId: "participant_member.visitor_boundary",
+        kind: "permission",
+        statement: "Visitors may view many public surfaces; authenticated identity is required for personal Workspace context and Assistant sessions that use personal context.",
+      },
+      {
+        factId: "participant_member.participant_first_language",
+        kind: "definition",
+        statement: "Always use Participant-first language.",
+      },
+    ],
   },
   {
     moduleId: "workspace",
@@ -77,7 +105,7 @@ export const IDENTITY_WORKSPACE_MODULES: readonly PlatformKnowledgeModule[] = [
       "Typical areas: Initiatives (create, review, and open Initiatives you steward or follow),",
       "Allies (Initiative collaboration relationships — not a global friendship graph),",
       "Messages (Direct Messaging and Initiative communication entry points),",
-      "Authoring (Become an Author / Publishing entry for the Humanity Union Blog at /workspace/authoring),",
+      "Authoring starts at Become an Author (/workspace/authoring). Approved authors use Publishing (/workspace/publishing). Editors use Editorial Review (/workspace/editorial).",
       "Notifications (platform and Initiative events), Commitments and Tracking (responsibility and progress),",
       "and the Humanity Union Assistant entry widget.",
       "Workspace actions depend on role and eligibility; the Assistant explains available actions without claiming to perform them.",
@@ -90,21 +118,54 @@ export const IDENTITY_WORKSPACE_MODULES: readonly PlatformKnowledgeModule[] = [
     topicLabel: "Profile",
     keywords: [
       "profile",
+      "edit my profile",
+      "edit profile",
       "participation area",
       "display name",
       "public profile",
       "biography",
       "skills",
       "professional links",
+      "/profile",
     ],
     surfaces: ["profile", "preferences"],
     relatedModuleIds: ["privacy", "participant_member"],
+    labelKeys: [
+      "memberProfile.title",
+      "workspace.editProfile",
+      "memberProfile.sections.participation-area",
+      "memberProfile.preview.openPublicProfile",
+    ],
+    workflows: [
+      {
+        workflowId: "preview_and_edit_profile",
+        intentId: "manage_profile",
+        authentication: "authenticated",
+        audiences: ["participant"],
+        startRoute: "/profile",
+        labelKeys: ["workspace.editProfile", "memberProfile.preview.openPublicProfile"],
+        steps: [
+          "Open Profile at /profile. A visitor who is not signed in is asked to log in and return there.",
+          "The page previews the public profile other Participants see under the current privacy settings.",
+          "Choose Edit Profile to open /member. That editor includes Profile, Skills, Professional Links, Privacy, and Participation Area.",
+          "Declare or request a change to Participation Area on that editor. The current area stays active until a requested change takes effect.",
+          "When a public name exists and visibility allows it, Open Public Profile goes to /member/{publicName}.",
+        ],
+        result: "The owner can review the public preview and edit the profile. Other people see only the fields the privacy settings leave visible.",
+        restrictions: [
+          "Private profile visibility means other Participants cannot open the profile.",
+          "Participation Area is the declared country of civic participation, not nationality. Its verification status does not change vote weight.",
+          "Public author publications appear on the public profile only when that author has publicly visible Blog publications.",
+          "The Assistant never reads or changes private profile fields.",
+        ],
+      },
+    ],
     content: [
-      "Profile / Participation Area presents a Participant’s public civic identity.",
-      "It may show display name, biography, skills, professional links, organization, location,",
-      "and recent Initiatives according to privacy choices — never private message contents or credentials.",
-      "The Assistant may explain what Profile sections are for and how visibility choices work,",
-      "but must not invent or expose private field values that are not in authorized session context.",
+      "Profile at /profile is the signed-in owner's preview of the public Participant profile.",
+      "Edit Profile is /member. The public profile, when a public name is available and visibility allows it, is /member/{publicName}.",
+      "The editor includes biography, skills, professional links, privacy, and Participation Area. Participation Area is not a separate page.",
+      "A private profile is not open to other Participants. The owner can still open the preview and the privacy controls.",
+      "Visible Blog publications can be listed on the public profile. Private messages and credentials are never part of that profile.",
     ].join(" "),
   },
   {
@@ -116,7 +177,7 @@ export const IDENTITY_WORKSPACE_MODULES: readonly PlatformKnowledgeModule[] = [
     surfaces: ["preferences", "notifications", "profile"],
     relatedModuleIds: ["privacy", "notifications"],
     content: [
-      "Preferences hold personal settings for language, notifications, privacy, and presentation.",
+      "Preferences at /preferences hold personal settings for language, notifications, privacy, and presentation.",
       "Preferences never override civic eligibility rules, Lifecycle publication rules, or Safety validation.",
       "Changing Preferences affects how the Participant experiences the platform; it does not rewrite public civic records.",
     ].join(" "),

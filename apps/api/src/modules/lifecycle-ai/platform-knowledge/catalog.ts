@@ -1,3 +1,5 @@
+import { bindPlatformKnowledgeModules } from "./bind-module.js";
+import { ACCOUNT_AND_PUBLIC_MODULES } from "./modules/account-and-public.js";
 import { BLOG_AUTHORING_MODULES } from "./modules/blog-authoring.js";
 import { IDENTITY_WORKSPACE_MODULES } from "./modules/identity-workspace.js";
 import { INITIATIVES_COLLABORATION_MODULES } from "./modules/initiatives-collaboration.js";
@@ -6,13 +8,14 @@ import { NOTIFICATIONS_PRIVACY_SAFETY_MODULES } from "./modules/notifications-pr
 import type { PlatformKnowledgeModule } from "./types.js";
 
 /** Canonical ordered catalog — single maintainable boundary. */
-export const PLATFORM_KNOWLEDGE_MODULES: readonly PlatformKnowledgeModule[] = [
+export const PLATFORM_KNOWLEDGE_MODULES: readonly PlatformKnowledgeModule[] = bindPlatformKnowledgeModules([
   ...IDENTITY_WORKSPACE_MODULES,
+  ...ACCOUNT_AND_PUBLIC_MODULES,
   ...INITIATIVES_COLLABORATION_MODULES,
   ...NOTIFICATIONS_PRIVACY_SAFETY_MODULES,
   ...LIFECYCLE_PARTICIPATION_MODULES,
   ...BLOG_AUTHORING_MODULES,
-];
+]);
 
 const MODULE_BY_ID = new Map(
   PLATFORM_KNOWLEDGE_MODULES.map((module) => [module.moduleId, module] as const),

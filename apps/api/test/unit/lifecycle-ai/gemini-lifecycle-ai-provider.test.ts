@@ -25,6 +25,10 @@ function testConfig(overrides: Partial<LifecycleAiConfig> = {}): LifecycleAiConf
     maxRequestsPerMinute: 10,
     maxRequestsPerDay: 200,
     duplicateRequestWindowMs: 4_000,
+    externalMaxAttemptsPerDay: 500,
+    externalMaxUsdPerDay: 2,
+    externalMaxAttemptsPerParticipantPerDay: 30,
+    anonymousMaxRequestsPerDay: 2_000,
     ...overrides,
   };
 }

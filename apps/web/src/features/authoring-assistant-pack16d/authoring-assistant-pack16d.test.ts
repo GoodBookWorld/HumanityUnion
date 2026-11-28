@@ -36,6 +36,11 @@ describe("Pack 16D — authoring Humanity Union Assistant (web)", () => {
     assert.match(panel, /requestHumanityUnionAssistantAssist/);
     assert.match(panel, /surfaceId: "blog"/);
     assert.match(panel, /never silently rewrites|never publishes/i);
+    assert.match(panel, /publicationLanguage/);
+    assert.match(panel, /originalLanguage/);
+    assert.match(panel, /editorialNotInserted/);
+    assert.match(panel, /isInsertableField/);
+    assert.doesNotMatch(editor, /blockquote/);
     assert.doesNotMatch(panel, /publishBlogPost|submitBlogPostForReview/);
   });
 
@@ -54,9 +59,12 @@ describe("Pack 16D — authoring Humanity Union Assistant (web)", () => {
   it("publishing editor pages keep Assistant never-publish copy", () => {
     const edit = readWeb("app/workspace/publishing/[postId]/page.tsx");
     const create = readWeb("app/workspace/publishing/new/page.tsx");
-    assert.match(edit, /HumanityUnionAssistantWidget/);
-    assert.match(edit, /never saves, submits, or publishes|never.*publish/i);
-    assert.match(create, /HumanityUnionAssistantWidget/);
-    assert.match(create, /never overwrite or publish|never.*publish/i);
+    const workspace = readWeb("features/blog/components/PublishingEditorWorkspacePage.tsx");
+    const catalog = readWeb("features/i18n/messages/en.json");
+    assert.match(edit, /PublishingEditorWorkspacePage/);
+    assert.match(create, /PublishingEditorWorkspacePage/);
+    assert.match(workspace, /HumanityUnionAssistantWidget/);
+    assert.match(catalog, /never overwrite or publish automatically/);
+    assert.match(catalog, /never saves, submits, or publishes/);
   });
 });

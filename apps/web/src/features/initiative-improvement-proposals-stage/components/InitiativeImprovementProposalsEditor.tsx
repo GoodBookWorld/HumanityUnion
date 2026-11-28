@@ -177,6 +177,7 @@ export function InitiativeImprovementProposalsEditor({
         knownKeys,
         fallbackKey,
         forbiddenKeys: contract!.forbiddenKeys,
+        mode: detail.mode,
       });
 
       if (!result.applied) {

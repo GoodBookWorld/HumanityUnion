@@ -61,11 +61,64 @@ describe("resolveAssistantPresentation", () => {
     assert.match(presentation.suggestedQuestions[0]!, /clearer title/i);
   });
 
+  it("keeps lifecycle author workspaces on their own surface catalog", async () => {
+    const en = await loadUiMessagesForLocale("en");
+    const t = (key: string, values?: Record<string, string | number | Date>) => {
+      const template = resolveInitiativeExperienceMessage(en.messages, key);
+      assert.ok(template, `missing ${key}`);
+      if (!values) {
+        return template;
+      }
+      return template.replace(/\{(\w+)\}/g, (_, name: string) =>
+        values[name] !== undefined ? String(values[name]) : `{${name}}`,
+      );
+    };
+
+    for (const surfaceId of HUMANITY_UNION_ASSISTANT_SURFACE_IDS) {
+      if (surfaceId === "blog" || surfaceId === "platform") {
+        continue;
+      }
+      const presentation = resolveAssistantPresentation({
+        surfaceId,
+        displayName: "Author",
+        siteName: "Humanity Union",
+        t,
+        publicationAuthoring: true,
+      });
+      assert.notEqual(presentation.featureLabel, "Publication Authoring", surfaceId);
+      assert.equal(
+        presentation.suggestedQuestions.some((question) => /clearer title/i.test(question)),
+        false,
+        surfaceId,
+      );
+    }
+
+    const analysis = resolveAssistantPresentation({
+      surfaceId: "analysis",
+      displayName: "Author",
+      siteName: "Humanity Union",
+      t,
+      publicationAuthoring: true,
+    });
+    assert.equal(analysis.featureLabel, "Collaborative Analysis");
+    assert.match(analysis.suggestedQuestions[0]!, /evidence is missing/i);
+
+    const platform = resolveAssistantPresentation({
+      surfaceId: "platform",
+      displayName: "Author",
+      siteName: "Humanity Union",
+      t,
+      publicationAuthoring: true,
+    });
+    assert.equal(platform.featureLabel, "Humanity Union");
+    assert.equal(platform.suggestedQuestions[0], "What is Humanity Union?");
+  });
+
   it("catalogs cover every surface id plus publicationAuthoring in all locales", async () => {
     for (const locale of ["en", "uk", "zh-Hant", "ar"] as const) {
       const loaded = await loadUiMessagesForLocale(locale);
       for (const surfaceId of [
-        ...HUMANITY_UNION_ASSISTANT_SURFACE_IDS,
+        ...HUMANITY_UNION_ASSISTANT_SURFACE_IDS.filter((id) => id !== "platform"),
         "publicationAuthoring",
       ]) {
         for (const field of ["featureLabel", "greeting", "q1", "q2", "q3"] as const) {

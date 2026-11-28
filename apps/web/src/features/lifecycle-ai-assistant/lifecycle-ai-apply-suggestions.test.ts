@@ -264,6 +264,93 @@ describe("Lifecycle Staging Fix 03B — stage Apply contract", () => {
     assert.equal(isLifecycleAiApplyStageAllowedForProfile("petition", "STANDARD"), true);
   });
 
+  it("does not insert unscoped, unknown, or forbidden text into a fallback field", () => {
+    const fields = applyLifecycleAiSuggestionsToFields({
+      current: { title: "Title", summary: "Summary" },
+      suggestions: [
+        { targetSectionId: null, suggestedText: "AI never publishes." },
+        { targetSectionId: "assistant", suggestedText: "Editorial note." },
+        { targetSectionId: "not-a-section", suggestedText: "Unknown section." },
+      ],
+      knownKeys: ["title", "summary"],
+      fallbackKey: "summary",
+    });
+    assert.equal(fields.applied, false);
+    assert.equal(fields.next.summary, "Summary");
+    assert.equal(fields.next.title, "Title");
+
+    const impact = applyLifecycleAiSuggestionsToPublicImpactSections({
+      title: "Impact",
+      sections: [
+        {
+          sectionId: "executive_summary",
+          title: "Summary",
+          body: "Kept",
+          evidenceReferences: [],
+        },
+      ],
+      suggestions: [{ targetSectionId: null, suggestedText: "Advisory only." }],
+    });
+    assert.equal(impact.applied, false);
+    assert.equal(impact.sections[0]?.body, "Kept");
+  });
+
+  it("does not insert the stored mixed Lifecycle response through Apply or Replace", () => {
+    const original = "No {lifecycleStage:discussion} activity has been collected for \"Shaded fish bypass at the town dam\" yet. This summary will update automatically once participants begin commenting.";
+    const mixed = [
+      "The draft excerpt is clear and accurate according to the current platform state, as no discussion activity has been collected yet for \"Shaded fish bypass at the town dam.\"",
+      "",
+      "To maintain a neutral, professional, and civic-minded tone, the technical placeholder `{lifecycleStage:discussion}` should be replaced with plain language.",
+      "",
+      "**Improved wording:**",
+      "",
+      "No discussion activity has been collected for \"Shaded fish bypass at the town dam\" yet. This summary will update automatically once participants begin commenting.",
+      "",
+      "**Why this improved:**",
+      "- Replaced the internal platform tag with clear, reader-friendly text.",
+    ].join("\n");
+    const current = {
+      title: "{lifecycleStage:analysis}: Shaded fish bypass at the town dam",
+      summary: original,
+      supportingEvidence: "unchanged",
+    };
+    for (const mode of ["apply", "replace"] as const) {
+      const result = applyLifecycleAiSuggestionsToFields({
+        current,
+        suggestions: [{ targetSectionId: null, suggestedText: mixed }],
+        knownKeys: ["title", "summary", "supportingEvidence"],
+        fallbackKey: "summary",
+        mode,
+      });
+      assert.equal(result.applied, false);
+      assert.deepEqual(result.changedKeys, []);
+      assert.equal(result.next.summary, original);
+      assert.equal(result.next.supportingEvidence, "unchanged");
+    }
+  });
+
+  it("apply appends and replace overwrites only the validated section", () => {
+    const appended = applyLifecycleAiSuggestionsToFields({
+      current: { title: "Title", summary: "Existing" },
+      suggestions: [{ targetSectionId: "summary", suggestedText: "Added" }],
+      knownKeys: ["title", "summary"],
+      fallbackKey: "summary",
+      mode: "apply",
+    });
+    assert.equal(appended.next.summary, "Existing\n\nAdded");
+    assert.equal(appended.next.title, "Title");
+
+    const replaced = applyLifecycleAiSuggestionsToFields({
+      current: { title: "Title", summary: "Existing" },
+      suggestions: [{ targetSectionId: "summary", suggestedText: "Added" }],
+      knownKeys: ["title", "summary"],
+      fallbackKey: "summary",
+      mode: "replace",
+    });
+    assert.equal(replaced.next.summary, "Added");
+    assert.equal(replaced.next.title, "Title");
+  });
+
   it("Apply never implies auto-save or auto-publish", () => {
     const result = applyLifecycleAiSuggestionsToFields({
       current: { summary: "" },

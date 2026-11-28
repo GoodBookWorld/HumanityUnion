@@ -86,6 +86,7 @@ export function InitiativePublicImpactEditor({
         title,
         sections,
         suggestions: detail.suggestions,
+        mode: detail.mode,
       });
 
       if (!result.applied) {
