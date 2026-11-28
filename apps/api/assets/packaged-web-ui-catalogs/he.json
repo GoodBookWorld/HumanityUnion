@@ -8078,7 +8078,7 @@
     },
     "diagnostics": {
       "title": "AI Assistant",
-      "intro": "Read-only operating picture. Policy, knowledge, and provider settings cannot be changed here.",
+      "intro": "Policy, knowledge, and provider configuration on this page are read-only. Operational limits and the Generative and Supplementary assistance switches below can be changed.",
       "policy": "Intelligence Policy",
       "policyLoaded": "Loaded",
       "policyUnavailable": "Unavailable",

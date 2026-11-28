@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import type { AssistantDiagnosticsView } from "@hu/types";
 
 import { ProfileSection } from "../../../components/member/ProfileSection";
+import { Button } from "../../../design-system/components/Button";
 import { formatAuthFormError } from "../../../lib/api-client";
 import { fetchAdminAssistantDiagnostics, updateAdminAssistantOperations } from "../assistant-admin-api";
 
@@ -52,6 +53,7 @@ export function AdminAssistantDiagnostics() {
 
   return (
     <ProfileSection title={t("diagnostics.title")}>
+      <div className="admin-assistant">
       <p className="hu-body">{t("diagnostics.intro")}</p>
       {error ? <p className="admin-traffic__unavailable">{t("unavailable")} {error}</p> : null}
       {!error && !view ? <p className="hu-body">{t("unavailable")}</p> : null}
@@ -222,43 +224,85 @@ export function AdminAssistantDiagnostics() {
             }}
           >
             <h2 className="admin-traffic__section-title">{t("diagnostics.save")}</h2>
-            <label>
-              {t("diagnostics.budgetUsd")}
-              <input value={budget} onChange={(event) => setBudget(event.target.value)} inputMode="decimal" />
-            </label>
-            <label>
-              {t("diagnostics.globalAttemptsInput")}
-              <input value={globalAttempts} onChange={(event) => setGlobalAttempts(event.target.value)} inputMode="numeric" />
-            </label>
-            <label>
-              {t("diagnostics.participantAttemptsInput")}
-              <input value={participantAttempts} onChange={(event) => setParticipantAttempts(event.target.value)} inputMode="numeric" />
-            </label>
-            <label>
-              {t("diagnostics.anonymousInput")}
-              <input value={anonymousLimit} onChange={(event) => setAnonymousLimit(event.target.value)} inputMode="numeric" />
-            </label>
-            <label>
-              <input type="checkbox" checked={generativeEnabled} onChange={(event) => setGenerativeEnabled(event.target.checked)} />
-              {t("diagnostics.generativeSwitch")}
-            </label>
-            <label>
-              <input type="checkbox" checked={supplementaryEnabled} onChange={(event) => setSupplementaryEnabled(event.target.checked)} />
-              {t("diagnostics.supplementarySwitch")}
-            </label>
-            <button type="submit" disabled={saving}>{t("diagnostics.save")}</button>
+            <div className="admin-assistant__settings-grid">
+              <div className="admin-assistant__field">
+                <label htmlFor="assistant-daily-budget">{t("diagnostics.budgetUsd")}</label>
+                <input
+                  id="assistant-daily-budget"
+                  className="admin-assistant__input"
+                  value={budget}
+                  onChange={(event) => setBudget(event.target.value)}
+                  inputMode="decimal"
+                />
+              </div>
+              <div className="admin-assistant__field">
+                <label htmlFor="assistant-global-attempts">{t("diagnostics.globalAttemptsInput")}</label>
+                <input
+                  id="assistant-global-attempts"
+                  className="admin-assistant__input"
+                  value={globalAttempts}
+                  onChange={(event) => setGlobalAttempts(event.target.value)}
+                  inputMode="numeric"
+                />
+              </div>
+              <div className="admin-assistant__field">
+                <label htmlFor="assistant-participant-attempts">{t("diagnostics.participantAttemptsInput")}</label>
+                <input
+                  id="assistant-participant-attempts"
+                  className="admin-assistant__input"
+                  value={participantAttempts}
+                  onChange={(event) => setParticipantAttempts(event.target.value)}
+                  inputMode="numeric"
+                />
+              </div>
+              <div className="admin-assistant__field">
+                <label htmlFor="assistant-anonymous-limit">{t("diagnostics.anonymousInput")}</label>
+                <input
+                  id="assistant-anonymous-limit"
+                  className="admin-assistant__input"
+                  value={anonymousLimit}
+                  onChange={(event) => setAnonymousLimit(event.target.value)}
+                  inputMode="numeric"
+                />
+              </div>
+            </div>
+            <div className="admin-assistant__switches">
+              <label className="admin-assistant__switch" htmlFor="assistant-generative">
+                <input
+                  id="assistant-generative"
+                  type="checkbox"
+                  checked={generativeEnabled}
+                  onChange={(event) => setGenerativeEnabled(event.target.checked)}
+                />
+                <span>{t("diagnostics.generativeSwitch")}</span>
+              </label>
+              <label className="admin-assistant__switch" htmlFor="assistant-supplementary">
+                <input
+                  id="assistant-supplementary"
+                  type="checkbox"
+                  checked={supplementaryEnabled}
+                  onChange={(event) => setSupplementaryEnabled(event.target.checked)}
+                />
+                <span>{t("diagnostics.supplementarySwitch")}</span>
+              </label>
+            </div>
+            <div className="admin-assistant__actions">
+              <Button type="submit" variant="primary" disabled={saving} aria-busy={saving}>
+                {t("diagnostics.save")}
+              </Button>
+            </div>
             {notice ? <p className="hu-body">{notice}</p> : null}
           </form>
           <h2 className="admin-traffic__section-title">{t("diagnostics.modules")}</h2>
           {view.modules.map((module) => (
-            <section key={module.moduleId}>
+            <section key={module.moduleId} className="admin-assistant__module">
               <h3 className="admin-traffic__section-title">{module.label}</h3>
-              <p className="hu-body">
+              <p className="hu-body admin-assistant__module-meta">
                 {module.moduleId} · {t("diagnostics.visibility")} {t(`codes.visibility.${module.visibility}`)} · {t("diagnostics.audiences")}{" "}
                 {module.audiences.map((audience) => t(`codes.audience.${audience}`)).join(", ")} · {t("diagnostics.revision")} {module.revision} · {t("diagnostics.status")}{" "}
                 {t(`codes.status.${module.status}`)} · {t("diagnostics.factCount")} {module.factCount}
               </p>
-              <div className="admin-traffic__table-wrap">
+              <div className="admin-traffic__table-wrap admin-assistant__facts">
                 <table className="admin-traffic__table">
                   <thead>
                     <tr>
@@ -269,7 +313,7 @@ export function AdminAssistantDiagnostics() {
                   <tbody>
                     {module.facts.map((fact) => (
                       <tr key={fact.factId}>
-                        <td>{fact.factId}</td>
+                        <th scope="row">{fact.factId}</th>
                         <td>{fact.statement}</td>
                       </tr>
                     ))}
@@ -280,6 +324,7 @@ export function AdminAssistantDiagnostics() {
           ))}
         </>
       ) : null}
+      </div>
     </ProfileSection>
   );
 }
