@@ -30,7 +30,7 @@ import {
 
 const adminWebUiMessagePackRouter = Router();
 
-/** Complete catalogs exceed the default 100kb JSON parser. Scoped to this PUT only. */
+/** Complete catalogs and selected-publication bodies exceed the default 100kb parser. */
 export const ADMIN_WEB_UI_MESSAGE_PACK_JSON_LIMIT = "4mb";
 
 function createFailureResponse(message: string) {

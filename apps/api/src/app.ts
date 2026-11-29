@@ -287,8 +287,25 @@ const defaultJsonParser = express.json();
 const adminWebUiPackJsonParser = express.json({
   limit: ADMIN_WEB_UI_MESSAGE_PACK_JSON_LIMIT,
 });
+const ADMIN_WEB_UI_MESSAGE_PACK_PATH_PREFIX = "/api/v1/admin/web-ui-message-packs/";
+
+/**
+ * Choose the parser before the default 100kb parser can consume the body.
+ * PUT keeps the full-catalog limit. Only the selected-publication POST is added.
+ * The preview route ends in `/preview` and stays on the default parser.
+ */
+function adminWebUiMessagePackUsesLargeJsonParser(method: string, requestPath: string): boolean {
+  if (!requestPath.startsWith(ADMIN_WEB_UI_MESSAGE_PACK_PATH_PREFIX)) {
+    return false;
+  }
+  if (method === "PUT") {
+    return true;
+  }
+  return method === "POST" && requestPath.endsWith("/update-selected-from-packaged");
+}
+
 app.use((req, res, next) => {
-  if (req.method === "PUT" && req.path.startsWith("/api/v1/admin/web-ui-message-packs/")) {
+  if (adminWebUiMessagePackUsesLargeJsonParser(req.method, req.path)) {
     adminWebUiPackJsonParser(req, res, next);
     return;
   }

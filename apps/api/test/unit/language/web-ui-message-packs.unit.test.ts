@@ -353,7 +353,11 @@ describe("WEB_UI remote message packs", () => {
     const moduleDir = path.resolve(here, "../../../src/modules/web-ui-message-packs");
     const appSource = readFileSync(path.resolve(here, "../../../src/app.ts"), "utf8");
     assert.equal(ADMIN_WEB_UI_MESSAGE_PACK_JSON_LIMIT, "4mb");
-    assert.match(appSource, /req\.method === "PUT" && req\.path\.startsWith\("\/api\/v1\/admin\/web-ui-message-packs\/"\)/);
+    assert.match(appSource, /const defaultJsonParser = express\.json\(\);/);
+    assert.match(appSource, /adminWebUiMessagePackUsesLargeJsonParser\(req\.method, req\.path\)/);
+    assert.match(appSource, /method === "PUT"/);
+    assert.match(appSource, /requestPath\.endsWith\("\/update-selected-from-packaged"\)/);
+    assert.match(appSource, /startsWith\(ADMIN_WEB_UI_MESSAGE_PACK_PATH_PREFIX\)/);
     for (const name of [
       "web-ui-message-pack.service.ts",
       "web-ui-message-pack.validate.ts",
