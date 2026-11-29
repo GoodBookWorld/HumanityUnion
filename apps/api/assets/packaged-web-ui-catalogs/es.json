@@ -8370,9 +8370,10 @@
         "answer": "La membresía es un apoyo voluntario a la plataforma cívica. No es necesaria para la participación ordinaria y no cambia el poder de voto.\nUn participante que ha iniciado sesión y tiene un correo confirmado puede solicitarla en /membership. La solicitud puede guardarse como borrador y luego enviarse.\nEl estado enviado pide al participante completar el aporte de membresía en esa página.\nEste flujo es independiente de la solicitud de autor del blog en /workspace/authoring.",
         "alias": {
           "0": "solicitud de membresía",
-          "1": "convertirse en miembro",
-          "2": "contribución de membresía",
-          "3": "insignia de miembro"
+          "1": "solicitar la membresía",
+          "2": "convertirse en miembro",
+          "3": "contribución de membresía",
+          "4": "insignia de miembro"
         },
         "apply_for_membership": {
           "precondition": "Inicie sesión antes de realizar esta acción. La explicación en sí misma no la ejecuta.",
@@ -8408,7 +8409,7 @@
         "register": {
           "precondition": "Utilice esta ruta cuando no se requiera una sesion iniciada.",
           "step": {
-            "0": "Abra Crear cuenta en /register.",
+            "0": "Abra Crear cuenta en /register para registrarse.",
             "1": "Ingrese su correo electrónico, nombre para mostrar y contraseña.",
             "2": "Cuando el formulario muestre un código de invitación beta o un desafío de verificación, complete ese campo antes de enviarlo.",
             "3": "Elija Crear cuenta."
@@ -8434,7 +8435,7 @@
         "sign_in": {
           "precondition": "Utilice esta ruta cuando no se requiera una sesión con la sesión iniciada.",
           "step": {
-            "0": "Abra Iniciar sesión en /login.",
+            "0": "Abra Iniciar sesión en /login para iniciar sesión.",
             "1": "Ingrese el correo electrónico y la contraseña de la cuenta.",
             "2": "Elige Iniciar sesión."
           },

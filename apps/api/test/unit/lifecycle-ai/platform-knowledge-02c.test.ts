@@ -151,16 +151,15 @@ describe("HU-AI-02C platform knowledge catalog", () => {
     for (const key of referenced) {
       assert.equal(catalogLeaf(english, key) !== null, true, key);
     }
-    const absent: string[] = [];
+    const mismatched: string[] = [];
     for (const proposal of PLATFORM_KNOWLEDGE_ANSWER_KEY_MANIFEST) {
       const registered = catalogLeaf(english, proposal.key);
-      if (registered === null) {
-        absent.push(proposal.key);
-        continue;
+      if (registered !== proposal.english) {
+        mismatched.push(proposal.key);
       }
-      assert.equal(registered.trim().length > 0, true, proposal.key);
     }
-    assert.deepEqual(absent, ["platformKnowledge.coverage.membership.alias.4"]);
+    assert.equal(PLATFORM_KNOWLEDGE_ANSWER_KEY_MANIFEST.length, 763);
+    assert.deepEqual(mismatched, []);
     const registeredKey = PLATFORM_KNOWLEDGE_ANSWER_KEY_MANIFEST[0];
     assert.ok(registeredKey);
     const registeredEnglish = catalogLeaf(english, registeredKey.key) ?? "";

@@ -8370,9 +8370,10 @@
         "answer": "A afiliação é um apoio voluntário à plataforma cívica. Não é necessária para a participação comum e não altera o poder de voto.\nUm participante com sessão iniciada e e-mail confirmado pode candidatar-se em /membership. A candidatura pode ser guardada como rascunho e depois enviada.\nO estado enviado pede ao participante que conclua a contribuição de afiliação nessa página.\nEste fluxo é separado da candidatura de autor do blog em /workspace/authoring.",
         "alias": {
           "0": "pedido de Membership",
-          "1": "tornar-se Member",
-          "2": "contribuição de Membership",
-          "3": "crachá de Member"
+          "1": "solicitar Membership",
+          "2": "tornar-se Member",
+          "3": "contribuição de Membership",
+          "4": "crachá de Member"
         },
         "apply_for_membership": {
           "precondition": "Faça login antes de realizar esta ação. A explicação em si não a executa.",
@@ -8408,7 +8409,7 @@
         "register": {
           "precondition": "Utilize este caminho quando não for necessária uma sessão iniciada.",
           "step": {
-            "0": "Abra Criar conta em /register.",
+            "0": "Abra Criar conta em /register para se inscrever.",
             "1": "Insira o e-mail, o nome de exibição e a senha.",
             "2": "Quando o formulário exibir um código de convite beta ou um desafio de verificação, preencha esse campo antes de enviar.",
             "3": "Escolha Criar conta."
@@ -8434,7 +8435,7 @@
         "sign_in": {
           "precondition": "Utilize este caminho quando uma sessão com início de sessão não for necessária.",
           "step": {
-            "0": "Abra Entrar em /login.",
+            "0": "Abra Entrar em /login para entrar.",
             "1": "Insira o e-mail e a senha da conta.",
             "2": "Escolha Entrar."
           },

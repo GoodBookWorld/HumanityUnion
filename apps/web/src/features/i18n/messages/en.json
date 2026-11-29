@@ -8370,9 +8370,10 @@
         "answer": "Membership is voluntary support for the civic platform. It is not required for ordinary participation and it does not change voting power.\nA signed-in participant with a confirmed email can apply at /membership. The application can be saved as a draft and then submitted.\nThe submitted state asks the participant to complete the Membership Contribution on that page.\nThis flow is separate from the Blog Author application at /workspace/authoring.",
         "alias": {
           "0": "membership application",
-          "1": "become a member",
-          "2": "membership contribution",
-          "3": "member badge"
+          "1": "apply for membership",
+          "2": "become a member",
+          "3": "membership contribution",
+          "4": "member badge"
         },
         "apply_for_membership": {
           "precondition": "Sign in before taking this action. The explanation itself does not perform it.",
@@ -8408,7 +8409,7 @@
         "register": {
           "precondition": "Use this path when a signed-in session is not required.",
           "step": {
-            "0": "Open Create account at /register.",
+            "0": "Open Create account at /register to sign up.",
             "1": "Enter email, display name, and password.",
             "2": "When the form shows a beta invite code or a verification challenge, complete that field before submitting.",
             "3": "Choose Create account."
@@ -8434,7 +8435,7 @@
         "sign_in": {
           "precondition": "Use this path when a signed-in session is not required.",
           "step": {
-            "0": "Open Log in at /login.",
+            "0": "Open Log in at /login to sign in.",
             "1": "Enter the account email and password.",
             "2": "Choose Log in."
           },

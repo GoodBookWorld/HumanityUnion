@@ -87,10 +87,10 @@ function translatingEcho(request: TranslationProviderRequest): TranslationProvid
 }
 
 describe("Assistant localization scope", () => {
-  it("lists the 939 approved keys and keeps the membership alias mapping", () => {
+  it("lists the 940 approved keys and keeps the restored membership alias mapping", () => {
     const english = loadBundledEnglishWebUiMessagePack();
     const keys = listApprovedAssistantLocalizationKeys(leaves(english));
-    assert.equal(keys.length, 939);
+    assert.equal(keys.length, 940);
     assert.equal(keys.includes("assistantAdmin.diagnostics.localeLabel"), true);
     assert.equal(keys.includes("assistantAdmin.diagnostics.inspectLocale"), true);
     assert.equal(keys.includes("assistantAdmin.diagnostics.localizationLocale"), true);
@@ -101,10 +101,25 @@ describe("Assistant localization scope", () => {
     assert.equal(keys.includes("languageAdmin.publishedCatalogMissing"), false);
     assert.equal(keys.includes("languageAdmin.verifiedAgainstCurrentEnglishSource"), false);
     assert.equal(keys.includes("languageAdmin.languageNeutralReviewRequired"), false);
-    assert.equal(keys.includes("platformKnowledge.coverage.membership.alias.4"), false);
-    assert.equal(keys.includes("platformKnowledge.coverage.membership.alias.3"), true);
+    assert.equal(keys.includes("platformKnowledge.coverage.membership.alias.4"), true);
+    assert.equal(
+      readWebUiStringLeaf(english, "platformKnowledge.coverage.membership.alias.0"),
+      "membership application",
+    );
+    assert.equal(
+      readWebUiStringLeaf(english, "platformKnowledge.coverage.membership.alias.1"),
+      "apply for membership",
+    );
+    assert.equal(
+      readWebUiStringLeaf(english, "platformKnowledge.coverage.membership.alias.2"),
+      "become a member",
+    );
     assert.equal(
       readWebUiStringLeaf(english, "platformKnowledge.coverage.membership.alias.3"),
+      "membership contribution",
+    );
+    assert.equal(
+      readWebUiStringLeaf(english, "platformKnowledge.coverage.membership.alias.4"),
       "member badge",
     );
     assert.equal(keys.includes(ASSISTANT_PRESERVED_TRANSLATION_KEY), true);
@@ -202,8 +217,8 @@ describe("Assistant localization scope", () => {
     assert.equal(calls, 0);
     assert.equal(result.mode, "dry-run");
     assert.equal(result.providerCalls, 0);
-    assert.equal(result.missingKeyCount, 938);
-    assert.equal(result.batchCount, 157);
+    assert.equal(result.missingKeyCount, 939);
+    assert.equal(result.batchCount, 158);
     assert.ok(result.planPath);
     const plan = JSON.parse(readFileSync(result.planPath, "utf8")) as {
       missingPaths: string[];
@@ -214,7 +229,7 @@ describe("Assistant localization scope", () => {
     assert.equal(plan.missingPaths.includes("initiativeExperience.assistant.surfaces.workspace.q1"), false);
     assert.equal(plan.missingPaths.includes(INTRO), true);
     assert.ok(plan.promptCharacters > plan.sourceCharacters);
-    assert.equal(plan.sourceCharacters, 84872);
+    assert.equal(plan.sourceCharacters, 84914);
     assert.equal(preserved.length > 0, true);
     rmSync(outRoot, { recursive: true, force: true });
   });

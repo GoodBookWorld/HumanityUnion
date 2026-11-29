@@ -190,7 +190,7 @@ describe("language-neutral publication", () => {
     assert.equal(scheduled.counts.english_source_copy, 1);
   });
 
-  it("accepts all 943 Ukrainian keys and leaves unrelated published values unchanged", () => {
+  it("accepts all 944 Ukrainian keys and leaves unrelated published values unchanged", () => {
     const webText = readFileSync(
       path.join(repoRoot, "apps/web/src/features/i18n/messages/uk.json"),
       "utf8",
@@ -211,7 +211,7 @@ describe("language-neutral publication", () => {
       ...listApprovedAssistantLocalizationKeys(collectStringPaths(english)),
       ...supplemental,
     ];
-    assert.equal(keys.length, 943);
+    assert.equal(keys.length, 944);
     assert.equal(readWebUiStringLeaf(uk, NOTE), APPROVED_NOTE);
 
     const published = structuredClone(uk);

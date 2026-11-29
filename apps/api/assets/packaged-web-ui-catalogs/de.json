@@ -8370,9 +8370,10 @@
         "answer": "Die Mitgliedschaft ist eine freiwillige Unterstützung der Bürgerplattform. Sie ist für die gewöhnliche Teilnahme nicht erforderlich und ändert die Stimmkraft nicht.\nEin angemeldeter Teilnehmer mit bestätigter E-Mail kann sich unter /membership bewerben. Der Antrag kann als Entwurf gespeichert und dann eingereicht werden.\nDer eingereichte Status fordert den Teilnehmer auf, den Mitgliedschaftsbeitrag auf dieser Seite abzuschließen.\nDieser Ablauf ist von der Blog-Autorenbewerbung unter /workspace/authoring getrennt.",
         "alias": {
           "0": "Mitgliedschaftsantrag",
-          "1": "Mitglied werden",
-          "2": "Mitgliedschaftsbeitrag",
-          "3": "Mitgliedsausweis"
+          "1": "Mitgliedschaft beantragen",
+          "2": "Mitglied werden",
+          "3": "Mitgliedschaftsbeitrag",
+          "4": "Mitgliedsausweis"
         },
         "apply_for_membership": {
           "precondition": "Melden Sie sich an, bevor Sie diese Aktion ausführen. Die Erklärung selbst führt sie nicht aus.",
@@ -8408,7 +8409,7 @@
         "register": {
           "precondition": "Verwenden Sie diesen Pfad, wenn keine angemeldete Sitzung erforderlich ist.",
           "step": {
-            "0": "Öffnen Sie „Konto erstellen“ unter /register.",
+            "0": "Öffnen Sie „Konto erstellen“ unter /register, um sich zu registrieren.",
             "1": "Geben Sie E-Mail, Anzeigenamen und Passwort ein.",
             "2": "Wenn das Formular einen Beta-Einladungscode oder eine Bestätigungsaufgabe anzeigt, füllen Sie dieses Feld vor dem Absenden aus.",
             "3": "Wählen Sie Konto erstellen."
@@ -8434,7 +8435,7 @@
         "sign_in": {
           "precondition": "Verwenden Sie diesen Weg, wenn keine angemeldete Sitzung erforderlich ist.",
           "step": {
-            "0": "Öffnen Sie Anmelden unter /login.",
+            "0": "Öffnen Sie Anmelden unter /login, um sich anzumelden.",
             "1": "Geben Sie die E-Mail-Adresse und das Passwort des Kontos ein.",
             "2": "Wählen Sie Anmelden."
           },

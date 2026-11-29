@@ -100,12 +100,7 @@ describe("HU-AI-02D.1 knowledge completion", () => {
     for (const entry of PLATFORM_KNOWLEDGE_ANSWER_KEY_MANIFEST) {
       assert.equal(proposed.has(entry.key), false, entry.key);
       proposed.add(entry.key);
-      const registered = catalogLeaf(entry.key);
-      if (entry.key === "platformKnowledge.coverage.membership.alias.4") {
-        assert.equal(registered, null, entry.key);
-        continue;
-      }
-      assert.equal(typeof registered === "string" && registered.trim().length > 0, true, entry.key);
+      assert.equal(catalogLeaf(entry.key), entry.english, entry.key);
     }
     for (const entry of PLATFORM_KNOWLEDGE_EXISTING_LOCALIZATION_KEYS) {
       assert.equal(catalogLeaf(entry.key) !== null, true, entry.key);

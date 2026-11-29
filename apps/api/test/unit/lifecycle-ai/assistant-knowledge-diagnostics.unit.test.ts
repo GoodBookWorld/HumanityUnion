@@ -253,7 +253,7 @@ describe("assistant knowledge localization diagnostics", () => {
       fingerprints[key] = assistantLocalizationSourceFingerprint(key, english);
       if (value !== english) translated += 1;
     }
-    assert.deepEqual(absentFromCatalog, ["platformKnowledge.coverage.membership.alias.4"]);
+    assert.deepEqual(absentFromCatalog, []);
     assert.ok(translated > 0);
     await upsertWebUiMessagePack({
       locale: "ar",
@@ -265,9 +265,9 @@ describe("assistant knowledge localization diagnostics", () => {
     assert.equal(view.localization.status, "published");
     assert.equal(view.localization.published, true);
     assert.equal(view.localization.locale, "ar");
-    assert.equal(view.localization.currentKeyCount, Object.keys(leaves).length - absentFromCatalog.length);
+    assert.equal(view.localization.currentKeyCount, Object.keys(leaves).length);
     assert.equal(view.localization.staleKeyCount, 0);
-    assert.equal(view.localization.missingKeyCount, absentFromCatalog.length);
+    assert.equal(view.localization.missingKeyCount, 0);
   });
 
   it("reads a future locale from the published repository", async () => {

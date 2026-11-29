@@ -198,8 +198,8 @@ describe("selected publication JSON payload limit", () => {
     });
   });
 
-  it("accepts the Ukrainian 943-key publication body and preserves revision protection", async () => {
-    assert.equal(uk.keys, 943);
+  it("accepts the Ukrainian 944-key publication body and preserves revision protection", async () => {
+    assert.equal(uk.keys, 944);
     const bytes = Buffer.byteLength(uk.body);
     assert.ok(bytes > DEFAULT_JSON_LIMIT, `Ukrainian body is ${bytes} bytes`);
     assert.ok(bytes > 250_000 && bytes < 290_000, `Ukrainian body is ${bytes} bytes`);
@@ -238,7 +238,7 @@ describe("selected publication JSON payload limit", () => {
   });
 
   it("accepts the Georgian publication body at the parser", async () => {
-    assert.equal(ka.keys, 943);
+    assert.equal(ka.keys, 944);
     const bytes = Buffer.byteLength(ka.body);
     assert.ok(bytes > 330_000 && bytes < 380_000, `Georgian body is ${bytes} bytes`);
     const response = await send(

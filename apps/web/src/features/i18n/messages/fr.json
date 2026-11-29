@@ -8370,9 +8370,10 @@
         "answer": "La Membership est un soutien volontaire à la plateforme civique. Elle n'est pas requise pour la participation ordinaire et ne modifie pas le pouvoir de vote.\nUn Participant connecté dont l'e-mail est confirmé peut postuler sur /membership. La demande peut être enregistrée comme brouillon puis soumise.\nL'état soumis demande au Participant d'effectuer la Contribution de Membership sur cette page.\nCe flux est distinct de la demande d'Auteur de blog sur /workspace/authoring.",
         "alias": {
           "0": "demande d'adhésion",
-          "1": "devenir membre",
-          "2": "contribution d'adhésion",
-          "3": "badge de membre"
+          "1": "demander l'adhésion",
+          "2": "devenir membre",
+          "3": "contribution d'adhésion",
+          "4": "badge de membre"
         },
         "apply_for_membership": {
           "precondition": "Connectez-vous avant d'effectuer cette action. L'explication elle-même ne l'exécute pas.",
@@ -8408,7 +8409,7 @@
         "register": {
           "precondition": "Utilisez ce chemin lorsqu'une session connectée n'est pas requise.",
           "step": {
-            "0": "Ouvrez Créer un compte sur /register.",
+            "0": "Ouvrez Créer un compte sur /register pour vous inscrire.",
             "1": "Saisissez votre e-mail, votre nom d'affichage et votre mot de passe.",
             "2": "Lorsque le formulaire affiche un code d'invitation bêta ou un défi de vérification, remplissez ce champ avant de soumettre.",
             "3": "Choisissez Créer un compte."
@@ -8434,7 +8435,7 @@
         "sign_in": {
           "precondition": "Utilisez ce chemin lorsqu'une session connectée n'est pas requise.",
           "step": {
-            "0": "Ouvrez Se connecter sur /login.",
+            "0": "Ouvrez Se connecter sur /login pour vous connecter.",
             "1": "Saisissez l'e-mail et le mot de passe du compte.",
             "2": "Sélectionnez Connexion."
           },
