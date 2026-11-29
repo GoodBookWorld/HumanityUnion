@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 
 import type {
   AuthUserPublic,
@@ -11,6 +12,7 @@ import type {
   LanguageUiTranslationStatus,
   WebUiMessagePackPreparation,
   WebUiMessageTree,
+  WebUiPublishedCatalogExport,
 } from "@hu/types";
 
 import { ProfileSection } from "../../../components/member/ProfileSection";
@@ -25,6 +27,7 @@ import {
   fetchAdminLanguageActivationStatus,
   fetchAdminLanguageLocalizationReadiness,
   fetchAdminLanguages,
+  fetchAdminPublishedWebUiCatalog,
   fetchAdminWebUiMessagePackPreparation,
   formatAddMissingWebUiPreviewMessage,
   formatSelectedWebUiUpdatePreviewMessage,
@@ -173,11 +176,22 @@ function downloadCatalogFile(locale: string, scope: "public" | "full", messages:
   URL.revokeObjectURL(url);
 }
 
+function downloadPublishedCatalogFile(exported: WebUiPublishedCatalogExport): void {
+  const blob = new Blob([JSON.stringify(exported, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = `web-ui-${exported.locale}-published.json`;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
+
 /**
  * Existing Admin pack contract: English catalog download, then PUT of the same messages tree.
  * Does not call a translation provider and does not write the English source file.
  */
 function WebUiPackWorkflow({ locale }: { readonly locale: string }) {
+  const t = useTranslations("languageAdmin");
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [publishOnImport, setPublishOnImport] = useState(false);
@@ -210,6 +224,24 @@ function WebUiPackWorkflow({ locale }: { readonly locale: string }) {
       downloadCatalogFile(preparation.locale, scope, preparation.messages);
       setNote(describePreparation(preparation));
     } catch (error) {
+      setNote(formatAuthFormError(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function downloadPublished(): Promise<void> {
+    setBusy(true);
+    setNote(null);
+    try {
+      const exported = await fetchAdminPublishedWebUiCatalog(locale);
+      downloadPublishedCatalogFile(exported);
+      setNote(`Published catalog ${exported.locale} revision ${exported.revision}.`);
+    } catch (error) {
+      if (error instanceof ApiRequestError && error.status === 404) {
+        setNote(t("publishedCatalogMissing"));
+        return;
+      }
       setNote(formatAuthFormError(error));
     } finally {
       setBusy(false);
@@ -416,6 +448,9 @@ function WebUiPackWorkflow({ locale }: { readonly locale: string }) {
       </Button>
       <Button type="button" variant="secondary" disabled={busy} onClick={() => void download("full")}>
         Download full catalog
+      </Button>
+      <Button type="button" variant="secondary" disabled={busy} onClick={() => void downloadPublished()}>
+        {t("downloadPublishedCatalog")}
       </Button>
       <label className="admin-languages__form-check">
         <input

@@ -12,6 +12,7 @@ import type {
   WebUiMessagePackRecord,
   WebUiMessagePackValidationReport,
   WebUiMessageTree,
+  WebUiPublishedCatalogExport,
 } from "@hu/types";
 
 import { ApiRequestError, apiRequest } from "../../lib/api-client";
@@ -116,6 +117,15 @@ export async function fetchAdminWebUiMessagePackPreparation(
 ): Promise<WebUiMessagePackPreparation> {
   return apiRequest<WebUiMessagePackPreparation>(
     `${ADMIN_WEB_UI_PACKS_PATH}/${encodeURIComponent(locale)}/preparation?scope=${scope}`,
+  );
+}
+
+/** Read-only published pack. Does not return the English preparation template. */
+export async function fetchAdminPublishedWebUiCatalog(
+  locale: string,
+): Promise<WebUiPublishedCatalogExport> {
+  return apiRequest<WebUiPublishedCatalogExport>(
+    `${ADMIN_WEB_UI_PACKS_PATH}/${encodeURIComponent(locale)}/published-catalog`,
   );
 }
 

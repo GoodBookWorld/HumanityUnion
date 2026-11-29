@@ -21,6 +21,7 @@ import {
   applyAdminUpdateSelectedWebUiFromPackaged,
   getAdminWebUiMessagePack,
   listAdminWebUiMessagePacks,
+  readAdminPublishedWebUiCatalog,
   prepareAdminWebUiMessagePack,
   previewAdminAddMissingWebUiFromPackaged,
   previewAdminUpdateSelectedWebUiFromPackaged,
@@ -193,6 +194,23 @@ adminWebUiMessagePackRouter.post(
       res.json(
         createSuccessResponse(result, "Selected WEB_UI translations updated from packaged catalog."),
       );
+    } catch (error) {
+      handleError(res, error);
+    }
+  },
+);
+
+adminWebUiMessagePackRouter.get(
+  "/:locale/published-catalog",
+  authenticationMiddleware,
+  requireAuthenticationMiddleware,
+  async (req, res) => {
+    try {
+      const result = await readAdminPublishedWebUiCatalog({
+        actorUserId: req.auth!.id,
+        locale: paramLocale(req.params.locale),
+      });
+      res.json(createSuccessResponse(result, "Published WEB_UI catalog loaded."));
     } catch (error) {
       handleError(res, error);
     }

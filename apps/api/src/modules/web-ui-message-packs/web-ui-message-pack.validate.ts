@@ -17,6 +17,7 @@ import {
 
 import { loadPackagedWebUiCatalog } from "./packaged-web-ui-catalog.js";
 import { advanceIcuApostropheFriendly } from "./web-ui-icu-apostrophe.js";
+import { extractInternalRoutePaths } from "./web-ui-message-structure-protect.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 /** Dev/fallback only — production/Docker prefer packaged API assets. */
@@ -126,6 +127,11 @@ export function describeStructureMismatch(english: string, target: string): stri
     if (missing.length === 0 && extra.length === 0) {
       problems.push("placeholder count differs");
     }
+  }
+  const sourceRoutes = extractInternalRoutePaths(english);
+  const translatedRoutes = extractInternalRoutePaths(target);
+  if (sourceRoutes.join("\n") !== translatedRoutes.join("\n")) {
+    problems.push("route path differs");
   }
   if (!sameTokenList(source.richTags, translated.richTags)) {
     const missing = source.richTags.filter((token) => !translated.richTags.includes(token));

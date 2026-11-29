@@ -279,6 +279,7 @@ export type {
   WebUiMessagePackPreparation,
   WebUiMessagePackPreparationScope,
   WebUiMessagePackPublicPayload,
+  WebUiPublishedCatalogExport,
   WebUiMessagePackExpectedRevision,
   WebUiMessagePackAddMissingPreview,
   WebUiMessagePackAddMissingResult,

@@ -12,6 +12,13 @@
  *     --locale es --existing-pack ... --english-name Spanish --native-name Español \
  *     --text-direction ltr --pilot-max-keys 10 --pilot-max-batches 2 --execute
  *
+ * Scoped Assistant key list (does not translate paths outside the file):
+ *   node --import tsx apps/api/scripts/prepare-web-ui-missing-only-catalog.ts \
+ *     --locale ar \
+ *     --existing-pack /path/to/ar-published-pack.json \
+ *     --english-name Arabic --native-name العربية --text-direction rtl \
+ *     --include-paths /path/to/assistant-keys.txt
+ *
  * Full execute (Gemini only; does not publish):
  *   TRANSLATION_PROVIDER=gemini node --import tsx apps/api/scripts/prepare-web-ui-missing-only-catalog.ts \
  *     --locale he \

@@ -199,10 +199,51 @@ export interface ProtectedWebUiMessage {
   readonly slots: readonly string[];
 }
 
+const ROUTE_SEGMENT = "(?:[A-Za-z0-9_-]+|\\{[A-Za-z][A-Za-z0-9]*\\})";
+const INTERNAL_ROUTE_PATTERN = new RegExp(
+  `^\\/(?:${ROUTE_SEGMENT})(?:\\/${ROUTE_SEGMENT})*(?:#[A-Za-z0-9_-]+)?`,
+);
+
 function slot(slots: string[], raw: string): string {
   const token = `⟦w${slots.length}⟧`;
   slots.push(raw);
   return token;
+}
+
+/**
+ * Internal catalog route, including parameterized paths such as `/blog/{slug}`.
+ * A slash after a letter or digit is not a route (`and/or`, `https://host/path`).
+ */
+export function readInternalRoutePath(
+  input: string,
+  index: number,
+): { readonly raw: string; readonly next: number } | null {
+  if (input[index] !== "/") {
+    return null;
+  }
+  const previous = index === 0 ? "" : (input[index - 1] ?? "");
+  if (/[A-Za-z0-9]/.test(previous)) {
+    return null;
+  }
+  const match = INTERNAL_ROUTE_PATTERN.exec(input.slice(index));
+  if (!match?.[0]) {
+    return null;
+  }
+  return { raw: match[0], next: index + match[0].length };
+}
+
+/** Route paths in source order. Placeholders inside a path stay part of that path. */
+export function extractInternalRoutePaths(value: string): readonly string[] {
+  const routes: string[] = [];
+  for (let index = 0; index < value.length; index += 1) {
+    const route = readInternalRoutePath(value, index);
+    if (!route) {
+      continue;
+    }
+    routes.push(route.raw);
+    index = route.next - 1;
+  }
+  return routes;
 }
 
 function skipWs(input: string, index: number): number {
@@ -294,6 +335,14 @@ function parseMessage(
       if (!/[A-Za-z0-9_]/.test(previous) && !/[A-Za-z0-9_]/.test(next)) {
         text += slot(slots, "#");
         index += 1;
+        continue;
+      }
+    }
+    if (input[index] === "/") {
+      const route = readInternalRoutePath(input, index);
+      if (route) {
+        text += slot(slots, route.raw);
+        index = route.next;
         continue;
       }
     }

@@ -25,6 +25,11 @@ import type {
   TranslationProviderRequest,
   TranslationProviderResult,
 } from "../language/translation-provider.js";
+import {
+  assistantLocalizationKeysToTranslate,
+  hashAssistantLocalizationPaths,
+  measureWebUiTranslationPromptCharacters,
+} from "./assistant-localization-scope.js";
 import { mergeMissingPackagedWebUiMessages } from "./merge-missing-packaged-web-ui-messages.js";
 import {
   buildWebUiDraftTerminologyContext,
@@ -47,7 +52,7 @@ import {
 
 const SOURCE_NOTE = "offline missing-only WEB_UI catalog; not published";
 const DEFAULT_RETRY_DELAY_MS = 1_500;
-const PROTECTION_VERSION = 1;
+const PROTECTION_VERSION = 2;
 
 export class WebUiMissingOnlyCatalogError extends Error {
   constructor(message: string) {
@@ -60,6 +65,8 @@ export type WebUiMissingOnlyExistingPack = {
   readonly locale: string;
   readonly revision: number | null;
   readonly messages: WebUiMessageTree;
+  /** Stored English-source fingerprints. Absent or null when the snapshot does not include them. */
+  readonly sourceFingerprintsByPath?: Readonly<Record<string, string>> | null;
 };
 
 /** Hard pilot ceilings — never raise without a new task authorization. */
@@ -93,6 +100,13 @@ export type WebUiMissingOnlyCatalogPlan = {
   readonly estimatedProviderCallsMax: number;
   readonly batches: readonly WebUiDraftBatchPlan[];
   readonly pilot: WebUiMissingOnlyPilotLimits | null;
+  /** Null keeps the historical missing-only selection. */
+  readonly includePaths: readonly string[] | null;
+  readonly includePathHash: string | null;
+  /** Selected paths that already exist and will be replaced, not inserted. */
+  readonly replacementPaths: readonly string[];
+  readonly promptCharacters: number;
+  readonly sourceCharacters: number;
 };
 
 export type WebUiMissingOnlyCatalogRunResult = {
@@ -135,6 +149,9 @@ export type WebUiMissingOnlyCatalogBuilderInput = {
   readonly pilotMaxKeys?: number;
   /** Bounded pilot: refuse plans with more than this many batches (≤2). */
   readonly pilotMaxBatches?: number;
+  /** Explicit catalog paths. Omit to keep missing-only selection. */
+  readonly includePaths?: readonly string[] | null;
+  readonly sourceFingerprintsByPath?: Readonly<Record<string, string>> | null;
   readonly translator?: (
     request: TranslationProviderRequest,
   ) => Promise<TranslationProviderResult>;
@@ -161,7 +178,12 @@ type BatchCheckpoint = {
 };
 
 type MissingOnlyManifest = {
-  readonly kind: "web-ui-missing-only" | "web-ui-missing-only-pilot";
+  readonly kind:
+    | "web-ui-missing-only"
+    | "web-ui-missing-only-pilot"
+    | "web-ui-missing-only-scoped"
+    | "web-ui-missing-only-scoped-pilot";
+  readonly includePathHash?: string | null;
   readonly locale: string;
   readonly englishName: string;
   readonly nativeName: string;
@@ -261,8 +283,33 @@ function loadEnglishFlat(
   };
 }
 
+function readSourceFingerprintMap(
+  value: unknown,
+): Readonly<Record<string, string>> | null {
+  if (value == null) {
+    return null;
+  }
+  if (typeof value !== "object" || Array.isArray(value)) {
+    throw new WebUiMissingOnlyCatalogError(
+      "sourceFingerprintsByPath must be an object or null.",
+    );
+  }
+  const fingerprints: Record<string, string> = {};
+  for (const [pathKey, fingerprint] of Object.entries(value)) {
+    if (typeof fingerprint !== "string" || fingerprint.length === 0) {
+      throw new WebUiMissingOnlyCatalogError(
+        `sourceFingerprintsByPath.${pathKey} must be a non-empty string.`,
+      );
+    }
+    fingerprints[pathKey] = fingerprint;
+  }
+  return fingerprints;
+}
+
 /**
- * Accept API envelopes, `{ locale, revision, messages }`, or a raw message tree.
+ * Accept API envelopes, `{ locale, revision, messages, sourceFingerprintsByPath }`,
+ * an admin pack record, or a raw message tree.
+ * Fingerprints are copied only when the snapshot stores them. Missing paths stay missing.
  */
 export function parseWebUiPublishedPackSnapshot(
   raw: unknown,
@@ -272,10 +319,17 @@ export function parseWebUiPublishedPackSnapshot(
     throw new WebUiMissingOnlyCatalogError("Existing pack snapshot must be a JSON object.");
   }
   const root = raw as Record<string, unknown>;
-  const payload =
+  const envelope =
     root.data != null && typeof root.data === "object" && !Array.isArray(root.data)
       ? (root.data as Record<string, unknown>)
       : root;
+  const payload =
+    envelope.messages == null &&
+    envelope.pack != null &&
+    typeof envelope.pack === "object" &&
+    !Array.isArray(envelope.pack)
+      ? (envelope.pack as Record<string, unknown>)
+      : envelope;
 
   let messages: unknown = payload.messages;
   let locale =
@@ -286,6 +340,12 @@ export function parseWebUiPublishedPackSnapshot(
     payload.revision >= 1
       ? payload.revision
       : null;
+  const fingerprintSource = Object.prototype.hasOwnProperty.call(
+    payload,
+    "sourceFingerprintsByPath",
+  )
+    ? payload
+    : envelope;
 
   if (messages == null && payload.common != null) {
     messages = payload;
@@ -316,6 +376,12 @@ export function parseWebUiPublishedPackSnapshot(
     locale,
     revision,
     messages: messages as WebUiMessageTree,
+    sourceFingerprintsByPath: Object.prototype.hasOwnProperty.call(
+      fingerprintSource,
+      "sourceFingerprintsByPath",
+    )
+      ? readSourceFingerprintMap(fingerprintSource.sourceFingerprintsByPath)
+      : null,
   };
 }
 
@@ -483,10 +549,14 @@ export function computeWebUiMissingOnlyPlan(input: {
   readonly englishPaths: readonly string[];
   readonly englishSourceHash: string;
   readonly pilot?: WebUiMissingOnlyPilotLimits | null;
+  /** When set, translate only these keys, including English-source copies and stale leaves. */
+  readonly includePaths?: readonly string[] | null;
+  readonly sourceFingerprintsByPath?: Readonly<Record<string, string>> | null;
 }): WebUiMissingOnlyCatalogPlan {
   const locale = canonicalizeWebUiDraftLocale(input.locale);
   const existingFlat = flattenStringLeaves(input.existingMessages);
   const englishPathSet = new Set(input.englishPaths);
+  const includePaths = input.includePaths ?? null;
 
   for (const pathKey of existingFlat.keys()) {
     if (!englishPathSet.has(pathKey)) {
@@ -496,7 +566,26 @@ export function computeWebUiMissingOnlyPlan(input: {
     }
   }
 
-  const allMissingPaths = input.englishPaths.filter((pathKey) => !existingFlat.has(pathKey));
+  let replacementPaths: string[] = [];
+  let allMissingPaths: string[];
+  if (includePaths) {
+    const unknown = includePaths.filter((pathKey) => !englishPathSet.has(pathKey));
+    if (unknown.length > 0) {
+      throw new WebUiMissingOnlyCatalogError(
+        `Scoped path is outside the English foundation: ${unknown.slice(0, 8).join(", ")}`,
+      );
+    }
+    const selected = assistantLocalizationKeysToTranslate({
+      keys: includePaths,
+      englishFlat: input.englishFlat,
+      existing: existingFlat,
+      fingerprints: input.sourceFingerprintsByPath,
+    });
+    allMissingPaths = [...selected.translate];
+    replacementPaths = [...selected.replaceExisting];
+  } else {
+    allMissingPaths = input.englishPaths.filter((pathKey) => !existingFlat.has(pathKey));
+  }
   const pilot = input.pilot ?? null;
   const missingPaths = pilot
     ? selectWebUiMissingOnlyPilotPaths({
@@ -527,6 +616,18 @@ export function computeWebUiMissingOnlyPlan(input: {
       `Pilot plan has ${batches.length} batches; max allowed is ${pilot.maxBatches}.`,
     );
   }
+  const selectedSet = new Set(missingPaths);
+  const prompt =
+    includePaths == null
+      ? { promptCharacters: 0, sourceCharacters: 0 }
+      : measureWebUiTranslationPromptCharacters({
+          locale,
+          englishName: input.englishName,
+          nativeName: input.nativeName,
+          textDirection: input.textDirection,
+          batches,
+          englishFlat: input.englishFlat,
+        });
 
   return {
     locale,
@@ -546,6 +647,11 @@ export function computeWebUiMissingOnlyPlan(input: {
     estimatedProviderCallsMax: batches.length * 2,
     batches,
     pilot,
+    includePaths,
+    includePathHash: includePaths ? hashAssistantLocalizationPaths(includePaths) : null,
+    replacementPaths: replacementPaths.filter((pathKey) => selectedSet.has(pathKey)),
+    promptCharacters: prompt.promptCharacters,
+    sourceCharacters: prompt.sourceCharacters,
   };
 }
 
@@ -553,6 +659,7 @@ function checkpointPaths(
   outRoot: string,
   locale: string,
   pilot: boolean,
+  scoped: boolean,
 ): {
   readonly directory: string;
   readonly artifactPath: string;
@@ -562,7 +669,13 @@ function checkpointPaths(
   readonly existingSnapshotPath: string;
   readonly batchDir: string;
 } {
-  const stem = pilot ? `web-ui-${locale}-missing-only-pilot` : `web-ui-${locale}-missing-only`;
+  const stem = scoped
+    ? pilot
+      ? `web-ui-${locale}-scoped-pilot`
+      : `web-ui-${locale}-scoped`
+    : pilot
+      ? `web-ui-${locale}-missing-only-pilot`
+      : `web-ui-${locale}-missing-only`;
   const directory = path.join(outRoot, stem);
   return {
     directory,
@@ -599,6 +712,85 @@ async function defaultLiveTerminology(locale: string): Promise<string> {
     "../language/terminology-glossary/terminology-glossary.provider-context.js"
   );
   return module.resolveProviderTerminologyContext(locale);
+}
+
+function overlayScopedWebUiMessages(input: {
+  readonly existing: WebUiMessageTree;
+  readonly existingFlat: ReadonlyMap<string, string>;
+  readonly translated: Readonly<Record<string, string>>;
+  readonly selectedPaths: readonly string[];
+}): ReturnType<typeof mergeMissingPackagedWebUiMessages> {
+  const merged = new Map(input.existingFlat);
+  const selected = new Set(input.selectedPaths);
+  for (const pathKey of input.selectedPaths) {
+    const value = input.translated[pathKey];
+    if (typeof value !== "string") {
+      throw new WebUiMissingOnlyCatalogError(
+        `Incomplete generation; missing translation for ${pathKey}.`,
+      );
+    }
+    merged.set(pathKey, value);
+  }
+  for (const pathKey of merged.keys()) {
+    if (!input.existingFlat.has(pathKey) && !selected.has(pathKey)) {
+      throw new WebUiMissingOnlyCatalogError(
+        `Scoped catalog added an unselected path ${pathKey}.`,
+      );
+    }
+  }
+  const added = input.selectedPaths.filter((pathKey) => !input.existingFlat.has(pathKey)).length;
+  return {
+    messages: unflattenWebUiMessageMap(Object.fromEntries(merged)),
+    existingKeyCount: input.existingFlat.size,
+    missingKeyCount: added,
+    expectedFinalCount: input.existingFlat.size + added,
+    addedPaths: input.selectedPaths.filter((pathKey) => !input.existingFlat.has(pathKey)),
+    changed: added > 0,
+  };
+}
+
+function assertScopedAssistantCatalog(input: {
+  readonly messages: WebUiMessageTree;
+  readonly existingFlat: ReadonlyMap<string, string>;
+  readonly selectedPaths: readonly string[];
+  readonly translated: Readonly<Record<string, string>>;
+  readonly englishFlat: Readonly<Record<string, string>>;
+}): void {
+  const present = flattenStringLeaves(input.messages);
+  const selected = new Set(input.selectedPaths);
+  for (const [pathKey, expected] of input.existingFlat) {
+    if (selected.has(pathKey)) {
+      continue;
+    }
+    if (present.get(pathKey) !== expected) {
+      throw new WebUiMissingOnlyCatalogError(
+        `Existing published leaf was altered at ${pathKey}.`,
+      );
+    }
+  }
+  for (const pathKey of present.keys()) {
+    if (!input.existingFlat.has(pathKey) && !selected.has(pathKey)) {
+      throw new WebUiMissingOnlyCatalogError(
+        `Scoped catalog added an unselected path ${pathKey}.`,
+      );
+    }
+  }
+  for (const pathKey of input.selectedPaths) {
+    if (present.get(pathKey) !== input.translated[pathKey]) {
+      throw new WebUiMissingOnlyCatalogError(
+        `Scoped translation was not stored at ${pathKey}.`,
+      );
+    }
+    const mismatch = describeStructureMismatch(
+      input.englishFlat[pathKey] ?? "",
+      present.get(pathKey) ?? "",
+    );
+    if (mismatch) {
+      throw new WebUiMissingOnlyCatalogError(
+        `Placeholder mismatch at ${pathKey}: ${mismatch}`,
+      );
+    }
+  }
 }
 
 function assertCompleteMissingOnlyCatalog(input: {
@@ -662,6 +854,30 @@ function assertCompleteMissingOnlyCatalog(input: {
       );
     }
   }
+}
+
+function readIncludePaths(
+  argv: readonly string[],
+  explicit: readonly string[] | null | undefined,
+): readonly string[] | null {
+  if (explicit != null) {
+    return explicit;
+  }
+  const filePath = readFlag(argv, "--include-paths");
+  if (!filePath) {
+    return null;
+  }
+  const text = readFileSync(filePath, "utf8").trim();
+  if (!text) {
+    return [];
+  }
+  const parsed: unknown = text.startsWith("[") ? JSON.parse(text) : text.split(/\r?\n/);
+  if (!Array.isArray(parsed) || parsed.some((item) => typeof item !== "string")) {
+    throw new WebUiMissingOnlyCatalogError(
+      "--include-paths must be a JSON string array or one key per line.",
+    );
+  }
+  return parsed.map((item) => item.trim()).filter((item) => item.length > 0);
 }
 
 function parsePublishedRevisionFlag(raw: string | undefined): number | null | undefined {
@@ -740,6 +956,7 @@ export async function runWebUiMissingOnlyCatalogBuilder(
 
   const english = loadEnglishFlat(input.loadEnglishFoundation);
   const existingFlat = flattenStringLeaves(existingPack.messages);
+  const includePaths = readIncludePaths(argv, input.includePaths);
   const plan = computeWebUiMissingOnlyPlan({
     locale,
     englishName,
@@ -751,10 +968,15 @@ export async function runWebUiMissingOnlyCatalogBuilder(
     englishPaths: english.paths,
     englishSourceHash: english.sourceHash,
     pilot,
+    includePaths,
+    sourceFingerprintsByPath:
+      input.sourceFingerprintsByPath !== undefined
+        ? input.sourceFingerprintsByPath
+        : existingPack.sourceFingerprintsByPath ?? null,
   });
 
   const outRoot = input.outRoot ?? repoTmpRoot();
-  const paths = checkpointPaths(outRoot, locale, pilot != null);
+  const paths = checkpointPaths(outRoot, locale, pilot != null, plan.includePaths != null);
   mkdirSync(outRoot, { recursive: true });
   writeFileSync(
     paths.planPath,
@@ -794,6 +1016,15 @@ export async function runWebUiMissingOnlyCatalogBuilder(
         `missingNonOrdinary: ${plan.missingNonOrdinaryCount}`,
         `batches: ${plan.batchCount}`,
         `estimatedProviderCalls: ${plan.estimatedProviderCallsMin}–${plan.estimatedProviderCallsMax}`,
+        plan.includePaths
+          ? `scopedKeys: ${plan.includePaths.length}`
+          : "scope: full missing set",
+        plan.includePaths
+          ? `promptCharacters: ${plan.promptCharacters}`
+          : "promptCharacters: n/a",
+        plan.includePaths
+          ? `sourceCharacters: ${plan.sourceCharacters}`
+          : "sourceCharacters: n/a",
         `englishSourceHash: ${plan.englishSourceHash}`,
         `plan: ${paths.planPath}`,
         "provider calls: 0",
@@ -814,7 +1045,7 @@ export async function runWebUiMissingOnlyCatalogBuilder(
       finalKeyCount:
         pilot != null
           ? plan.existingKeyCount
-          : plan.existingKeyCount + plan.missingPaths.length,
+          : plan.existingKeyCount + plan.missingPaths.length - plan.replacementPaths.length,
       batchCount: plan.batchCount,
       providerCalls: 0,
       completedBatchCount: 0,
@@ -879,7 +1110,14 @@ export async function runWebUiMissingOnlyCatalogBuilder(
   }
   mkdirSync(paths.batchDir, { recursive: true });
 
-  const expectedKind = pilot != null ? "web-ui-missing-only-pilot" : "web-ui-missing-only";
+  const scoped = plan.includePaths != null;
+  const expectedKind = scoped
+    ? pilot != null
+      ? "web-ui-missing-only-scoped-pilot"
+      : "web-ui-missing-only-scoped"
+    : pilot != null
+      ? "web-ui-missing-only-pilot"
+      : "web-ui-missing-only";
   const existing = readJson<MissingOnlyManifest>(paths.manifestPath);
   if (existing) {
     if (existing.kind !== expectedKind) {
@@ -908,6 +1146,11 @@ export async function runWebUiMissingOnlyCatalogBuilder(
     if (existing.missingKeyCount !== plan.missingPaths.length) {
       throw new WebUiMissingOnlyCatalogError(
         "Missing-path set drift versus checkpoint. Remove the checkpoint and start again.",
+      );
+    }
+    if ((existing.includePathHash ?? null) !== plan.includePathHash) {
+      throw new WebUiMissingOnlyCatalogError(
+        "Scoped key-list drift versus checkpoint. Remove the checkpoint and start again.",
       );
     }
     if (
@@ -994,6 +1237,7 @@ export async function runWebUiMissingOnlyCatalogBuilder(
       totalMissingKeyCount: plan.totalMissingKeyCount,
       pilotMaxKeys: pilot?.maxKeys ?? null,
       pilotMaxBatches: pilot?.maxBatches ?? null,
+      includePathHash: plan.includePathHash,
       protectionVersion: PROTECTION_VERSION,
       provider: providerLabel,
       model: modelLabel || null,
@@ -1085,9 +1329,15 @@ export async function runWebUiMissingOnlyCatalogBuilder(
         `Incomplete generation; missing translation for ${pathKey}.`,
       );
     }
-    if (existingFlat.has(pathKey)) {
+    const replacing = plan.replacementPaths.includes(pathKey);
+    if (existingFlat.has(pathKey) && !replacing) {
       throw new WebUiMissingOnlyCatalogError(
         `REFUSED: attempted to translate an existing published path ${pathKey}.`,
+      );
+    }
+    if (!existingFlat.has(pathKey) && replacing) {
+      throw new WebUiMissingOnlyCatalogError(
+        `REFUSED: replacement path is not in the existing pack ${pathKey}.`,
       );
     }
     const englishValue = english.flat[pathKey] ?? "";
@@ -1171,27 +1421,44 @@ export async function runWebUiMissingOnlyCatalogBuilder(
   const generatedTree = unflattenWebUiMessageMap(
     Object.fromEntries(plan.missingPaths.map((pathKey) => [pathKey, translated[pathKey]!])),
   );
-  const merge = mergeMissingPackagedWebUiMessages({
-    existing: existingPack.messages,
-    packaged: generatedTree,
-  });
-  if (merge.missingKeyCount !== plan.missingPaths.length) {
+  const merge = plan.includePaths
+    ? overlayScopedWebUiMessages({
+        existing: existingPack.messages,
+        existingFlat,
+        translated,
+        selectedPaths: plan.missingPaths,
+      })
+    : mergeMissingPackagedWebUiMessages({
+        existing: existingPack.messages,
+        packaged: generatedTree,
+      });
+  if (!plan.includePaths && merge.missingKeyCount !== plan.missingPaths.length) {
     throw new WebUiMissingOnlyCatalogError(
       `Merge added ${merge.missingKeyCount} keys; expected ${plan.missingPaths.length}.`,
     );
   }
-  if (merge.expectedFinalCount !== english.paths.length) {
+  if (!plan.includePaths && merge.expectedFinalCount !== english.paths.length) {
     throw new WebUiMissingOnlyCatalogError(
       `Merged catalog has ${merge.expectedFinalCount} keys; English foundation has ${english.paths.length}.`,
     );
   }
 
-  assertCompleteMissingOnlyCatalog({
-    messages: merge.messages,
-    englishPaths: english.paths,
-    englishFlat: english.flat,
-    existingFlat,
-  });
+  if (plan.includePaths) {
+    assertScopedAssistantCatalog({
+      messages: merge.messages,
+      existingFlat,
+      selectedPaths: plan.missingPaths,
+      translated,
+      englishFlat: english.flat,
+    });
+  } else {
+    assertCompleteMissingOnlyCatalog({
+      messages: merge.messages,
+      englishPaths: english.paths,
+      englishFlat: english.flat,
+      existingFlat,
+    });
+  }
 
   writeFileSync(
     paths.artifactPath,

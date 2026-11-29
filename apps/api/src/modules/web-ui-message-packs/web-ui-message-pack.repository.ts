@@ -639,10 +639,7 @@ export async function compareAndSetWebUiMessagePack(
       );
     }
     for (const pathKey of allowed) {
-      if (
-        readWebUiStringLeaf(existing.messages, pathKey) === undefined ||
-        readWebUiStringLeaf(input.messages, pathKey) === undefined
-      ) {
+      if (readWebUiStringLeaf(input.messages, pathKey) === undefined) {
         throw new WebUiMessagePackValidationError(
           `Selected translation path is not an existing string: ${pathKey}`,
         );

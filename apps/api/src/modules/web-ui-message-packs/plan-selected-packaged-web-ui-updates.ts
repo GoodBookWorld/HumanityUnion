@@ -5,6 +5,7 @@
 
 import type { LanguageWebUiReadinessSlice, WebUiMessagePackRecord, WebUiMessagePackStatus, WebUiMessageTree } from "@hu/types";
 
+import { assistantLocalizationSourceFingerprint } from "./assistant-localization-scope.js";
 import {
   describeStructureMismatch,
   loadBundledEnglishWebUiMessagePack,
@@ -14,6 +15,18 @@ export interface SelectedPackagedReplacement {
   readonly path: string;
   readonly existingValue: string;
   readonly proposedValue: string;
+}
+
+/**
+ * Explicit confirmation that one unchanged translation was checked against the
+ * current English source. Ordinary key selection does not create this record.
+ * The same binding covers a preparation record for that exact value.
+ */
+export interface SelectedSourceReview {
+  readonly locale: string;
+  readonly path: string;
+  readonly value: string;
+  readonly sourceFingerprint: string;
 }
 
 export interface PlannedSelectedUpdateEntry {
@@ -131,9 +144,16 @@ function writeLeaf(tree: MutableTree, dottedPath: string, value: string): void {
   const parts = dottedPath.split(".");
   let cursor: MutableTree = tree;
   for (let index = 0; index < parts.length - 1; index += 1) {
-    const next = cursor[parts[index] ?? ""];
+    const segment = parts[index] ?? "";
+    const next = cursor[segment];
     if (next == null || typeof next !== "object" || Array.isArray(next)) {
-      return;
+      if (typeof next === "string") {
+        return;
+      }
+      const created: MutableTree = {};
+      cursor[segment] = created;
+      cursor = created;
+      continue;
     }
     cursor = next;
   }
@@ -182,6 +202,18 @@ export function planSelectedPackagedWebUiUpdates(input: {
   readonly published: WebUiMessageTree | null;
   readonly packaged: WebUiMessageTree | null;
   readonly replacements?: readonly SelectedPackagedReplacement[];
+  /** Canonical pack locale. Review evidence must name this locale. */
+  readonly locale?: string | null;
+  /**
+   * Stored fingerprints. A missing or different fingerprint does not authorize
+   * publication. Omit the map to keep the historical unchanged rejection.
+   */
+  readonly sourceFingerprintsByPath?: Readonly<Record<string, string>> | null;
+  /**
+   * Review or preparation evidence. A record authorizes an unchanged fingerprint
+   * refresh only when locale, path, value, and current English fingerprint match.
+   */
+  readonly sourceReviews?: readonly SelectedSourceReview[] | null;
 }): PlannedSelectedPackagedUpdate {
   const validationErrors: string[] = [];
   if (input.paths.length === 0) {
@@ -202,6 +234,11 @@ export function planSelectedPackagedWebUiUpdates(input: {
   const replacementByPath = new Map<string, SelectedPackagedReplacement>();
   for (const replacement of input.replacements ?? []) {
     replacementByPath.set(replacement.path, replacement);
+  }
+  const reviewByPath = new Map<string, SelectedSourceReview | "conflict">();
+  for (const review of input.sourceReviews ?? []) {
+    const previous = reviewByPath.get(review.path);
+    reviewByPath.set(review.path, previous ? "conflict" : review);
   }
 
   const english = loadBundledEnglishWebUiMessagePack();
@@ -225,11 +262,16 @@ export function planSelectedPackagedWebUiUpdates(input: {
     const existingValue = typeof publishedValue === "string" ? publishedValue : null;
     const proposedValue = typeof packagedValue === "string" ? packagedValue : null;
 
+    const canAddTranslatedLeaf =
+      publishedValue === undefined &&
+      typeof packagedValue === "string" &&
+      typeof englishValue === "string" &&
+      packagedValue !== englishValue;
     if (input.published == null) {
       errors.push("No published WEB_UI pack exists for this locale.");
-    } else if (publishedValue === undefined) {
+    } else if (publishedValue === undefined && !canAddTranslatedLeaf) {
       errors.push("Missing selected published value.");
-    } else if (typeof publishedValue !== "string") {
+    } else if (publishedValue !== undefined && typeof publishedValue !== "string") {
       errors.push("Invalid value type.");
     }
 
@@ -295,7 +337,38 @@ export function planSelectedPackagedWebUiUpdates(input: {
       confirmedProposed != null &&
       existingValue === confirmedProposed
     ) {
-      errors.push("Selected value is unchanged.");
+      const englishCopy =
+        typeof englishValue === "string" && confirmedProposed === englishValue;
+      const expected =
+        typeof englishValue === "string"
+          ? assistantLocalizationSourceFingerprint(path, englishValue)
+          : null;
+      const stored = input.sourceFingerprintsByPath?.[path];
+      const fingerprintDiffers =
+        input.sourceFingerprintsByPath != null &&
+        !englishCopy &&
+        expected != null &&
+        stored !== expected;
+      if (!fingerprintDiffers) {
+        errors.push("Selected value is unchanged.");
+      } else {
+        const review = reviewByPath.get(path);
+        const reviewed =
+          review != null &&
+          review !== "conflict" &&
+          input.locale != null &&
+          review.locale === input.locale &&
+          review.path === path &&
+          review.value === confirmedProposed &&
+          review.sourceFingerprint === expected;
+        if (!reviewed) {
+          errors.push(
+            review == null
+              ? "Fingerprint refresh requires review against the current English source."
+              : "Fingerprint review evidence does not match the current English source.",
+          );
+        }
+      }
     }
 
     if (errors.length === 0 && confirmedProposed != null) {

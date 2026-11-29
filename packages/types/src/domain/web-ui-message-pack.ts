@@ -136,6 +136,18 @@ export interface WebUiMessagePackPublicPayload {
   readonly source: "remote";
 }
 
+/**
+ * Read-only download of one published WEB_UI pack.
+ * Field names match the persisted record. Absent fingerprints stay null.
+ */
+export interface WebUiPublishedCatalogExport {
+  readonly locale: string;
+  readonly status: "published";
+  readonly revision: number;
+  readonly messages: WebUiMessageTree;
+  readonly sourceFingerprintsByPath: Readonly<Record<string, string>> | null;
+}
+
 export interface WebUiMessagePackAdminListResponse {
   readonly packs: readonly WebUiMessagePackRecord[];
 }

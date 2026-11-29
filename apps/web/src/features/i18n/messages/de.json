@@ -9317,4 +9317,9 @@
       }
     }
   }
+,
+  "languageAdmin": {
+    "downloadPublishedCatalog": "Download published catalog",
+    "publishedCatalogMissing": "No published catalog exists for this locale."
+  }
 }

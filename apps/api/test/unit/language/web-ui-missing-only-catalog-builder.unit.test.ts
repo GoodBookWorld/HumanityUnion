@@ -166,11 +166,13 @@ describe("WEB_UI missing-only catalog builder", () => {
     );
     assert.equal(envelope.locale, "es");
     assert.equal(envelope.revision, 2);
+    assert.equal(envelope.sourceFingerprintsByPath, null);
     assert.equal((envelope.messages as { common: { save: string } }).common.save, "Guardar");
 
     const raw = parseWebUiPublishedPackSnapshot({ common: { save: "X" } }, "he");
     assert.equal(raw.locale, "he");
     assert.equal(raw.revision, null);
+    assert.equal(raw.sourceFingerprintsByPath, null);
 
     assert.throws(
       () =>
@@ -179,6 +181,51 @@ describe("WEB_UI missing-only catalog builder", () => {
           "es",
         ),
       /does not match/,
+    );
+  });
+
+  it("reads stored fingerprints and leaves missing fingerprints absent", () => {
+    const parsed = parseWebUiPublishedPackSnapshot(
+      {
+        locale: "uk",
+        status: "published",
+        revision: 7,
+        messages: { common: { save: "Зберегти", cancel: "Скасувати" } },
+        sourceFingerprintsByPath: { "common.save": "fingerprint-save" },
+        updatedByParticipantId: "participant-secret",
+      },
+      "uk",
+    );
+    assert.equal(parsed.revision, 7);
+    assert.equal((parsed.messages as { common: { save: string } }).common.save, "Зберегти");
+    assert.deepEqual(parsed.sourceFingerprintsByPath, { "common.save": "fingerprint-save" });
+    assert.equal(
+      Object.prototype.hasOwnProperty.call(parsed.sourceFingerprintsByPath, "common.cancel"),
+      false,
+    );
+    assert.equal(JSON.stringify(parsed).includes("participant-secret"), false);
+
+    const nested = parseWebUiPublishedPackSnapshot({
+      data: {
+        pack: {
+          locale: "uk",
+          status: "published",
+          revision: 7,
+          messages: { common: { save: "Зберегти" } },
+          sourceFingerprintsByPath: null,
+        },
+      },
+    });
+    assert.equal(nested.sourceFingerprintsByPath, null);
+    assert.throws(
+      () =>
+        parseWebUiPublishedPackSnapshot({
+          locale: "uk",
+          revision: 1,
+          messages: { common: { save: "Зберегти" } },
+          sourceFingerprintsByPath: { "common.save": 12 },
+        }),
+      /must be a non-empty string/,
     );
   });
 

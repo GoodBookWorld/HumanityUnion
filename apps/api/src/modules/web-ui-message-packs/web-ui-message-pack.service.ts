@@ -11,6 +11,7 @@ import type {
   WebUiMessagePackPreparationScope,
   WebUiMessagePackRecord,
   WebUiMessageTree,
+  WebUiPublishedCatalogExport,
 } from "@hu/types";
 import { isWebUiMessagePackStatus, normalizeLanguageRegistryLocaleKey } from "@hu/types";
 
@@ -26,10 +27,13 @@ import {
   countWebUiStringLeaves,
   mergeMissingPackagedWebUiMessages,
 } from "./merge-missing-packaged-web-ui-messages.js";
+import { assistantLocalizationSourceFingerprint } from "./assistant-localization-scope.js";
+import { projectPublishedWebUiCatalog } from "./published-web-ui-catalog-export.js";
 import { loadPackagedWebUiCatalog } from "./packaged-web-ui-catalog.js";
 import {
   planSelectedPackagedWebUiUpdates,
   type SelectedPackagedReplacement,
+  type SelectedSourceReview,
   type WebUiSelectedUpdatePreview,
   type WebUiSelectedUpdateResult,
 } from "./plan-selected-packaged-web-ui-updates.js";
@@ -50,6 +54,7 @@ import {
   existingWebUiLeavesChanged,
   listBlockingWebUiFoundationFailures,
   loadBundledEnglishWebUiMessagePack,
+  readWebUiStringLeaf,
   selectEnglishWebUiMessages,
   validateWebUiMessageTreeAgainstEnglish,
   webUiFoundationFailuresBlockPersist,
@@ -130,6 +135,29 @@ export async function getAdminWebUiMessagePack(input: {
   return { pack, readiness };
 }
 
+/**
+ * Administrator read of the published pack only.
+ * Does not create fingerprints, merge English, or write the pack.
+ */
+export async function readAdminPublishedWebUiCatalog(input: {
+  readonly actorUserId: string;
+  readonly locale: string;
+}): Promise<WebUiPublishedCatalogExport> {
+  await assertAdminActor(input.actorUserId);
+  const locale = input.locale.trim();
+  if (!locale) {
+    throw new AdministrationValidationError("locale is required.");
+  }
+  const pack = await getPublishedWebUiMessagePackByLocale(locale);
+  const exported = projectPublishedWebUiCatalog(pack);
+  if (!exported) {
+    throw new WebUiMessagePackNotFoundError(
+      `No published WEB_UI catalog exists for ${locale}.`,
+    );
+  }
+  return exported;
+}
+
 export async function upsertAdminWebUiMessagePack(input: {
   readonly actorUserId: string;
   readonly body: unknown;
@@ -202,6 +230,22 @@ export async function getAdminWebUiMessagePackOrNull(input: {
 }): Promise<WebUiMessagePackRecord | null> {
   await assertAdminActor(input.actorUserId);
   return getWebUiMessagePackByLocale(input.locale);
+}
+
+function mergeSelectedSourceFingerprints(input: {
+  readonly existing: Readonly<Record<string, string>> | null | undefined;
+  readonly paths: readonly string[];
+}): Record<string, string> {
+  const english = loadBundledEnglishWebUiMessagePack();
+  const next: Record<string, string> = { ...(input.existing ?? {}) };
+  for (const pathKey of input.paths) {
+    const englishValue = readWebUiStringLeaf(english as WebUiMessageTree, pathKey);
+    if (typeof englishValue !== "string") {
+      continue;
+    }
+    next[pathKey] = assistantLocalizationSourceFingerprint(pathKey, englishValue);
+  }
+  return next;
 }
 
 function parseExpectedRevision(raw: unknown): WebUiMessagePackExpectedRevision {
@@ -427,6 +471,7 @@ interface SelectedUpdateBody {
   readonly expectedRevision?: unknown;
   readonly paths?: unknown;
   readonly updates?: unknown;
+  readonly sourceReviews?: unknown;
   readonly messages?: unknown;
   readonly status?: unknown;
 }
@@ -485,6 +530,43 @@ function parseSelectedReplacements(raw: unknown): SelectedPackagedReplacement[] 
   return updates;
 }
 
+function parseSourceReviews(raw: unknown): SelectedSourceReview[] {
+  if (raw == null) {
+    return [];
+  }
+  if (!Array.isArray(raw)) {
+    throw new AdministrationValidationError("sourceReviews must be an array.");
+  }
+  const reviews: SelectedSourceReview[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      throw new AdministrationValidationError("Each source review must be an object.");
+    }
+    const record = entry as Record<string, unknown>;
+    if (
+      typeof record.locale !== "string" ||
+      record.locale.trim().length === 0 ||
+      typeof record.path !== "string" ||
+      record.path.trim().length === 0 ||
+      typeof record.value !== "string" ||
+      record.value.length === 0 ||
+      typeof record.sourceFingerprint !== "string" ||
+      record.sourceFingerprint.trim().length === 0
+    ) {
+      throw new AdministrationValidationError(
+        "Each source review requires locale, path, value, and sourceFingerprint.",
+      );
+    }
+    reviews.push({
+      locale: record.locale.trim(),
+      path: record.path.trim(),
+      value: record.value,
+      sourceFingerprint: record.sourceFingerprint.trim(),
+    });
+  }
+  return reviews;
+}
+
 function selectedUpdateFailureMessage(plan: {
   readonly validationErrors: readonly string[];
   readonly entries: readonly { readonly path: string; readonly errors: readonly string[] }[];
@@ -516,6 +598,9 @@ export async function previewAdminUpdateSelectedWebUiFromPackaged(input: {
     paths,
     published: published?.messages ?? null,
     packaged,
+    locale,
+    sourceFingerprintsByPath: published?.sourceFingerprintsByPath ?? {},
+    sourceReviews: parseSourceReviews(body.sourceReviews),
   });
   return {
     locale,
@@ -570,6 +655,9 @@ export async function applyAdminUpdateSelectedWebUiFromPackaged(input: {
     published: published.messages,
     packaged,
     replacements: updates,
+    locale,
+    sourceFingerprintsByPath: published.sourceFingerprintsByPath ?? {},
+    sourceReviews: parseSourceReviews(body.sourceReviews),
   });
   if (
     plan.validationErrors.length > 0 ||
@@ -587,6 +675,10 @@ export async function applyAdminUpdateSelectedWebUiFromPackaged(input: {
     updatedByParticipantId: admin.participantId,
     expectedRevision,
     allowedChangedPaths: updates.map((update) => update.path),
+    sourceFingerprintsByPath: mergeSelectedSourceFingerprints({
+      existing: published.sourceFingerprintsByPath,
+      paths: updates.map((update) => update.path),
+    }),
   });
   const readiness = await assessWebUiCatalogReadinessForLocale({ locale: pack.locale });
   return {
