@@ -24,6 +24,10 @@ function failure(message: string) {
   return { success: false, data: null, meta: {}, links: {}, message };
 }
 
+function requestedDiagnosticsLocale(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value : undefined;
+}
+
 export const assistantAdminAnalyticsRouter = Router();
 
 assistantAdminAnalyticsRouter.get(
@@ -59,7 +63,10 @@ assistantAdminDiagnosticsRouter.get(
   requireAuthenticationMiddleware,
   async (req, res) => {
     try {
-      const view = await getAssistantDiagnosticsAdminView({ actorUserId: req.auth!.id });
+      const view = await getAssistantDiagnosticsAdminView({
+        actorUserId: req.auth!.id,
+        locale: requestedDiagnosticsLocale(req.query.locale),
+      });
       res.json(createSuccessResponse(view, "Assistant diagnostics loaded."));
     } catch (error) {
       if (error instanceof AdministrationForbiddenError) {
@@ -83,6 +90,7 @@ assistantAdminDiagnosticsRouter.patch(
       const view = await updateAssistantOperationalSettings({
         actorUserId: req.auth!.id,
         body: req.body,
+        locale: requestedDiagnosticsLocale(req.query.locale),
       });
       res.json(createSuccessResponse(view, "Assistant operational settings saved."));
     } catch (error) {

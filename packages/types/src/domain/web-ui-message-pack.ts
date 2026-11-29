@@ -90,6 +90,8 @@ export interface WebUiMessagePackSelectedUpdateEntry {
   readonly existingValue: string | null;
   readonly proposedValue: string | null;
   readonly errors: readonly string[];
+  /** Current English source fingerprint. Null when the English leaf is absent. */
+  readonly sourceFingerprint?: string | null;
 }
 
 /**

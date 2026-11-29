@@ -212,31 +212,94 @@ function slot(slots: string[], raw: string): string {
 
 /**
  * Internal catalog route, including parameterized paths such as `/blog/{slug}`.
- * A slash after a letter or digit is not a route (`and/or`, `https://host/path`).
+ * A slash after a letter or digit is not a route (`and/or`).
+ * A hyphen bound to the preceding word opens a grammatical compound
+ * (`Abstimmungs-/Ergebnisprojektion`), not a route, unless the match itself
+ * has another path segment, a parameter, a hash, or is an exact route from
+ * the English source (`ב-/blog`).
  */
 export function readInternalRoutePath(
   input: string,
   index: number,
+  recognizedRoutes?: ReadonlySet<string>,
 ): { readonly raw: string; readonly next: number } | null {
   if (input[index] !== "/") {
     return null;
   }
   const previous = index === 0 ? "" : (input[index - 1] ?? "");
-  if (/[A-Za-z0-9]/.test(previous)) {
+  if (/[A-Za-z0-9]/.test(previous) || previous === "<") {
     return null;
   }
   const match = INTERNAL_ROUTE_PATTERN.exec(input.slice(index));
   if (!match?.[0]) {
     return null;
   }
+  const beforeHyphen = index >= 2 ? (input[index - 2] ?? "") : "";
+  const suspendedCompound = previous === "-" && /\p{L}/u.test(beforeHyphen);
+  if (
+    suspendedCompound &&
+    !routeCarriesPathSyntax(match[0]) &&
+    !recognizedRoutes?.has(match[0])
+  ) {
+    return null;
+  }
   return { raw: match[0], next: index + match[0].length };
 }
 
-/** Route paths in source order. Placeholders inside a path stay part of that path. */
-export function extractInternalRoutePaths(value: string): readonly string[] {
+/** A second segment, a `{parameter}`, or a hash is path syntax, not one prose word. */
+function routeCarriesPathSyntax(route: string): boolean {
+  let slashes = 0;
+  for (const char of route) {
+    if (char === "/") {
+      slashes += 1;
+    }
+  }
+  return slashes >= 2 || route.includes("{") || route.includes("#");
+}
+
+function lastCodePoint(value: string): string {
+  const points = Array.from(value);
+  return points.length === 0 ? "" : (points[points.length - 1] ?? "");
+}
+
+function firstCodePoint(value: string): string {
+  return Array.from(value)[0] ?? "";
+}
+
+/**
+ * Letters, numbers, and route-segment marks glue a restored path to prose.
+ * Sentence punctuation stays attached. The route value itself is unchanged.
+ */
+function isProseGlue(char: string): boolean {
+  return char !== "" && /[\p{L}\p{N}_-]/u.test(char);
+}
+
+function isCompleteInternalRoute(value: string): boolean {
+  const route = readInternalRoutePath(value, 0);
+  return route != null && route.raw === value;
+}
+
+function appendProtectedSlot(text: string, slotValue: string, following: string): string {
+  if (!isCompleteInternalRoute(slotValue)) {
+    return text + slotValue;
+  }
+  const lead = isProseGlue(lastCodePoint(text)) ? " " : "";
+  const trail = isProseGlue(firstCodePoint(following)) ? " " : "";
+  return `${text}${lead}${slotValue}${trail}`;
+}
+
+/**
+ * Route paths in source order. Placeholders inside a path stay part of that path.
+ * recognizedRoutes keeps an exact English route visible after a suspended hyphen,
+ * as in Hebrew `ב-/blog`, without treating a prose compound as a path.
+ */
+export function extractInternalRoutePaths(
+  value: string,
+  recognizedRoutes?: ReadonlySet<string>,
+): readonly string[] {
   const routes: string[] = [];
   for (let index = 0; index < value.length; index += 1) {
-    const route = readInternalRoutePath(value, index);
+    const route = readInternalRoutePath(value, index, recognizedRoutes);
     if (!route) {
       continue;
     }
@@ -546,7 +609,11 @@ export function reconstructWebUiMessageFromProviderSpans(
   for (let index = 0; index < translated.length; index += 1) {
     text += translated[index] ?? "";
     if (index < plan.slots.length) {
-      text += plan.slots[index] ?? "";
+      text = appendProtectedSlot(
+        text,
+        plan.slots[index] ?? "",
+        translated[index + 1] ?? "",
+      );
     }
   }
   return restoreBrandTokensAfterMachineTranslation(text);
@@ -576,13 +643,19 @@ export function restoreWebUiMessageFromProvider(providerValue: string, english: 
       throw new WebUiMessageStructureError("Protection sentinels were reordered or renumbered.");
     }
   }
-  const restoredSlots = value.replace(sentinelPattern(), (_match, rawIndex: string) => {
-    const slotValue = protectedMessage.slots[Number(rawIndex)];
+  let restoredSlots = "";
+  let cursor = 0;
+  for (const match of matches) {
+    const start = match.index ?? 0;
+    const slotValue = protectedMessage.slots[Number(match[1])];
     if (slotValue === undefined) {
       throw new WebUiMessageStructureError("Protection sentinel index is missing.");
     }
-    return slotValue;
-  });
+    restoredSlots += value.slice(cursor, start);
+    restoredSlots = appendProtectedSlot(restoredSlots, slotValue, value.slice(start + match[0].length));
+    cursor = start + match[0].length;
+  }
+  restoredSlots += value.slice(cursor);
   const restored = restoreBrandTokensAfterMachineTranslation(restoredSlots);
   if (restored.includes("⟦w") || restored.includes(BRAND_MACHINE_SENTINEL)) {
     throw new WebUiMessageStructureError("Unresolved protection sentinel remains.");

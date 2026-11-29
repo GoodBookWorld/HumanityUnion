@@ -8108,6 +8108,12 @@
       "todayAnonymous": "Anonymous requests today",
       "reservedDisclaimer": "The reserved amount is a ceiling held before each external attempt. It is not a Google invoice.",
       "localizationRegistered": "Registered English keys: {count}. Missing {missing}. Stale {stale}. Current {current}. A translation is used only when its stored source fingerprint matches.",
+      "localeLabel": "Locale",
+      "inspectLocale": "Inspect",
+      "localizationLocale": "Inspected locale: {locale}.",
+      "localizationUnavailable": "The published catalog for {locale} could not be read. Counts are unavailable.",
+      "localizationNoPublishedPack": "No published catalog exists for {locale}.",
+      "localizationSourceLocale": "{locale} is the English source catalog.",
       "serverMaximum": "Server maximum",
       "todayEstimated": "Estimated expenditure from reported tokens",
       "remainingBudget": "Remaining reservation budget",
@@ -9320,6 +9326,8 @@
 ,
   "languageAdmin": {
     "downloadPublishedCatalog": "Download published catalog",
-    "publishedCatalogMissing": "No published catalog exists for this locale."
+    "publishedCatalogMissing": "No published catalog exists for this locale.",
+    "verifiedAgainstCurrentEnglishSource": "Verified against the current English source",
+    "languageNeutralReviewRequired": "Language-neutral value requires review against the current English source."
   }
 }

@@ -25,6 +25,8 @@ export function AdminAssistantDiagnostics() {
   const [generativeEnabled, setGenerativeEnabled] = useState(false);
   const [supplementaryEnabled, setSupplementaryEnabled] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [localeInput, setLocaleInput] = useState("");
+  const [inspectedLocale, setInspectedLocale] = useState("");
   const notRecorded = t("notRecorded");
 
   function applyView(next: AssistantDiagnosticsView) {
@@ -76,14 +78,68 @@ export function AdminAssistantDiagnostics() {
           <h2 className="admin-traffic__section-title">{t("diagnostics.corpus")}</h2>
           <p className="hu-body">{view.corpusVersion}</p>
           <h2 className="admin-traffic__section-title">{t("diagnostics.localization")}</h2>
-          <p className="hu-body">
-            {t("diagnostics.localizationRegistered", {
-              count: view.localization.answerKeyCount,
-              missing: view.localization.missingKeyCount,
-              stale: view.localization.staleKeyCount,
-              current: view.localization.currentKeyCount,
-            })}
-          </p>
+          <form
+            className="admin-assistant__settings"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const locale = localeInput.trim();
+              if (!locale) return;
+              setError(null);
+              void fetchAdminAssistantDiagnostics(locale)
+                .then((next) => {
+                  applyView(next);
+                  setInspectedLocale(next.localization.locale ?? locale);
+                })
+                .catch((reason: unknown) => setError(formatAuthFormError(reason)));
+            }}
+          >
+            <div className="admin-assistant__field">
+              <label htmlFor="assistant-diagnostics-locale">{t("diagnostics.localeLabel")}</label>
+              <input
+                id="assistant-diagnostics-locale"
+                className="admin-assistant__input"
+                dir="ltr"
+                value={localeInput}
+                autoComplete="off"
+                onChange={(event) => setLocaleInput(event.target.value)}
+              />
+            </div>
+            <Button type="submit" variant="secondary">
+              {t("diagnostics.inspectLocale")}
+            </Button>
+          </form>
+          {view.localization.status === "unavailable" ? (
+            <p className="hu-body">
+              {t("diagnostics.localizationUnavailable", { locale: view.localization.locale ?? "" })}
+            </p>
+          ) : null}
+          {view.localization.status === "source_locale" ? (
+            <p className="hu-body">
+              {t("diagnostics.localizationSourceLocale", { locale: view.localization.locale ?? "" })}
+            </p>
+          ) : null}
+          {view.localization.status === "no_published_pack" ? (
+            <p className="hu-body">
+              {t("diagnostics.localizationNoPublishedPack", { locale: view.localization.locale ?? "" })}{" "}
+              {t("diagnostics.localizationRegistered", {
+                count: view.localization.answerKeyCount,
+                missing: view.localization.missingKeyCount ?? 0,
+                stale: view.localization.staleKeyCount ?? 0,
+                current: view.localization.currentKeyCount ?? 0,
+              })}
+            </p>
+          ) : null}
+          {view.localization.status === "published" ? (
+            <p className="hu-body">
+              {t("diagnostics.localizationLocale", { locale: view.localization.locale ?? "" })}{" "}
+              {t("diagnostics.localizationRegistered", {
+                count: view.localization.answerKeyCount,
+                missing: view.localization.missingKeyCount ?? 0,
+                stale: view.localization.staleKeyCount ?? 0,
+                current: view.localization.currentKeyCount ?? 0,
+              })}
+            </p>
+          ) : null}
           <h2 className="admin-traffic__section-title">{t("diagnostics.providerMode")}</h2>
           <ul className="admin-traffic__summary">
             <li className="admin-traffic__card">
@@ -206,15 +262,18 @@ export function AdminAssistantDiagnostics() {
               setSaving(true);
               setError(null);
               setNotice(null);
-              void updateAdminAssistantOperations({
-                confirm: true,
-                dailyBudgetUsd: Number(budget),
-                globalAttemptsPerDay: Number(globalAttempts),
-                participantAttemptsPerDay: Number(participantAttempts),
-                anonymousRequestsPerDay: Number(anonymousLimit),
-                generativeEnabled,
-                supplementaryEnabled,
-              })
+              void updateAdminAssistantOperations(
+                {
+                  confirm: true,
+                  dailyBudgetUsd: Number(budget),
+                  globalAttemptsPerDay: Number(globalAttempts),
+                  participantAttemptsPerDay: Number(participantAttempts),
+                  anonymousRequestsPerDay: Number(anonymousLimit),
+                  generativeEnabled,
+                  supplementaryEnabled,
+                },
+                inspectedLocale,
+              )
                 .then((next) => {
                   applyView(next);
                   setNotice(t("diagnostics.saved"));

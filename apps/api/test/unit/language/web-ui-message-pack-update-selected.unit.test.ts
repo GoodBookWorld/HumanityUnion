@@ -218,7 +218,10 @@ describe("WEB_UI update selected translations", () => {
       locale: LOCALE,
       body: { paths: ["common.cancel"] },
     });
-    assert.match(missing.entries[0]?.errors.join(" ") ?? "", /Missing selected published value/);
+    assert.match(
+      missing.entries[0]?.errors.join(" ") ?? "",
+      /Language-neutral value requires review against the current English source/,
+    );
 
     await assert.rejects(
       () =>

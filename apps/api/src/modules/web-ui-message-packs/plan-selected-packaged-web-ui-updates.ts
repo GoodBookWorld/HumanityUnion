@@ -18,9 +18,11 @@ export interface SelectedPackagedReplacement {
 }
 
 /**
- * Explicit confirmation that one unchanged translation was checked against the
- * current English source. Ordinary key selection does not create this record.
- * The same binding covers a preparation record for that exact value.
+ * Explicit confirmation that one value was checked against the current English
+ * source. Ordinary key selection does not create this record.
+ * The same binding authorizes a fingerprint refresh for an unchanged
+ * translation, and publication of a missing value that is intentionally
+ * identical to the current English source.
  */
 export interface SelectedSourceReview {
   readonly locale: string;
@@ -29,11 +31,17 @@ export interface SelectedSourceReview {
   readonly sourceFingerprint: string;
 }
 
+/** Missing English-identical value with no matching source review. */
+export const LANGUAGE_NEUTRAL_REVIEW_REQUIRED =
+  "Language-neutral value requires review against the current English source.";
+
 export interface PlannedSelectedUpdateEntry {
   readonly path: string;
   readonly existingValue: string | null;
   readonly proposedValue: string | null;
   readonly errors: readonly string[];
+  /** Current English source fingerprint. Null when the English leaf is absent. */
+  readonly sourceFingerprint: string | null;
 }
 
 /** Same contract as WebUiMessagePackSelectedUpdatePreview in @hu/types. */
@@ -197,6 +205,26 @@ export function selectedTranslationProtectionError(
   return null;
 }
 
+function sourceReviewMatches(input: {
+  readonly review: SelectedSourceReview | "conflict" | undefined;
+  readonly locale: string | null | undefined;
+  readonly path: string;
+  readonly value: string;
+  readonly sourceFingerprint: string | null;
+}): boolean {
+  const review = input.review;
+  return (
+    review != null &&
+    review !== "conflict" &&
+    input.locale != null &&
+    review.locale === input.locale &&
+    review.path === input.path &&
+    review.value === input.value &&
+    input.sourceFingerprint != null &&
+    review.sourceFingerprint === input.sourceFingerprint
+  );
+}
+
 export function planSelectedPackagedWebUiUpdates(input: {
   readonly paths: readonly string[];
   readonly published: WebUiMessageTree | null;
@@ -252,7 +280,13 @@ export function planSelectedPackagedWebUiUpdates(input: {
     const errors: string[] = [];
     if (!path.trim() || path.split(".").some((segment) => segment.length === 0)) {
       errors.push("Missing selected path.");
-      entries.push({ path, existingValue: null, proposedValue: null, errors });
+      entries.push({
+        path,
+        existingValue: null,
+        proposedValue: null,
+        errors,
+        sourceFingerprint: null,
+      });
       continue;
     }
 
@@ -262,15 +296,42 @@ export function planSelectedPackagedWebUiUpdates(input: {
     const existingValue = typeof publishedValue === "string" ? publishedValue : null;
     const proposedValue = typeof packagedValue === "string" ? packagedValue : null;
 
+    const identicalToEnglish =
+      typeof packagedValue === "string" &&
+      typeof englishValue === "string" &&
+      packagedValue === englishValue;
+    const sourceFingerprint =
+      typeof englishValue === "string"
+        ? assistantLocalizationSourceFingerprint(path, englishValue)
+        : null;
+    const languageNeutralReviewed =
+      identicalToEnglish &&
+      typeof packagedValue === "string" &&
+      sourceReviewMatches({
+        review: reviewByPath.get(path),
+        locale: input.locale,
+        path,
+        value: packagedValue,
+        sourceFingerprint,
+      });
     const canAddTranslatedLeaf =
       publishedValue === undefined &&
       typeof packagedValue === "string" &&
       typeof englishValue === "string" &&
       packagedValue !== englishValue;
+    const canAddLanguageNeutralLeaf = publishedValue === undefined && languageNeutralReviewed;
     if (input.published == null) {
       errors.push("No published WEB_UI pack exists for this locale.");
-    } else if (publishedValue === undefined && !canAddTranslatedLeaf) {
-      errors.push("Missing selected published value.");
+    } else if (publishedValue === undefined && !canAddTranslatedLeaf && !canAddLanguageNeutralLeaf) {
+      if (identicalToEnglish) {
+        errors.push(
+          reviewByPath.get(path) == null
+            ? LANGUAGE_NEUTRAL_REVIEW_REQUIRED
+            : "Fingerprint review evidence does not match the current English source.",
+        );
+      } else {
+        errors.push("Missing selected published value.");
+      }
     } else if (publishedValue !== undefined && typeof publishedValue !== "string") {
       errors.push("Invalid value type.");
     }
@@ -339,10 +400,7 @@ export function planSelectedPackagedWebUiUpdates(input: {
     ) {
       const englishCopy =
         typeof englishValue === "string" && confirmedProposed === englishValue;
-      const expected =
-        typeof englishValue === "string"
-          ? assistantLocalizationSourceFingerprint(path, englishValue)
-          : null;
+      const expected = sourceFingerprint;
       const stored = input.sourceFingerprintsByPath?.[path];
       const fingerprintDiffers =
         input.sourceFingerprintsByPath != null &&
@@ -353,14 +411,13 @@ export function planSelectedPackagedWebUiUpdates(input: {
         errors.push("Selected value is unchanged.");
       } else {
         const review = reviewByPath.get(path);
-        const reviewed =
-          review != null &&
-          review !== "conflict" &&
-          input.locale != null &&
-          review.locale === input.locale &&
-          review.path === path &&
-          review.value === confirmedProposed &&
-          review.sourceFingerprint === expected;
+        const reviewed = sourceReviewMatches({
+          review,
+          locale: input.locale,
+          path,
+          value: confirmedProposed,
+          sourceFingerprint: expected,
+        });
         if (!reviewed) {
           errors.push(
             review == null
@@ -379,6 +436,7 @@ export function planSelectedPackagedWebUiUpdates(input: {
       existingValue,
       proposedValue: confirmedProposed,
       errors,
+      sourceFingerprint,
     });
   }
 

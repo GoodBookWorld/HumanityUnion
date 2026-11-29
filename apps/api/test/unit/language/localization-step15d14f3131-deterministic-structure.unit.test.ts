@@ -73,8 +73,16 @@ const BATCH_52_KEYS = [
   "civicActivity.charts.lastNDays",
   "civicActivity.charts.overTimeAria",
 ] as const;
-const SOURCE_HASH = "103fafff48971d8d0daaee359af85e4f8606d86f97f6aa1ad5b44e863676b4ec";
-const BATCH_52_ID = "46cecf57798fcf0a";
+const SOURCE_HASH = "f1ba84619d2f66d1e6984d87ad9bcdb1b8679728f172e80267fe2806884f4077";
+const BATCH_52_ID = "cf7e2fd742960d79";
+const CORPUS_BATCH_52_KEYS = [
+  "blogPublic.publicationsHeading",
+  "blogPublic.reactions.caption",
+  "blogPublic.reactions.heading",
+  "blogPublic.reactions.helpful",
+  "blogPublic.reactions.helpfulAria",
+  "blogPublic.reactions.helpfulAriaOne",
+] as const;
 
 function payloadText(value: string | readonly string[]): string {
   return JSON.stringify(value);
@@ -157,7 +165,7 @@ describe("F.3.13.1 deterministic WEB_UI structure", () => {
     assert.equal(hashWebUiEnglishFlatMap(corpus.flat), SOURCE_HASH);
     const plans = planWebUiDraftBatches(corpus.flat);
     assert.equal(plans[52]?.id, BATCH_52_ID);
-    assert.deepEqual(plans[52]?.keys, [...BATCH_52_KEYS]);
+    assert.deepEqual(plans[52]?.keys, [...CORPUS_BATCH_52_KEYS]);
 
     let providerCalls = 0;
     let requestText = "";

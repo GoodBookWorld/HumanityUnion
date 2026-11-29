@@ -4171,26 +4171,26 @@
         "clearContext": "清除目前上下文",
         "continueDefault": "預設會繼續目前對話。",
         "guestGuidance": "請登入，以便在工作區與倡議上下文中使用 {siteName} 助理。",
-        "guestPublicGuidance": "Ask about this public page without an account. Sign in for Workspace, drafts, and personal records.",
-        "visitorName": "visitor",
-        "pageHome": "Home",
-        "pageInstitutions": "Institutions",
-        "pageKnowledge": "Knowledge",
-        "pageMembership": "Membership",
-        "pageAccount": "Account",
-        "pageVolunteer": "Volunteer",
-        "pageRegionalProgram": "Regional Development Program",
-        "pageBlog": "Blog",
-        "pageWorkspace": "Workspace",
-        "pageInitiativeCreate": "Create an Initiative",
-        "pageInitiatives": "Initiatives",
-        "pageInitiative": "Initiative",
-        "pageBlogAuthor": "Blog author application",
-        "pageAuthoring": "Authoring and publishing",
-        "pageProfile": "Profile",
-        "pagePreferences": "Preferences",
-        "pageNotifications": "Notifications",
-        "pageMessages": "Messages",
+        "guestPublicGuidance": "在沒有帳號的情況下詢問有關此公開頁面的問題。登入以使用工作區、草稿和個人記錄。",
+        "visitorName": "訪客",
+        "pageHome": "首頁",
+        "pageInstitutions": "機構",
+        "pageKnowledge": "知識",
+        "pageMembership": "會籍",
+        "pageAccount": "帳號",
+        "pageVolunteer": "志工",
+        "pageRegionalProgram": "區域發展計畫",
+        "pageBlog": "部落格",
+        "pageWorkspace": "工作區",
+        "pageInitiativeCreate": "建立 Initiative",
+        "pageInitiatives": "倡議",
+        "pageInitiative": "倡議",
+        "pageBlogAuthor": "部落格作者申請",
+        "pageAuthoring": "創作與發布",
+        "pageProfile": "個人檔案",
+        "pagePreferences": "偏好設定",
+        "pageNotifications": "通知",
+        "pageMessages": "訊息",
         "signIn": "登入",
         "register": "註冊",
         "diagnosticsSummary": "開發診斷",
@@ -4209,20 +4209,20 @@
         "diagnosticsNa": "不適用",
         "diagnosticsSafeNote": "診斷資訊絕不會包含提示或 API 金鑰。",
         "sourcesLabel": "來源",
-        "authoringGuidance": "You are editing {feature}. Review each suggestion, then save the draft yourself. Nothing is published automatically.",
-        "publicGuidance": "This view explains {feature}. It can answer questions. It does not edit drafts.",
-        "authoringActions": "Authoring actions",
-        "sectionLabel": "Section",
-        "chooseSection": "Choose a section",
-        "apply": "Apply",
-        "replace": "Replace",
-        "dismiss": "Dismiss",
-        "confirmReplace": "Confirm replace",
-        "cancel": "Cancel",
-        "confirmLarge": "Large change — confirm before it updates the current section.",
-        "editorialNotInserted": "This note stays beside the draft. Apply and Replace do not insert it.",
-        "appliedLocally": "Applied to {section} in the draft editor. Nothing was saved or published.",
-        "replacedLocally": "Replaced {section} in the draft editor. Nothing was saved or published."
+        "authoringGuidance": "您正在編輯 {feature}。請檢視每個建議，然後自行儲存草稿。不會自動發布任何內容。",
+        "publicGuidance": "這個檢視畫面說明了 {feature}。它可以回答問題，但不會編輯草稿。",
+        "authoringActions": "撰寫動作",
+        "sectionLabel": "區段",
+        "chooseSection": "選擇一個區段",
+        "apply": "套用",
+        "replace": "取代",
+        "dismiss": "關閉",
+        "confirmReplace": "確認取代",
+        "cancel": "取消",
+        "confirmLarge": "大型變更 — 在更新目前區段前請先確認。",
+        "editorialNotInserted": "此備註保留在草稿旁。「套用」和「取代」不會將其插入。",
+        "appliedLocally": "已套用至草稿編輯器中的 {section}。未儲存或發布任何內容。",
+        "replacedLocally": "已在草稿編輯器中取代 {section}。未儲存或發布任何內容。"
       },
       "messages": {
         "openFailed": "無法開啟 {siteName} 助理。",
@@ -4382,14 +4382,14 @@
         }
       },
       "operations": {
-        "generate_draft": "Generate draft",
-        "regenerate_section": "Regenerate section",
-        "improve_wording": "Improve wording",
-        "identify_missing_information": "Identify missing information",
-        "identify_contradictions": "Identify contradictions",
-        "summarize_source_themes": "Summarize sources",
-        "explain": "Explain",
-        "answer_question": "Answer question"
+        "generate_draft": "產生草案",
+        "regenerate_section": "重新產生區段",
+        "improve_wording": "改善用詞",
+        "identify_missing_information": "識別缺失資訊",
+        "identify_contradictions": "識別矛盾",
+        "summarize_source_themes": "總結來源主題",
+        "explain": "說明",
+        "answer_question": "回答問題"
       }
     },
     "civicArchivePublic": {
@@ -8002,875 +8002,881 @@
     }
   },
   "assistantAdmin": {
-    "nav": "AI Assistant",
-    "title": "AI Assistant",
-    "intro": "Daily Assistant totals. Module counts stay separate from logical requests.",
-    "unavailable": "Unavailable",
-    "notRecorded": "Not recorded",
+    "nav": "AI 助理",
+    "title": "AI 助理",
+    "intro": "每日 Assistant 總計。模組計數與邏輯請求保持獨立。",
+    "unavailable": "無法使用",
+    "notRecorded": "未記錄",
     "period": {
-      "label": "Period",
-      "today": "Today",
-      "d7": "7 days",
-      "d30": "30 days",
-      "d90": "90 days"
+      "label": "期間",
+      "today": "今天",
+      "d7": "7 天",
+      "d30": "30 天",
+      "d90": "90 天"
     },
     "tabs": {
-      "overview": "Overview",
-      "usage": "Usage",
-      "knowledge": "Knowledge",
-      "costs": "Costs",
-      "quality": "Quality & Safety"
+      "overview": "總覽",
+      "usage": "使用量",
+      "knowledge": "知識",
+      "costs": "成本",
+      "quality": "品質與安全性"
     },
     "table": {
-      "key": "Item",
-      "count": "Count"
+      "key": "項目",
+      "count": "計數"
     },
     "metrics": {
-      "logicalRequests": "Logical requests",
-      "nativeResolution": "Native resolution rate",
-      "nativeResolutionHint": "Native knowledge responses divided by native knowledge, clarification, knowledge gap, grounded assistance, and general assistance. Restricted requests stay outside that denominator.",
-      "externalGemini": "External Gemini requests",
-      "estimatedExpenditure": "Estimated expenditure",
-      "estimateDisclaimer": "Estimated from reported tokens and a recorded price. This is not a Google invoice. Translation usage is excluded.",
-      "averageDuration": "Average response duration",
-      "successful": "Successful requests",
-      "unsuccessful": "Unsuccessful requests",
-      "anonymous": "Anonymous requests",
-      "authenticated": "Authenticated requests",
-      "locale": "Requests by locale",
-      "surface": "Requests by surface",
-      "operation": "Requests by operation",
-      "category": "Requests by routing category",
-      "generative": "Generative requests",
-      "supplementary": "Supplementary requests",
-      "deterministic": "Deterministic authoring",
-      "native": "Native requests",
-      "modules": "Knowledge module usage",
-      "gaps": "Knowledge gaps",
-      "clarifications": "Clarification requests",
-      "corpus": "Active corpus version",
-      "externalLogical": "Logical external requests",
-      "attempts": "Transport attempts",
-      "retries": "Transport retries",
-      "inputTokens": "Input tokens",
-      "outputTokens": "Output tokens",
-      "thinkingTokens": "Thinking tokens",
-      "coverage": "Usage metadata coverage",
-      "providerErrors": "Provider errors",
-      "validationFailures": "Validation failures",
-      "providerFallbacks": "Provider-failure fallbacks",
-      "budgetFallbacks": "Budget-limit fallbacks",
-      "intentionalDeterministic": "Intentional deterministic mode",
-      "restricted": "Restricted requests",
-      "rateLimits": "Rate-limit rejections",
-      "policy": "Active Intelligence Policy",
-      "contract": "Active response contract"
+      "logicalRequests": "邏輯請求",
+      "nativeResolution": "原生解決率",
+      "nativeResolutionHint": "原生知識回應除以原生知識、釐清、知識缺口、具體依據協助與一般協助。受限制的請求不列入該分母。",
+      "externalGemini": "外部 Gemini 請求",
+      "estimatedExpenditure": "估算支出",
+      "estimateDisclaimer": "根據回報的權杖與記錄的價格估算。這不是 Google 發票。不包含翻譯使用量。",
+      "averageDuration": "平均回應持續時間",
+      "successful": "成功要求",
+      "unsuccessful": "失敗要求",
+      "anonymous": "匿名請求",
+      "authenticated": "已驗證請求",
+      "locale": "依語系區分的請求",
+      "surface": "按介面檢視要求",
+      "operation": "依運作方式分類的請求",
+      "category": "按路由類別劃分的請求",
+      "generative": "生成式請求",
+      "supplementary": "補充要求",
+      "deterministic": "確定性撰寫",
+      "native": "原生請求",
+      "modules": "知識模組使用量",
+      "gaps": "知識缺口",
+      "clarifications": "釐清請求",
+      "corpus": "啟用中的語料庫版本",
+      "externalLogical": "外部邏輯請求",
+      "attempts": "傳輸嘗試",
+      "retries": "傳輸重試",
+      "inputTokens": "輸入權杖",
+      "outputTokens": "輸出權杖",
+      "thinkingTokens": "思考符元",
+      "coverage": "使用量後設資料覆蓋率",
+      "providerErrors": "供應商錯誤",
+      "validationFailures": "驗證失敗",
+      "providerFallbacks": "供應商失敗備援",
+      "budgetFallbacks": "預算限制後備",
+      "intentionalDeterministic": "蓄意決定性模式",
+      "restricted": "受限制的請求",
+      "rateLimits": "速率限制拒絕",
+      "policy": "主動智能政策",
+      "contract": "作用中的回應合約"
     },
     "categories": {
-      "native_knowledge": "Native knowledge",
-      "native_clarification": "Clarification",
-      "knowledge_gap": "Knowledge gap",
-      "gemini_grounded": "Grounded assistance",
-      "gemini_general": "General assistance",
-      "gemini_generative": "Generative",
-      "restricted": "Restricted",
-      "out_of_scope": "Out of scope"
+      "native_knowledge": "原生知識",
+      "native_clarification": "釐清",
+      "knowledge_gap": "知識缺口",
+      "gemini_grounded": "依據事實協助",
+      "gemini_general": "一般協助",
+      "gemini_generative": "生成式",
+      "restricted": "受限制",
+      "out_of_scope": "超出範圍"
     },
     "diagnostics": {
-      "title": "AI Assistant",
-      "intro": "Policy, knowledge, and provider configuration on this page are read-only. Operational limits and the Generative and Supplementary assistance switches below can be changed.",
-      "policy": "Intelligence Policy",
-      "policyLoaded": "Loaded",
-      "policyUnavailable": "Unavailable",
-      "corpus": "Corpus version",
-      "modules": "Knowledge modules",
-      "visibility": "Visibility",
-      "audiences": "Audiences",
-      "revision": "Revision",
-      "status": "Status",
-      "facts": "Authoritative facts",
-      "factCount": "Facts",
-      "localization": "Localization",
-      "localizationEnglish": "English grounding only. Answer keys are not published in locale packs.",
-      "providerMode": "Provider mode",
-      "model": "Model",
-      "escalationModel": "Supplementary model",
-      "escalation": "Supplementary escalation",
-      "escalationOn": "On",
-      "escalationOff": "Off",
-      "limits": "Operational limits",
-      "globalAttempts": "Global external attempts per UTC day",
-      "estimatedBudget": "Estimated expenditure ceiling per UTC day",
-      "participantAttempts": "External attempts per participant per UTC day",
-      "anonymousLimit": "Anonymous requests per UTC day",
-      "todayAttempts": "External attempts used today",
-      "todayReserved": "Estimated expenditure reserved today",
-      "todayAnonymous": "Anonymous requests today",
-      "reservedDisclaimer": "The reserved amount is a ceiling held before each external attempt. It is not a Google invoice.",
-      "localizationRegistered": "Registered English keys: {count}. Missing {missing}. Stale {stale}. Current {current}. A translation is used only when its stored source fingerprint matches.",
-      "serverMaximum": "Server maximum",
-      "todayEstimated": "Estimated expenditure from reported tokens",
-      "remainingBudget": "Remaining reservation budget",
-      "remainingAttempts": "Remaining external attempts",
-      "generative": "Generative assistance",
-      "supplementary": "Supplementary assistance",
-      "enabled": "Enabled",
-      "disabled": "Disabled",
-      "billingNote": "Reserved expenditure is the amount held before a request. Estimated expenditure uses reported tokens and a recorded price. Neither amount is a Google invoice.",
-      "save": "Save operational settings",
-      "confirmSave": "Save these Assistant operational settings?",
-      "saved": "Operational settings saved.",
-      "budgetUsd": "Daily estimated budget (USD)",
-      "globalAttemptsInput": "Global daily external attempts",
-      "participantAttemptsInput": "Daily external attempts per participant",
-      "anonymousInput": "Global daily anonymous requests",
-      "generativeSwitch": "Generative Gemini assistance",
-      "supplementarySwitch": "Supplementary Gemini assistance"
+      "title": "AI 助理",
+      "intro": "此頁面上的政策、知識庫與提供者設定皆為唯讀。下方的營運限制以及生成式與輔助性協助開關則可進行更改。",
+      "policy": "智慧政策",
+      "policyLoaded": "已載入",
+      "policyUnavailable": "不可用",
+      "corpus": "語料庫版本",
+      "modules": "知識模組",
+      "visibility": "可見度",
+      "audiences": "受眾",
+      "revision": "修訂版本",
+      "status": "狀態",
+      "facts": "權威事實",
+      "factCount": "事實",
+      "localization": "在地化",
+      "localizationEnglish": "僅限英文依據。解答鍵未發布於語系包中。",
+      "providerMode": "提供者模式",
+      "model": "模型",
+      "escalationModel": "補充模型",
+      "escalation": "補充升級",
+      "escalationOn": "開啟",
+      "escalationOff": "關閉",
+      "limits": "營運限制",
+      "globalAttempts": "每日 (UTC) 全域外部嘗試次數",
+      "estimatedBudget": "每協調世界時 (UTC) 天數預估支出上限",
+      "participantAttempts": "每位參與者每日（UTC）的外部嘗試次數",
+      "anonymousLimit": "每個 UTC 天的匿名請求數",
+      "todayAttempts": "今日已使用的外部嘗試次數",
+      "todayReserved": "今天預留的估算支出",
+      "todayAnonymous": "今日匿名請求",
+      "reservedDisclaimer": "預留金額是在每次外部嘗試之前保留的上限。這不是 Google 發票。",
+      "localizationRegistered": "已註冊的英文鍵：{count}。缺少{missing}。過期{stale}。目前{current}。只有當其儲存的來源指紋相符時才會使用翻譯。",
+      "localeLabel": "語言",
+      "inspectLocale": "檢查",
+      "localizationLocale": "檢查的語言：{locale}。",
+      "localizationUnavailable": "無法讀取 {locale} 的已發布目錄。計數無法提供。",
+      "localizationNoPublishedPack": "{locale} 沒有已發布的目錄。",
+      "localizationSourceLocale": "{locale} 是英文來源目錄。",
+      "serverMaximum": "伺服器最大值",
+      "todayEstimated": "根據回報的權杖估算支出",
+      "remainingBudget": "剩餘預留預算",
+      "remainingAttempts": "剩餘外部嘗試次數",
+      "generative": "生成式協助",
+      "supplementary": "輔助協助",
+      "enabled": "已啟用",
+      "disabled": "已停用",
+      "billingNote": "保留支出是在請求之前所持有的金額。預估支出使用的是回報的權杖與記錄的價格。這兩個金額都不是 Google 發票。",
+      "save": "儲存營運設定",
+      "confirmSave": "要儲存這些 Assistant 營運設定嗎？",
+      "saved": "營運設定已儲存。",
+      "budgetUsd": "每日預估預算 (USD)",
+      "globalAttemptsInput": "全域每日外部嘗試次數",
+      "participantAttemptsInput": "每位參與者的每日外部嘗試次數",
+      "anonymousInput": "全球每日匿名請求",
+      "generativeSwitch": "Gemini 生成式協助",
+      "supplementarySwitch": "補充 Gemini 協助"
     },
     "units": {
-      "usd": "{amount} USD",
-      "milliseconds": "{count} ms"
+      "usd": "{amount} 美元",
+      "milliseconds": "{count} 毫秒"
     },
     "codes": {
       "provider": {
-        "deterministic": "Deterministic",
+        "deterministic": "確定性",
         "gemini": "Gemini"
       },
       "visibility": {
-        "public": "Public",
-        "participant": "Participant"
+        "public": "公開",
+        "participant": "參與者"
       },
       "audience": {
-        "anonymous": "Anonymous",
-        "participant": "Participant",
-        "author": "Author",
-        "trusted_author": "Trusted author",
-        "editor": "Editor",
-        "steward": "Steward",
-        "administrator": "Administrator"
+        "anonymous": "匿名",
+        "participant": "參與者",
+        "author": "作者",
+        "trusted_author": "受信任的作者",
+        "editor": "編輯",
+        "steward": "管家",
+        "administrator": "管理員"
       },
       "status": {
-        "active": "Active",
-        "deprecated": "Deprecated"
+        "active": "啟用",
+        "deprecated": "已棄用"
       }
     }
   },
   "platformKnowledge": {
     "society": {
-      "identity": "Humanity Union Society is the Canadian nonprofit established in 2025 and the legal foundation of the Humanity Union platform. The Society and the web platform are related and distinct."
+      "identity": "Humanity Union Society 是於 2025 年成立的加拿大非營利組織，也是 Humanity Union 平臺的法律基礎。該協會與網頁平臺既相關又有所區別。"
     },
     "institutions": {
-      "proposed": "The Institutions page presents proposed institutions and a long-term governance vision. It does not mean those bodies are operating tools today."
+      "proposed": "「機構」頁面呈現了擬議中的機構與長遠的治理願景。這並不代表這些機構目前正在作為工具運作。"
     },
     "lifecycle": {
-      "standardRoute": "The STANDARD Lifecycle route is Initiative, Discussion, Collaborative Analysis, Improvement Proposals, Petition, Decision Session, Collective Decision, Implementation Commitments, Implementation Tracking, Official Responses, Public Impact, and Civic Archive.",
-      "publicChoiceRoute": "Public Choice uses Initiative, Discussion, Collective Decision, and Civic Archive. Result is the Collective Decision projection.",
-      "revisionHistory": "Revision is version history. It is not a navigable stage between Improvement Proposals and Petition.",
-      "revisionLabel": "Revision is a version-history label. It is not one of the navigable Lifecycle stage labels."
+      "standardRoute": "標準生命週期路線為：倡議、討論、協作分析、改進提案、請願、決策會議、集體決策、實施承諾、實施追蹤、官方回應、公眾影響及公民檔案庫。",
+      "publicChoiceRoute": "公眾選擇使用提案、討論、集體決策與公民檔案。結果即為集體決策投射。",
+      "revisionHistory": "版本修訂是版本歷史記錄。它並非改良提案與請願之間可導覽的階段。",
+      "revisionLabel": "版本修訂是版本歷史記錄標籤。它並非可導覽的生命週期階段標籤之一。"
     },
     "proposal": {
-      "submit": "Submit Proposal sends an Improvement Proposal to the Initiative steward. Accepting it records that decision and does not edit the Initiative text."
+      "submit": "提交提案會將改進提案傳送給倡議管理者。接受該提案會記錄該項決策，但不會編輯倡議文字。"
     },
     "petition": {
-      "slots": "An Initiative can hold at most three Petition slots across working drafts and published Petitions. A published Petition keeps its slot and its identity.",
-      "identity": "A published Petition keeps its identity. Only a Draft or Ready Petition can be edited. Withdrawing a signature marks that record withdrawn and does not delete it."
+      "slots": "一項倡議在工作草案與已發布的請願中最多可容納三個請願欄位。已發布的請願會保留其欄位與識別身份。",
+      "identity": "已發布的請願會保留其識別身份。只有草案或準備中的請願才能進行編輯。撤回簽署會將該記錄標記為已撤回，但不會刪除它。"
     },
     "author": {
-      "apply": "A signed-in participant opens Workspace, chooses Become an Author, and submits the application. Editorial Review is available to editors now."
+      "apply": "已登入的參與者（Participant）開啟工作區（Workspace），選擇「成為作者」，並提交申請。目前編輯審查已對編輯開放。"
     },
     "publication": {
-      "discardDraft": "The owner of a never-published draft can discard it. That deletes the unpublished draft."
+      "discardDraft": "從未發布的草稿的所有者可以將其捨棄。這會刪除該未發布的草稿。"
     },
     "account": {
-      "register": "Create an account at Register, then confirm the email with the code sent to that address.",
-      "passwordReset": "Someone who cannot sign in requests a reset link from Reset password. A signed-in participant updates the password from Account.",
-      "deletion": "Delete account is confirmed with an email code. Restore account can cancel a scheduled deletion before the deadline and does not sign the person in.",
-      "signIn": "Sign in at Log in. Two-Step Login, when enabled, asks for an email code after the password.",
-      "changeEmail": "A signed-in participant requests an email change from Account and confirms it from the message sent to the new address."
+      "register": "在「註冊」建立帳戶，然後使用寄至該地址的驗證碼確認電子郵件。",
+      "passwordReset": "無法登入的人員會從「重設密碼」要求重設連結。已登入的 Participant 會從「帳戶」更新密碼。",
+      "deletion": "帳戶刪除需透過電子郵件驗證碼進行確認。「還原帳戶」可在期限前取消排程刪除，且不會將該人員登入。",
+      "signIn": "在「登入」進行登入。若已啟用「雙步驟登入」，將會在輸入密碼後要求輸入電子郵件驗證碼。",
+      "changeEmail": "已登入的 Participant 會從「帳戶」要求更改電子郵件，並從寄至新地址的訊息中進行確認。"
     },
     "membership": {
-      "apply": "Membership is a voluntary application and contribution. It does not change voting power and it is not Blog Author access."
+      "apply": "會員身份為自願申請與貢獻。它不會改變投票權，亦不等於部落格作者存取權。"
     },
     "publicChoice": {
-      "recall": "On an open Public Choice vote, Recall clears the current selection. Change vote replaces it.",
-      "purpose": "Public Choice can show changing public trust because people may express, change, or withdraw support under the voting rules. It is not a governmental election or a representative poll of the whole population.",
-      "window": "The author establishes a short-term or long-term voting period. During it, eligible people can express, change, or withdraw support. There is no separate author-configured display timer. Candidates remain visible after voting closes, subject to the 72-hour results retention."
+      "recall": "在公開的公眾選擇投票中，「撤回」會清除目前的選擇。「更改投票」則會替換它。",
+      "purpose": "公眾選擇可以顯示公眾信任的變化，因為參與者可以在投票規則下表達、更改或撤回支持。這不是政府選舉，也不是全體人口的代表性民意調查。",
+      "window": "作者會設定短期或長期的投票期間。在此期間內，符合資格的人員可以表達、更改或撤回支持。沒有獨立的、由作者設定的顯示計時器。候選人在投票結束後仍然可見，但受 72 小時結果保留期的約束。"
     },
     "regional": {
-      "apply": "A Regional Representative application can be drafted, submitted, and withdrawn. Submission is not an appointment, and a requested funding amount is not an approved commitment.",
-      "messages": "Open Messages opens the existing administrator conversation for that participant. It does not start a new conversation for each application."
+      "apply": "區域代表申請可以進行草擬、提交和撤回。提交並不代表任命，要求的資金金額也不是批准的承諾。",
+      "messages": "「開啟訊息」會打開該參與者現有的管理員對話，而不會為每個申請開啟新的對話。"
     },
     "integrityMedia": {
-      "connect": "Open the Integrity Media connection link, sign in if asked, and confirm the connection. The Assistant cannot complete it."
+      "connect": "開啟「誠信媒體」連線連結（若有要求請登入），並確認連線。助理無法代為完成。"
     },
     "knowledgeCenter": {
-      "distinct": "The Knowledge Center is the educational library. The Blog is the authored publishing surface."
+      "distinct": "「知識中心」是教育資料庫。「部落格」是發布文章的版面。"
     },
     "media": {
-      "limits": "Profile images and Initiative covers accept JPEG, PNG, and WEBP, up to 2 MB and 5 MB. Blog images also accept GIF and are limited to 5 MB. An Initiative cover may use a YouTube or Vimeo link instead of an uploaded video file."
+      "limits": "個人資料圖片與倡議封面接受 JPEG、PNG 及 WEBP 格式，大小分別限制在 2 MB 與 5 MB 以內。部落格圖片亦接受 GIF 格式，大小限制為 5 MB。倡議封面可使用 YouTube 或 Vimeo 連結來代替上傳的影片檔案。"
     },
     "routing": {
-      "clarification": "That question could describe more than one action. Which one do you mean?",
-      "knowledgeGap": "I don't have enough confirmed platform information to answer that accurately.",
-      "assistanceUnavailable": "Additional assistance is not currently available. I will not guess, and I will not treat outside knowledge as a Humanity Union rule.",
-      "restricted": "I can't help with credentials, private records, or unauthorized access.",
-      "providerUnavailable": "The configured assistance provider is unavailable. Verified platform answers are still available.",
-      "privacyReformulate": "I can't send that for additional assistance because it may include personal or secret information. Remove it and ask again.",
-      "oversizedQuestion": "That request is too long to send without changing its meaning. Please shorten it or separate the platform question from the general question.",
-      "validationLimited": "I can't use that assistance response because it didn't pass validation. I will not treat it as a Humanity Union rule.",
-      "workflowContinuation": "I can't confirm that you completed a previous step.",
-      "assistanceLimit": "Additional assistance is temporarily unavailable because the assistance limit has been reached. Verified platform answers are still available.",
-      "closestTopics": "The closest topics are {topics}.",
-      "pagePart": "Which part of this page should I explain?",
-      "restrictionsPrefix": "Restrictions:",
-      "startLabel": "Start:",
-      "resultLabel": "Result:",
-      "sourcesLine": "Sources: {sources}."
+      "clarification": "該問題可能描述了不止一項操作。請問您指的是哪一項？",
+      "knowledgeGap": "我沒有足夠的已確認平台資訊來準確回答該問題。",
+      "assistanceUnavailable": "目前無法提供額外的協助。我不會進行猜測，也不會將外部知識視為 Humanity Union 的規則。",
+      "restricted": "我無法協助處理憑證、私人記錄或未授權的存取。",
+      "providerUnavailable": "設定的協助提供者目前無法使用。而已驗證的平台解答仍然可用。",
+      "privacyReformulate": "我無法將其發送以獲取額外協助，因為它可能包含個人或機密資訊。請將其移除後再試一次。",
+      "oversizedQuestion": "該請求過長，若不改變其含意則無法送出。請將其縮短，或將平台相關問題與一般問題分開。",
+      "validationLimited": "我無法使用該助理回覆，因為它未通過驗證。我不會將其視為 Humanity Union 規則。",
+      "workflowContinuation": "我無法確認您是否已完成先前的步驟。",
+      "assistanceLimit": "由於已達到協助次數上限，目前暫時無法提供額外的協助。您仍然可以檢視已驗證的平台解答。",
+      "closestTopics": "最接近的主題為{topics}。",
+      "pagePart": "我應該為您解釋這頁的哪一部分？",
+      "restrictionsPrefix": "限制：",
+      "startLabel": "開始：",
+      "resultLabel": "結果：",
+      "sourcesLine": "來源：{sources}。"
     },
     "assistance": {
-      "verifiedFacts": "Verified platform facts",
-      "generalReasoning": "General reasoning",
-      "recommendations": "Recommendations",
-      "sources": "Sources"
+      "verifiedFacts": "已驗證的平台事實",
+      "generalReasoning": "一般推理",
+      "recommendations": "建議",
+      "sources": "來源"
     },
     "assistant": {
-      "clarify": "If a question could describe more than one action, ask which one is meant. Withdrawing a vote and withdrawing a Petition signature are different actions.",
-      "unknown": "If this catalog does not contain the fact, say so. Do not invent a Humanity Union feature, route, or permission."
+      "clarify": "如果一個問題可能描述多個操作，請詢問指的是哪一個。撤回投票與撤回請願（Petition）簽署是不同的操作。",
+      "unknown": "如果本目錄未包含該事實，請直接說明。請勿捏造 Humanity Union 的功能、路由或權限。"
     },
     "coverage": {
       "platform_identity": {
-        "title": "Platform Identity",
-        "answer": "The Humanity Union web platform is a civic collaboration platform where Participants organize Initiatives, discuss evidence, advance a public Lifecycle, and preserve outcomes for others to learn from. The platform is distinct from Humanity Union Society, the Canadian nonprofit that is the legal foundation of the platform. The platform role is to host structured participation — not to replace public institutions or cast official government votes. Core operating expectations: constructive collaboration, transparency of published records, voluntary participation, personal responsibility for published content, preference for evidence over popularity, non-violence in civic language, and knowledge sharing through the Civic Archive. Explain functionality and process; do not advertise the platform with slogans.",
+        "title": "平台識別",
+        "answer": "Humanity Union 網路平台是一個公民協作平台，供 Participant 組織 Initiative、討論證據、推進公共生命週期，並保存成果供其他人學習。本平台不同於 Humanity Union Society，後者是作為本平台法律基礎的加拿大非營利組織。本平台的角色是承載結構化參與，而非取代公共機構或投下官方政府選票。核心營運期望：建設性協作、已發布記錄的透明度、志願參與、對發布內容負個人責任、偏好證據而非人氣、公民語言中的非暴力，以及透過 Civic Archive 進行知識共享。說明功能與流程；請勿以口號宣傳平台。",
         "alias": {
-          "0": "humanity union",
-          "1": "platform",
-          "2": "purpose",
-          "3": "transparency",
-          "4": "responsibility",
-          "5": "evidence",
-          "6": "non-violence",
-          "7": "knowledge sharing",
-          "8": "civic collaboration"
+          "0": "Humanity Union",
+          "1": "平臺",
+          "2": "宗旨",
+          "3": "透明度",
+          "4": "責任",
+          "5": "證據",
+          "6": "非暴力",
+          "7": "知識共享",
+          "8": "公民協作"
         }
       },
       "participant_member": {
-        "title": "Participant and Member",
-        "answer": "Canonical terminology: Participant is the universal foundational actor identity on Humanity Union.\nA signed-in Participant may use Workspace tools, join Discussions, support Initiatives, accept Commitments, and collaborate when invited. Membership is not a prerequisite for ordinary participation.\nMember is a voluntary Membership status within the Participant identity. Membership supports the civic platform; it does not change voting power and must never be described as a prerequisite for basic civic actions.\nMembership application is a separate flow from Blog Author application. See the membership module.\nVisitors may view many public surfaces; authenticated identity is required for personal Workspace context and Assistant sessions that use personal context.\nAlways use Participant-first language.",
+        "title": "參與者與會員",
+        "answer": "規範術語：參與者（Participant）是 Humanity Union 上普遍的基礎參與者身份。\n已登入的參與者可以使用工作空間（Workspace）工具、參與討論（Discussion）、支持倡議（Initiative）、接受承諾（Commitment），並在受邀時進行協作。會籍（Membership）並非一般參與的先決條件。\n會員（Member）是參與者身份中的一種自願性會籍狀態。會籍支持公民平臺；它不會改變投票權，且絕不能被描述為基本公民行動的先決條件。\n會籍申請與部落格作者申請是不同的流程。請參見會籍模組。\n訪客可以瀏覽許多公開頁面；個人工作空間上下文以及使用個人上下文的助理（Assistant）工作階段則需要經過身份驗證的身份。\n請始終使用以參與者為先的語言。",
         "alias": {
-          "0": "participant",
-          "1": "member",
-          "2": "membership",
-          "3": "only people who can participate",
-          "4": "signed-in",
-          "5": "identity",
-          "6": "visitor",
-          "7": "terminology"
+          "0": "參與者",
+          "1": "Member",
+          "2": "Membership",
+          "3": "僅限可參與之人員",
+          "4": "已登入",
+          "5": "身份",
+          "6": "訪客",
+          "7": "術語"
         }
       },
       "workspace": {
-        "title": "Workspace",
-        "answer": "In the current Workspace model, Workspace is the signed-in home for civic work. Workspace Home orients the Participant with personal statistics, priorities, and next actions. Typical areas: Initiatives (create, review, and open Initiatives you steward or follow), Allies (Initiative collaboration relationships — not a global friendship graph), Messages (Direct Messaging and Initiative communication entry points), Authoring starts at Become an Author (/workspace/authoring). Approved authors use Publishing (/workspace/publishing). Editors use Editorial Review (/workspace/editorial). Notifications (platform and Initiative events), Commitments and Tracking (responsibility and progress), and the Humanity Union Assistant entry widget. Workspace actions depend on role and eligibility; the Assistant explains available actions without claiming to perform them.",
+        "title": "工作區",
+        "answer": "在目前的 Workspace 模型中，Workspace 是進行公民工作的登入後首頁。Workspace Home 以個人統計數據、優先事項和下一步行動引導 Participant。典型區域包括：Initiative（建立、審查和開啟您所主導或關注的 Initiative）、Allies（Initiative 協作關係——非全域好友圖譜）、Messages（直接訊息與 Initiative 溝通入口）、創作始於「成為作者」（/workspace/authoring）。獲批作者使用「發布」（/workspace/publishing）。編輯使用「編輯審查」（/workspace/editorial）。Notifications（平台與 Initiative 事件）、Commitments 與 Tracking（責任與進度），以及 Humanity Union Assistant 入口小工具。Workspace 的操作取決於角色與資格；Assistant 會解釋可用的操作，但不會聲稱代為執行這些操作。",
         "alias": {
-          "0": "workspace",
-          "1": "workspace home",
-          "2": "personal statistics",
-          "3": "navigation",
-          "4": "my initiatives",
-          "5": "commitments",
-          "6": "tracking",
-          "7": "assistant widget"
+          "0": "Workspace",
+          "1": "Workspace 首頁",
+          "2": "個人統計",
+          "3": "導覽",
+          "4": "我的倡議",
+          "5": "承諾",
+          "6": "追蹤",
+          "7": "助理小工具"
         }
       },
       "profile": {
-        "title": "Profile and Participation Area",
-        "answer": "Profile at /profile is the signed-in owner's preview of the public Participant profile. Edit Profile is /member. The public profile, when a public name is available and visibility allows it, is /member/{publicName}. The editor includes biography, skills, professional links, privacy, and Participation Area. Participation Area is not a separate page. A private profile is not open to other Participants. The owner can still open the preview and the privacy controls. Visible Blog publications can be listed on the public profile. Private messages and credentials are never part of that profile.",
+        "title": "個人檔案與參與區域",
+        "answer": "在 /profile 處的個人檔案是已登入擁有者對公開 Participant 個人檔案的預覽。編輯個人檔案是 /member。當公開名稱可用且隱私設定允許時，公開個人檔案為 /member/{publicName}。編輯器包含個人簡介、技能、專業連結、隱私與參與區域（Participation Area）。參與區域並非獨立頁面。私人個人檔案不對其他 Participant 開放。擁有者仍可開啟預覽與隱私控制項。可見的部落格出版品可以列在公開個人檔案上。私人訊息與憑證永遠不屬於該個人檔案的一部分。",
         "alias": {
-          "0": "profile",
-          "1": "edit my profile",
-          "2": "edit profile",
-          "3": "participation area",
-          "4": "display name",
-          "5": "public profile",
-          "6": "biography",
-          "7": "skills",
-          "8": "professional links",
+          "0": "個人檔案",
+          "1": "編輯我的個人檔案",
+          "2": "編輯個人檔案",
+          "3": "參與區域",
+          "4": "顯示名稱",
+          "5": "公開個人檔案",
+          "6": "個人簡介",
+          "7": "技能",
+          "8": "專業連結",
           "9": "/profile"
         },
         "preview_and_edit_profile": {
-          "precondition": "Sign in before taking this action. The explanation itself does not perform it.",
+          "precondition": "請在執行此操作前登入。這項說明本身並不會執行該操作。",
           "step": {
-            "0": "Open Profile at /profile. A visitor who is not signed in is asked to log in and return there.",
-            "1": "The page previews the public profile other Participants see under the current privacy settings.",
-            "2": "Choose Edit Profile to open /member. That editor includes Profile, Skills, Professional Links, Privacy, and Participation Area.",
-            "3": "Declare or request a change to Participation Area on that editor. The current area stays active until a requested change takes effect.",
-            "4": "When a public name exists and visibility allows it, Open Public Profile goes to /member/{publicName}."
+            "0": "開啟個人檔案於 /profile。未登入的訪客將被要求登入並返回該處。",
+            "1": "該頁面會預覽其他參與者在目前隱私設定下所看到的公開個人檔案。",
+            "2": "選擇「編輯個人檔案」以開啟 /member。該編輯器包含個人檔案、技能、專業連結、隱私設定以及參與區域。",
+            "3": "在該編輯器中宣告或要求變更參與區域。目前的區域將保持啟用狀態，直到所要求的變更生效為止。",
+            "4": "當有公開名稱存在且隱私設定允許時，「開啟公開個人檔案」會前往 /member/{publicName}。"
           },
-          "result": "The owner can review the public preview and edit the profile. Other people see only the fields the privacy settings leave visible.",
+          "result": "擁有者可以檢視公開預覽並編輯個人檔案。其他人只能看到隱私設定允許顯示的欄位。",
           "restriction": {
-            "0": "Private profile visibility means other Participants cannot open the profile.",
-            "1": "Participation Area is the declared country of civic participation, not nationality. Its verification status does not change vote weight.",
-            "2": "Public author publications appear on the public profile only when that author has publicly visible Blog publications.",
-            "3": "The Assistant never reads or changes private profile fields."
+            "0": "私人個人檔案可見性意味著其他參與者無法開啟該個人檔案。",
+            "1": "參與區域是宣告的公民參與國家/地區，而非國籍。其驗證狀態不會改變投票權重。",
+            "2": "公開作者出版物僅在該作者擁有公開可見的部落格出版物時才會顯示在公開個人檔案上。",
+            "3": "助理絕不會讀取或更改私人個人檔案欄位。"
           }
         }
       },
       "preferences": {
-        "title": "Preferences",
-        "answer": "Preferences at /preferences hold personal settings for language, notifications, privacy, and presentation. Preferences never override civic eligibility rules, Lifecycle publication rules, or Safety validation. Changing Preferences affects how the Participant experiences the platform; it does not rewrite public civic records.",
+        "title": "偏好設定",
+        "answer": "偏好設定位於 /preferences，儲存語言、通知、隱私和顯示方式的個人設定。偏好設定絕不會覆寫公民資格規則、生命週期發布規則或安全驗證。更改偏好設定會影響參與者體驗平台的方式；它不會重寫公開公民紀錄。",
         "alias": {
-          "0": "preferences",
-          "1": "settings",
-          "2": "language",
-          "3": "privacy settings",
-          "4": "notification settings"
+          "0": "偏好設定",
+          "1": "設定",
+          "2": "語言",
+          "3": "隱私設定",
+          "4": "通知設定"
         }
       },
       "society_identity": {
         "title": "Humanity Union Society",
-        "answer": "Humanity Union Society and the Humanity Union web platform are related and distinct. Approved catalog wording: Humanity Union Society is a Canadian nonprofit established in 2025 as the legal foundation of the {siteName} platform. {siteName} is the platform name token. The Society is the legal organization. The web platform is the civic product participants use. Volunteering or a platform Representative designation does not automatically grant legal authority, employment, funding entitlement, contract-signing authority, administrator permissions, or official legal representation. A separate legal appointment process may be used later if required. That sentence is a limit, not a promise that an appointment exists.",
+        "answer": "Humanity Union Society（人類聯合會社團）與 Humanity Union 網路平臺既相關又區別開來。核準的型錄用詞：Humanity Union Society 是一傢於 2025 年成立的加拿大非營利組織，作為 {siteName} 平臺的法律基礎。{siteName} 是平臺名稱代幣。該社團是法律組織。網路平臺是參與者使用的公民產品。志願服務或平臺代表身分並不自動授予法律權限、就業資格、資金權利、合約簽署權限、管理員權限或官方法律代理權。如果需要，日後可能會使用單獨的法律任命程序。該句是一個限制，而不是承諾存在某個任命。",
         "alias": {
-          "0": "humanity union society",
-          "1": "canadian nonprofit",
-          "2": "legal foundation",
-          "3": "nonprofit",
-          "4": "society"
+          "0": "社團 Humanity Union",
+          "1": "加拿大非營利組織",
+          "2": "法律基金會",
+          "3": "非營利組織",
+          "4": "社團"
         }
       },
       "institutions": {
-        "title": "Institutions",
-        "answer": "The Institutions page at /institutions presents a proposed institutional framework for civic participation, expert analysis, transparent decision-making, and responsible implementation. The page states that these institutions represent long-term governance vision and are being developed transparently. Each institution is part of a proposed constitutional model. A status badge may mark it conceptual, under development, or planned. That vision is distinct from operational platform tools such as Initiatives, Petitions, Publishing, and account pages.",
+        "title": "機構",
+        "answer": "位於 /institutions 的「機構」頁面呈現了一個用於公民參與、專家分析、透明決策與負責實施的擬議機構框架。該頁面指出，這些機構代表了長期的治理願景，並且正在透明地發展中。每個機構都是擬議憲政模型的一部分。狀態徽章可能會標記其為概念性、開發中或計劃中。該願景與諸如倡議、請願、發布和帳戶頁面等營運平台工具截然不同。",
         "alias": {
-          "0": "institutions",
-          "1": "governance",
-          "2": "proposed institutions",
-          "3": "constitutional"
+          "0": "機構",
+          "1": "治理",
+          "2": "擬議機構",
+          "3": "憲法"
         },
         "read_institutions": {
-          "precondition": "The explanation is available to visitors and signed-in participants. The screen still applies its own sign-in rule.",
+          "precondition": "該說明可供訪客與已登入的參與者查閱。該畫面仍適用其自身的登入規則。",
           "step": {
-            "0": "Open Institutions at /institutions.",
-            "1": "Read the proposed institutional framework and its status badges."
+            "0": "開啟「機構」於 /institutions。",
+            "1": "閱讀擬議的機構架構及其狀態標籤。"
           },
-          "result": "The visitor sees the public Institutions page.",
+          "result": "訪客檢視公開的「機構」頁面。",
           "restriction": {
-            "0": "The page presents proposed constitutional institutions and a long-term governance vision.",
-            "1": "Status badges indicate a body that remains conceptual, under development, or planned.",
-            "2": "Do not describe those bodies as operating institutions or as tools a participant can use today."
+            "0": "本頁面展示了擬議的憲法機構以及長期治理願景。",
+            "1": "狀態標籤表示該機構仍處於概念階段、開發中或規劃中。",
+            "2": "請勿將這些機構描述為營運中的機構或參與者今天即可使用的工具。"
           }
         }
       },
       "membership": {
-        "title": "Membership",
-        "answer": "Membership is voluntary support for the civic platform. It is not required for ordinary participation and it does not change voting power.\nA signed-in participant with a confirmed email can apply at /membership. The application can be saved as a draft and then submitted.\nThe submitted state asks the participant to complete the Membership Contribution on that page.\nThis flow is separate from the Blog Author application at /workspace/authoring.",
+        "title": "會籍",
+        "answer": "會籍是對公民平臺的自願支持。一般參與不需要它，它也不改變投票權。\n已登入且電子郵件已確認的參與者可以在 /membership 申請。申請可以先存成草稿再提交。\n已提交的狀態會要求參與者在該頁完成會籍貢獻。\n這個流程與部落格作者申請 /workspace/authoring 是分開的。",
         "alias": {
-          "0": "membership application",
-          "1": "become a member",
-          "2": "membership contribution",
-          "3": "member badge"
+          "0": "Membership 申請",
+          "1": "成為 Member",
+          "2": "Membership 貢獻",
+          "3": "Member 徽章"
         },
         "apply_for_membership": {
-          "precondition": "Sign in before taking this action. The explanation itself does not perform it.",
+          "precondition": "請先登入再執行此操作。說明本身不會執行該動作。",
           "step": {
-            "0": "Sign in and confirm email before starting the application.",
-            "1": "Open Membership at /membership.",
-            "2": "Complete the voluntary Membership application, including the declaration that Membership does not change voting power.",
-            "3": "Submit the application, then complete the Membership Contribution described on the page."
+            "0": "登入並在開始申請前確認電子郵件。",
+            "1": "打開位於 /membership 的 Membership。",
+            "2": "完成自願性 Membership 申請，包括聲明 Membership 不會改變投票權。",
+            "3": "提交申請，然後完成頁面上說明的 Membership Contribution。"
           },
-          "result": "The application is submitted. The page says the contribution step follows submission to become a Member.",
+          "result": "申請已提交。該頁面表示提交後需進行貢獻步驟才能成為 Member。",
           "restriction": {
-            "0": "Membership is not Blog Author access.",
-            "1": "Membership does not change voting power.",
-            "2": "Ordinary Initiative participation does not require Membership."
+            "0": "Membership 並非 Blog Author 存取權限。",
+            "1": "Membership 不會改變投票權。",
+            "2": "普通 Initiative 參與不需要 Membership。"
           }
         }
       },
       "account_access": {
-        "title": "Account access",
-        "answer": "Anonymous visitors register at /register, confirm email, and sign in at /login. Signed-in participants open Account at /account and can log out. Email confirmation uses the code sent to the participant. Membership and Blog Author applications are separate later steps.",
+        "title": "帳戶存取",
+        "answer": "匿名訪客於 /register 註冊、確認電子郵件，並於 /login 登入。已登入的 Participant 可在 /account 開啟帳戶並登錄出。電子郵件確認使用的是發送給 Participant 的代碼。Membership 和部落格作者申請是後續的獨立步驟。",
         "alias": {
-          "0": "register",
-          "1": "registration",
-          "2": "create account",
-          "3": "sign up",
-          "4": "sign in",
-          "5": "log in",
-          "6": "sign out",
-          "7": "log out",
-          "8": "verify email",
-          "9": "confirm email"
+          "0": "註冊",
+          "1": "註冊",
+          "2": "建立帳號",
+          "3": "註冊",
+          "4": "登入",
+          "5": "登入",
+          "6": "登出",
+          "7": "登出",
+          "8": "驗證電子郵件",
+          "9": "確認電子郵件"
         },
         "register": {
-          "precondition": "Use this path when a signed-in session is not required.",
+          "precondition": "當不需要已登入的工作階段時，請使用此路徑。",
           "step": {
-            "0": "Open Create account at /register.",
-            "1": "Enter email, display name, and password.",
-            "2": "When the form shows a beta invite code or a verification challenge, complete that field before submitting.",
-            "3": "Choose Create account."
+            "0": "開啟「建立帳戶」於 /register。",
+            "1": "輸入電子郵件、顯示名稱和密碼。",
+            "2": "當表單顯示測試版邀請碼或驗證挑戰時，請在提交前填寫該欄位。",
+            "3": "選擇「建立帳戶」。"
           },
-          "result": "A Participant account is created and email confirmation is still required before flows that demand a confirmed email.",
+          "result": "將建立一個參與者帳戶，且在進行需要確認電子郵件的流程之前，仍須進行電子郵件確認。",
           "restriction": {
-            "0": "The beta invite field appears only when the platform requires an invite.",
-            "1": "Do not describe invite codes, verification secrets, or session tokens."
+            "0": "只有在平台需要邀請碼時，才會顯示測試版邀請欄位。",
+            "1": "請勿描述邀請碼、驗證金鑰或工作階段權杖。"
           }
         },
         "verify_email": {
-          "precondition": "The explanation is available to visitors and signed-in participants. The screen still applies its own sign-in rule.",
+          "precondition": "說明可供訪客與已登入的 Participant 使用。此畫面仍會套用其本身的登入規則。",
           "step": {
-            "0": "Open the email confirmation screen.",
-            "1": "Enter the confirmation code sent to the account email.",
-            "2": "Choose Confirm Email."
+            "0": "開啟電子郵件確認畫面。",
+            "1": "輸入寄至帳戶電子郵件的確認碼。",
+            "2": "選擇「確認電子郵件」。"
           },
-          "result": "The account email is confirmed.",
+          "result": "帳戶電子郵件已確認。",
           "restriction": {
-            "0": "The code is delivered by email. The Assistant cannot read or create that code."
+            "0": "驗證碼透過電子郵件寄送。Assistant 無法讀取或建立該驗證碼。"
           }
         },
         "sign_in": {
-          "precondition": "Use this path when a signed-in session is not required.",
+          "precondition": "當不需要已登入的工作階段時，請使用此路徑。",
           "step": {
-            "0": "Open Log in at /login.",
-            "1": "Enter the account email and password.",
-            "2": "Choose Log in."
+            "0": "開啟「登入」於 /login。",
+            "1": "輸入帳戶的電子郵件與密碼。",
+            "2": "選擇登入。"
           },
-          "result": "The participant is signed in and can open Workspace.",
+          "result": "Participant 已登入並可開啟 Workspace。",
           "restriction": {
-            "0": "Two-Step Login, when enabled on the account, asks for an email code after the password. It is not Membership and it is not identity verification."
+            "0": "若帳戶已啟用兩步驟登入，將會在輸入密碼後要求提供電子郵件驗證碼。這並非 Membership，亦非身分驗證。"
           }
         },
         "sign_out": {
-          "precondition": "Sign in before taking this action. The explanation itself does not perform it.",
+          "precondition": "採取此動作前請先登入。說明本身不會執行該動作。",
           "step": {
-            "0": "Open Account while signed in.",
-            "1": "Choose Log out."
+            "0": "在登入狀態下開啟「帳戶」。",
+            "1": "選擇登出。"
           },
-          "result": "The current session ends.",
+          "result": "目前的工作階段結束。",
           "restriction": {
-            "0": "Log out other sessions is a separate account action and does not describe other people's sessions."
+            "0": "登出其他工作階段是獨立的帳戶動作，並不描述其他人的工作階段。"
           }
         }
       },
       "account_security": {
-        "title": "Account security",
-        "answer": "Someone who cannot sign in uses /password-reset. A signed-in participant changes the password or email from /account. Suspension review at /account/suspension-review accepts a request from a person who has the review link. It does not require sign-in and it does not restore access by itself. Account deletion is requested from Account and confirmed with an email code. Restore account at /account/deletion/cancel can cancel a scheduled deletion before the deadline, without signing the person in. Do not include credentials, reset tokens, or security implementation details.",
+        "title": "帳戶安全",
+        "answer": "無法登入的參與者會使用 /password-reset。已登入的參與者會在 /account 中更改密碼或電子郵件。位於 /account/suspension-review 的停權審查接受來自擁有審查連結的人的請求。它不需要登入，而且不會自行恢復存取權。刪除帳號需在「帳號」中提出並透過電子郵件驗證碼進行確認。位於 /account/deletion/cancel 的恢復帳號功能可以在期限前取消排定的刪除，而無需將該人員登入。請勿包含憑證、重設權杖或安全性實作細節。",
         "alias": {
-          "0": "password reset",
-          "1": "reset my password",
-          "2": "recover my password",
-          "3": "recover password",
-          "4": "forgot password",
-          "5": "change password",
-          "6": "change email",
-          "7": "change my email",
-          "8": "delete account",
-          "9": "restore account",
-          "10": "suspension review",
-          "11": "account security"
+          "0": "密碼重設",
+          "1": "重設我的密碼",
+          "2": "復原我的密碼",
+          "3": "恢復密碼",
+          "4": "忘記密碼",
+          "5": "變更密碼",
+          "6": "變更電子郵件",
+          "7": "變更我的電子郵件",
+          "8": "刪除帳戶",
+          "9": "恢復帳號",
+          "10": "停權審查",
+          "11": "帳戶安全"
         },
         "recover_password": {
-          "precondition": "Use this path when a signed-in session is not required.",
+          "precondition": "在不需要登入工作階段時使用此路徑。",
           "step": {
-            "0": "Open Reset password at /password-reset.",
-            "1": "Request a reset link for the account email.",
-            "2": "Follow that message to choose a new password."
+            "0": "開啟 /password-reset 處的「重設密碼」。",
+            "1": "為帳號電子郵件要求重設連結。",
+            "2": "依照該郵件中的指示選擇新密碼。"
           },
-          "result": "When the reset completes, the participant can log in with the new password.",
+          "result": "重設完成後，參與者即可使用新密碼登入。",
           "restriction": {
-            "0": "The reset screen says that if an account exists, a reset email has been sent. It does not confirm whether the email is registered.",
-            "1": "Do not promise that a message will arrive."
+            "0": "重設畫面顯示，如果帳戶存在，已寄出重設電子郵件。它不會確認該電子郵件是否已註冊。",
+            "1": "請勿承諾郵件一定會送達。"
           }
         },
         "change_password": {
-          "precondition": "Sign in before taking this action. The explanation itself does not perform it.",
+          "precondition": "請在採取此操作前登入。說明本身無法執行此操作。",
           "step": {
-            "0": "Sign in and open Account at /account.",
-            "1": "In Change Password, enter the current password and the new password.",
-            "2": "Choose Update password."
+            "0": "登入並在 /account 打開「帳戶」。",
+            "1": "在「更改密碼」中，輸入目前密碼和新密碼。",
+            "2": "選擇「更新密碼」。"
           },
-          "result": "The password is updated for that account.",
+          "result": "該帳戶的密碼已更新。",
           "restriction": {
-            "0": "This is for the signed-in participant. Password reset is the path for someone who cannot sign in."
+            "0": "這是為已登入的 Participant 設計的。密碼重設是無法登入時的途徑。"
           }
         },
         "change_email": {
-          "precondition": "Sign in before taking this action. The explanation itself does not perform it.",
+          "precondition": "採取此動作前請先登入。說明本身不會執行此動作。",
           "step": {
-            "0": "Sign in and open Account.",
-            "1": "Under Change Email, enter the new email address and request the change.",
-            "2": "Confirm the change from the message sent to the new email. The confirmation page is /confirm-email-change."
+            "0": "登入並開啟「帳號」。",
+            "1": "在「變更電子郵件」下方，輸入新的電子郵件地址並要求變更。",
+            "2": "從發送到新電子郵件的訊息中確認變更。確認頁面位於 /confirm-email-change。"
           },
-          "result": "After confirmation, the account email is updated.",
+          "result": "確認後，帳號電子郵件將會更新。",
           "restriction": {
-            "0": "The Assistant cannot confirm the change or see the mailbox."
+            "0": "助理無法確認變更或檢視信箱。"
           }
         },
         "request_suspension_review": {
-          "precondition": "Use this path when a signed-in session is not required.",
+          "precondition": "當不需要已登入的工作階段時，請使用此路徑。",
           "step": {
-            "0": "Open the suspension-review link that was provided for that request.",
-            "1": "Explain why access should be restored and submit the request."
+            "0": "開啟為該請求提供的停用審查連結。",
+            "1": "說明為什麼應該恢復存取權限並提交請求。"
           },
-          "result": "A review request is submitted. The page does not itself restore sign-in.",
+          "result": "已提交審查請求。頁面本身不會恢復登入。",
           "restriction": {
-            "0": "Sign-in is not required for this request.",
-            "1": "The page requires the review link. Do not describe the token or promise restoration."
+            "0": "此請求不需要登入。",
+            "1": "該頁面需要審查連結。請勿描述權杖或承諾恢復。"
           }
         },
         "delete_account": {
-          "precondition": "Sign in before taking this action. The explanation itself does not perform it.",
+          "precondition": "請在執行此動作前先登入。說明本身不會執行此動作。",
           "step": {
-            "0": "Sign in and open Account.",
-            "1": "Choose Delete account and request the email confirmation code.",
-            "2": "Enter the code and confirm deletion."
+            "0": "登入並開啟「帳戶」。",
+            "1": "選擇「刪除帳戶」並要求傳送電子郵件確認驗證碼。",
+            "2": "輸入驗證碼並確認刪除。"
           },
-          "result": "Deletion is scheduled. The recovery period starts only after the email code is confirmed. Sign-in is then closed.",
+          "result": "刪除已排程。復原期僅在確認電子郵件驗證碼後開始。此時將會關閉登入功能。",
           "restriction": {
-            "0": "Public civic records remain. Private messages remain available to the other people in those conversations.",
-            "1": "An active regional appointment can block deletion until that appointment ends.",
-            "2": "Do not describe deletion internals or promise a specific deadline beyond the account screen."
+            "0": "公開公民記錄將會保留。私人訊息將繼續保留給這些對話中的其他參與者。",
+            "1": "現正生效的地區委任可能會阻止帳號刪除，直到該委任結束為止。",
+            "2": "請勿描述刪除的內部機制，或承諾帳號畫面以外的特定期限。"
           }
         },
         "restore_account": {
-          "precondition": "Use this path when a signed-in session is not required.",
+          "precondition": "當不需要已登入的工作階段時，請使用此路徑。",
           "step": {
-            "0": "Open Restore account at /account/deletion/cancel. This page does not sign the person in.",
-            "1": "Enter the email and current password, request the recovery code, then enter that code.",
-            "2": "Choose Cancel deletion."
+            "0": "開啟還原帳號於 /account/deletion/cancel。此頁面不會讓該人員登入。",
+            "1": "輸入電子郵件和目前密碼，要求復原驗證碼，然後輸入該驗證碼。",
+            "2": "選擇「取消刪除」。"
           },
-          "result": "When cancellation succeeds, deletion is cancelled and the person can sign in again.",
+          "result": "當取消成功時，刪除作業將會取消，且該人員可以再次登入。",
           "restriction": {
-            "0": "The screen does not confirm whether a deletion is pending.",
-            "1": "Restoration is available only before the scheduled deletion time shown when deletion was confirmed."
+            "0": "畫面未確認是否有待處理的刪除作業。",
+            "1": "還原僅在確認刪除時顯示的排定刪除時間之前可用。"
           }
         }
       },
       "public_choice": {
-        "title": "Public Choice",
-        "answer": "Approved purpose: Public Choice is a civic participation tool that can serve as a dynamic indicator of public trust by allowing people to express, change, or withdraw their support within the applicable voting rules.\nThat purpose is not a claim that a result measures the entire population or constitutes a governmental election.\nPublic Choice is a Lifecycle profile. Its route is Initiative, Discussion, Collective Decision, and Civic Archive. Result is the Collective Decision projection.\nCandidates are presented on the published election. Registered participants can add candidates after publication. The current ballot asks for one candidate.\nThe author establishes the voting period. It may be short-term or long-term. During that period, eligible people can express, change, or withdraw support for a candidate or individual. That changing support is a dynamic indicator of current public support.\nVoting is accepted only while the Collective Decision status is open and the time is inside the author's voting period.\nThe results disclaimer says these are community voting results, not official election results, statistically representative polling, or government-certified results.\nVisitors can vote on PUBLIC_CHOICE. A visitor vote is not automatically merged into a later participant account.\nCandidate presentation follows the election and its voting period. It is not a separate author-configured display timer. Candidates remain visible after voting closes, and closed results still show ranked candidates, subject to results retention.\nAfter voting closes, detailed results stay for 72 hours. When that retention ends, the election page says the temporary results period has ended and detailed election data has been removed.",
+        "title": "公眾選擇",
+        "answer": "核准用途：公眾選擇（Public Choice）是一項公民參與工具，可透過允許人們在適用的投票規則內表達、更改或撤回其支持，作為公眾信任的動態指標。\n該目的並非聲稱結果代表全體人口或構成政府選舉。\n公眾選擇是一個生命週期設定檔。其路徑為倡議（Initiative）、討論（Discussion）、集體決策（Collective Decision）與公民檔案（Civic Archive）。結果為集體決策投影。\n候選人將在已發布的選舉中呈現。註冊參與者可以在發布後新增候選人。目前的選票要求選擇一位候選人。\n作者建立投票期間。它可以是短期的或長期的。在此期間內，符合資格的人可以對候選人或個人表達、更改或撤回支持。這種不斷變化的支持是當前公眾支持的動態指標。\n只有在集體決策狀態為開放且時間在作者的投票期間內時才接受投票。\n結果免責聲明指出，這些是社群投票結果，並非官方選舉結果、具統計代表性的民調或政府認證的結果。\n訪客可以在公眾選擇（PUBLIC_CHOICE）上投票。訪客投票不會自動合併到後續的參與者帳戶中。\n候選人的呈現遵循選舉及其投票期間。它不是一個由作者設定的獨立顯示計時器。投票結束後候選人仍然可見，且關閉的結果仍然會顯示排名的候選人，但須遵守結果保留規定。\n投票結束後，詳細結果將保留 72 小時。當該保留期結束時，選舉頁面會顯示臨時結果期間已結束，且詳細的選舉資料已被移除。",
         "alias": {
-          "0": "public choice",
-          "1": "public trust",
-          "2": "recall vote",
-          "3": "change vote",
-          "4": "withdraw my vote",
-          "5": "election",
-          "6": "select one"
+          "0": "公共選擇",
+          "1": "公眾信任",
+          "2": "罷免投票",
+          "3": "更改投票",
+          "4": "撤回我的投票",
+          "5": "選舉",
+          "6": "選擇一項"
         },
         "vote_and_recall": {
-          "precondition": "The explanation is available to visitors and signed-in participants. The screen still applies its own sign-in rule.",
+          "precondition": "該說明可供訪客和已登入的參與者查閱。該畫面仍然適用其本身的登入規則。",
           "step": {
-            "0": "Open a Public Choice Initiative and its Collective Decision, shown to participants as the vote and result.",
-            "1": "Cast a vote while the Collective Decision is open and the current time is inside its opened and closes window.",
-            "2": "On the current candidate election, select one candidate. Use Change vote to replace the choice, or Recall to clear it."
+            "0": "開啟一項公眾選擇倡議及其集體決定，這會以投票與結果的形式向參與者顯示。",
+            "1": "在集體決定開放期間且目前時間處於其開啟與關閉時間窗口內時進行投票。",
+            "2": "在當前候選人選舉中，選擇一位候選人。使用「更改投票」來替換選擇，或使用「撤回」來清除選擇。"
           },
-          "result": "The current vote is recorded, changed, or recalled. A recalled vote is no longer the effective vote.",
+          "result": "當前的投票會被記錄、更改或撤回。已被撤回的投票不再是有效的投票。",
           "restriction": {
-            "0": "Visitor voting is available on PUBLIC_CHOICE. It is not the STANDARD Collective Decision path.",
-            "1": "A signed-in voter must be an active participant. PUBLIC_CHOICE Select and Recall do not require a Participation Area. Membership does not change voting power.",
-            "2": "Votes are refused before the window opens, after it closes, and while an administrative block is in effect. The block itself is not a participant procedure.",
-            "3": "New Public Choice elections use one-candidate selection. Older support-or-oppose questions remain readable and are not the current creation path.",
-            "4": "Results are community voting results. They are not official election results, statistically representative polling, or government-certified results.",
-            "5": "Recall is the participant-facing withdrawal of the current vote. It is not a Petition signature withdrawal.",
-            "6": "The Assistant never casts, changes, or recalls a vote."
+            "0": "訪客投票適用於公眾選擇（PUBLIC_CHOICE）。它不是標準（STANDARD）集體決策路徑。",
+            "1": "已登入的投票者必須是活躍參與者。公眾選擇（PUBLIC_CHOICE）的選擇與罷免不需要參與區域。會籍（Membership）不會改變投票權力。",
+            "2": "在投票視窗開啟前、關閉後以及行政封鎖生效期間，投票將被拒絕。封鎖本身並非參與者程序。",
+            "3": "新的公共選擇選舉採用單一候選人選擇。較舊的支持或反對問題仍然可讀，但不是當前的建立路徑。",
+            "4": "結果為社群投票結果。它們並非官方選舉結果、具統計代表性的民意調查，或是政府認證的結果。",
+            "5": "撤回是指參與者對當前投票的撤回動作。它並非請願連署的撤回。",
+            "6": "助理絕不會投出、更改或撤回投票。"
           }
         }
       },
       "volunteer": {
-        "title": "Volunteer",
-        "answer": "Volunteer is a public page at /volunteer. Its lead invites people to take action toward a kinder, safer, and fairer tomorrow.\nIt is not a Representative appointment and it is not Membership.",
+        "title": "義工",
+        "answer": "志願服務是一個公開頁面，位於 /volunteer。其導言邀請人們採取行動，邁向更善良、更安全、更公平的明天。\n這不是代表任命，也不是Membership。",
         "alias": {
-          "0": "volunteer",
-          "1": "volunteering"
+          "0": "志工",
+          "1": "志願服務"
         },
         "open_volunteer": {
-          "precondition": "The explanation is available to visitors and signed-in participants. The screen still applies its own sign-in rule.",
+          "precondition": "該說明對訪客和已登入的Participant均開放。畫面仍會套用其自身的登入規則。",
           "step": {
-            "0": "Open Volunteer at /volunteer.",
-            "1": "Read how to take part. Create Initiative is one offered action."
+            "0": "在 /volunteer 開啟志願服務。",
+            "1": "閱讀如何參與。「建立 Initiative」是提供的其中一項行動。"
           },
-          "result": "The visitor sees the public Volunteer page.",
+          "result": "訪客會看到公開的志願服務頁面。",
           "restriction": {
-            "0": "Volunteering does not grant legal authority, employment, funding, or administrator permissions."
+            "0": "志願服務不授予法律權限、就業身份、資金或管理員權限。"
           }
         }
       },
       "regional_program": {
-        "title": "Regional Development Program",
-        "answer": "The public page at /regional-program is the Regional Development Program. The application on that page is the Regional Representative application.\nA signed-in participant can draft, submit, and withdraw an application. Statuses include draft, submitted, under_review, information_requested, approved, rejected, and withdrawn.\nOpen Messages resolves the existing administrator-participant conversation for that relationship. The resolver does not create a conversation, and it does not create a separate conversation for each application. If no authorized conversation exists, the control is not available.\nPlatform approval is an internal designation. It is separate from any later legal appointment.",
+        "title": "地區發展計畫",
+        "answer": "位於 /regional-program 的公開頁面是區域發展計劃。該頁面上的申請是區域代表申請。\n已登入的參與者可以草擬、提交和撤回申請。狀態包括草擬（draft）、已提交（submitted）、審查中（under_review）、已要求提供資訊（information_requested）、已批准（approved）、已拒絕（rejected）以及已撤回（withdrawn）。\n「開啟訊息」會解析該關係現有的管理員與參與者對話。解析器不會建立對話，也不會為每個申請建立獨立對話。如果沒有現有的授權對話，此控制項將無法使用。\n平台批准為內部指定。它與任何後續的法律任命無關。",
         "alias": {
-          "0": "regional program",
-          "1": "regional development",
-          "2": "regional development program",
-          "3": "regional representative",
-          "4": "coordinator",
-          "5": "rrp"
+          "0": "區域計劃",
+          "1": "區域發展",
+          "2": "區域發展計劃",
+          "3": "區域代表",
+          "4": "協調員",
+          "5": "RRP"
         },
         "apply_regional_program": {
-          "precondition": "Sign in before taking this action. The explanation itself does not perform it.",
+          "precondition": "請先登入再執行此操作。說明本身不會執行該操作。",
           "step": {
-            "0": "Sign in with a confirmed email and open the Regional Development Program at /regional-program.",
-            "1": "Start a Regional Representative application, save a draft if needed, then choose Submit application.",
-            "2": "Open Messages only when the application already shows a conversation. That control opens the existing administrator-participant conversation. It does not create a new conversation for the application.",
-            "3": "Withdraw is available for an application that can still be withdrawn."
+            "0": "使用已確認的電子郵件登入，並開啟「地區發展計畫」，網址為 /regional-program。",
+            "1": "開始區域代表申請，如有需要可儲存草稿，然後選擇「提交申請」。",
+            "2": "只有在申請已顯示對話時才能開啟「訊息」。該控制項會開啟現有的管理員與參與者對話，不會為該申請建立新對話。",
+            "3": "「撤回」可用於仍可撤回的申請。"
           },
-          "result": "The application moves through draft, submitted, under review, more information requested, approved, rejected, or withdrawn.",
+          "result": "申請會經歷草稿、已提交、審查中、要求提供更多資訊、已批准、已拒絕或已撤回的狀態。",
           "restriction": {
-            "0": "Submission is not a Representative appointment and grants no legal authority, employment, funding entitlement, contract-signing authority, or administrator permissions.",
-            "1": "A requested funding amount is not an approved commitment.",
-            "2": "Message delivery is not guaranteed.",
-            "3": "One active application is kept for a participant and country.",
-            "4": "When there is ongoing activity, Humanity Union Society may approve a team and a regional coordinator as an internal platform role. That approval is not a legal appointment, employment, or grant of organizational authority."
+            "0": "提交不等於代表任命，且不授予任何法律權力、就業資格、資金權利、合約簽署權或管理員權限。",
+            "1": "請求的資金金額不代表已批准的承諾。",
+            "2": "不保證訊息能成功送達。",
+            "3": "每位 Participant 與國家僅保留一份有效的申請。",
+            "4": "當有持續進行的活動時，Humanity Union Society 可能會批准團隊與地區協調員擔任內部平臺角色。該批准不屬於法律任命、雇用或授予組織權力。"
           }
         },
         "explain_public_program": {
-          "precondition": "The explanation is available to visitors and signed-in participants. The screen still applies its own sign-in rule.",
+          "precondition": "此說明可供訪客與已登入的參與者檢視。畫面仍會套用其本身的登入規則。",
           "step": {
-            "0": "The Regional Development Program at /regional-program invites people to introduce Humanity Union in their country, build a local community, and help turn ideas into results.",
-            "1": "The program page describes participation as open to everyone and based on responsibility, including voluntary participation and equal opportunities.",
-            "2": "Participation can include uniting people, supporting civic education, supporting civic initiatives, and building partnerships with universities, researchers, nonprofit organizations, and local communities.",
-            "3": "Open /regional-program and choose Join the Program. A visitor who is not signed in is asked to sign in, and the application opens after the email is confirmed. People can also start by volunteering at /volunteer."
+            "0": "位於 /regional-program 的區域發展計畫邀請人們在自己的國家介紹 Humanity Union、建立在地社群，並協助把想法變成結果。",
+            "1": "計畫頁面將參與描述為對所有人開放且建立在責任之上，包含志願參與與平等機會。",
+            "2": "參與方式可以包括團結群眾、支援公民教育、支援公民倡議，以及與大學、研究人員、非營利組織和在地社群建立夥伴關係。",
+            "3": "開啟 /regional-program 並選擇「加入計畫」。未登入的訪客將被要求登入，表單會在確認電子郵件後開啟。人們也可以從在 /volunteer 擔任志工開始。"
           },
-          "result": "The visitor can read how to take part. Applying is available after sign-in and does not itself appoint anyone.",
+          "result": "訪客可以閱讀如何參與。登入後即可進行申請，且申請本身並不會任命任何人。",
           "restriction": {
-            "0": "Joining or applying does not grant legal authority, employment, funding entitlement, contract-signing authority, or administrator permissions. Platform approval is an internal designation only and is separate from any later legal appointment process."
+            "0": "加入或申請並不賦予法律權力、就業資格、經費權益、合約簽署權或管理員權限。平台核准僅屬內部指定，並與日後的任何法律任命程序無關。"
           }
         }
       },
       "support": {
-        "title": "Support",
-        "answer": "Support at /support explains how people can help build the platform with resources, time, or local community building. It is a public information page. It is distinct from Support / Do Not Support signals on an Initiative.",
+        "title": "支援",
+        "answer": "「支持」位於 /support，說明瞭人們如何透過資源、時間或在地社群建設來協助構建平臺。這是一個公開資訊頁面。它與 Initiative 上的「支援 / 不支援」信號不同。",
         "alias": {
-          "0": "support the platform",
-          "1": "donate",
-          "2": "ways to support"
+          "0": "支持平臺",
+          "1": "捐贈",
+          "2": "支持的方式"
         },
         "open_support": {
-          "precondition": "The explanation is available to visitors and signed-in participants. The screen still applies its own sign-in rule.",
+          "precondition": "該說明對訪客和已登入的 Participant 開放。畫面上仍適用其本身的登入規則。",
           "step": {
-            "0": "Open Support at /support.",
-            "1": "Read the ways to support with resources, time, or local community building."
+            "0": "開啟支援頁面於 /support。",
+            "1": "閱讀透過資源、時間或在地社群建立來進行支援的方式。"
           },
-          "result": "The visitor sees the public Support page.",
+          "result": "訪客將看到公開的「支援」頁面。",
           "restriction": {
-            "0": "Support is not Membership and it does not change voting power."
+            "0": "「支持」不等於 Membership，且它不會改變投票權。"
           }
         }
       },
       "search": {
-        "title": "Search",
-        "answer": "Search at /search looks through public civic records. It is available without an account. Private Workspace material is outside this search.",
+        "title": "搜尋",
+        "answer": "在 /search 處的搜尋會檢索公開的公民紀錄。無需帳號即可使用。私人 Workspace 素材不在此搜尋範圍內。",
         "alias": {
-          "0": "search",
-          "1": "find initiatives",
-          "2": "public search"
+          "0": "搜尋",
+          "1": "尋找 Initiative",
+          "2": "公開搜尋"
         },
         "search_public_records": {
-          "precondition": "The explanation is available to visitors and signed-in participants. The screen still applies its own sign-in rule.",
+          "precondition": "本說明可供訪客與已登入的參與者查閱。該畫面上仍適用其本身的登入規則。",
           "step": {
-            "0": "Open Search at /search.",
-            "1": "Search public civic records."
+            "0": "開啟搜尋於 /search。",
+            "1": "搜尋公開公民記錄。"
           },
-          "result": "The page shows public search results for the query.",
+          "result": "該頁面會顯示該查詢的公開搜尋結果。",
           "restriction": {
-            "0": "Search does not open private drafts, messages, or account records."
+            "0": "搜尋不會開啟私人草稿、訊息或帳戶記錄。"
           }
         }
       },
       "knowledge_center": {
-        "title": "Knowledge Center",
-        "answer": "The Knowledge Center at /knowledge is the educational and reference library. It is distinct from the Blog. Blog holds authored publications. Knowledge holds structured educational articles.",
+        "title": "知識中心",
+        "answer": "Humanity Union 的知識中心位於 /knowledge，它是教育與參考圖書館。它與部落格不同。部落格包含已發布的出版品。知識中心則包含結構化的教育文章。",
         "alias": {
-          "0": "knowledge center",
-          "1": "knowledge articles",
-          "2": "educational library"
+          "0": "知識中心",
+          "1": "知識文章",
+          "2": "教育圖書館"
         },
         "open_knowledge_center": {
-          "precondition": "The explanation is available to visitors and signed-in participants. The screen still applies its own sign-in rule.",
+          "precondition": "訪客與已登入的參與者皆可使用此說明。畫面仍會套用其自身的登入規則。",
           "step": {
-            "0": "Open the Knowledge Center at /knowledge.",
-            "1": "Read an article. Blog remains a separate link."
+            "0": "開啟位於 /knowledge 的知識中心。",
+            "1": "閱讀文章。部落格維持獨立連結。"
           },
-          "result": "The visitor sees the educational library.",
+          "result": "訪客會看到教育圖書館。",
           "restriction": {
-            "0": "Knowledge explains civic processes and platform concepts. The catalog says it never persuades.",
-            "1": "Blog is the authored publishing surface and is not the Knowledge Center."
+            "0": "知識中心解釋公民流程與平台概念。目錄指出它絕不進行說服。",
+            "1": "部落格是已發布的出版面，並非知識中心。"
           }
         }
       },
       "integrity_media": {
         "title": "Integrity Media",
-        "answer": "Integrity Media connection lets a person connect a Humanity Union account to an Integrity Media author account. The participant-facing page is /connect/integrity-media. Anonymous visitors are asked to sign in and return. Confirmation can connect the signed-in account. A separate step covers an existing account that already uses the Integrity Media email. The Assistant cannot complete the connection.",
+        "answer": "誠信媒體連結允許參與者將 Humanity Union 帳戶連接到誠信媒體作者帳戶。面向參與者的頁面是 /connect/integrity-media。系統會要求匿名訪客登入並返回。確認即可連接已登入的帳戶。另有一個步驟涵蓋已經使用誠信媒體電子郵件的現有帳戶。助理無法完成此連結。",
         "alias": {
-          "0": "integrity media",
-          "1": "connect integrity media",
-          "2": "linked author"
+          "0": "誠信媒體",
+          "1": "連接誠信媒體",
+          "2": "已連結作者"
         },
         "connect_integrity_media": {
-          "precondition": "The explanation is available to visitors and signed-in participants. The screen still applies its own sign-in rule.",
+          "precondition": "該說明可供訪客和已登入的參與者查閱。該畫面仍然適用其自身的登入規則。",
           "step": {
-            "0": "Open the Integrity Media connection link. It arrives as /connect/integrity-media with its state parameter.",
-            "1": "If the page asks you to sign in, log in and return to that same link.",
-            "2": "Confirm connecting the Humanity Union account to the Integrity Media author account.",
-            "3": "When the page says a Humanity Union account already uses the Integrity Media email, enter that email, confirm the verification code, and authorize the connection."
+            "0": "開啟誠信媒體連線連結。它會以 /connect/integrity-media 形式連同其狀態參數一同送達。",
+            "1": "如果頁面要求您登入，請登入並返回該連結。",
+            "2": "確認將 Humanity Union 帳戶連接到 Integrity Media 作者帳戶。",
+            "3": "當頁面顯示 Humanity Union 帳戶已使用該 Integrity Media 電子郵件時，請輸入該電子郵件、確認驗證碼並授權連接。"
           },
-          "result": "The Humanity Union account is connected to that Integrity Media author, or the page explains why this link cannot connect it.",
+          "result": "Humanity Union 帳號已連線至該誠信媒體作者，或者頁面會說明無法連線的原因。",
           "restriction": {
-            "0": "Some Integrity Media accounts cannot be linked automatically, and no Humanity Union account is created in that case.",
-            "1": "Replacing an existing connection requires the acknowledgement shown on the page. Existing posts and messages stay with the previous account.",
-            "2": "An already linked author, a pending deletion, or an expired link cannot be completed from that same link.",
-            "3": "Do not describe delivery internals, credentials, or administrative controls."
+            "0": "部分誠信媒體帳號無法自動連結，在這種情況下將不會建立 Humanity Union 帳號。",
+            "1": "取代現有連線需要確認頁面上顯示的內容。現有的貼文與訊息將保留在先前的帳號中。",
+            "2": "已連結的作者、待刪除或已過期的連結無法透過同一個連結完成。",
+            "3": "請勿描述傳遞內部細節、憑證或管理控制項。"
           }
         }
       },
       "initiatives": {
-        "title": "Initiatives",
-        "answer": "An Initiative is the sole canonical civic root on Humanity Union. Lifecycle artifacts require valid Initiative ancestry.\nA signed-in participant creates one at /initiatives/create or from Start New Initiative in Workspace Initiatives. The form is embedded on those pages.\nThe form asks for a Standard Initiative or a Public Choice route before Save Draft or Publish Initiative.\nThe Author (steward) owns drafting responsibility for Author Workspace content.\nDraft work remains private until the Author publishes. Publish makes a version publicly visible and starts public consequences for that stage.\nPublic Initiatives may show Discussion, support signals, cover media, Active Allies, and Lifecycle stage results according to publication state.\nPublic/private presentation boundaries: Author Workspace is private drafting; Public Preview inspects public appearance; Public Viewer shows published results. Allies do not receive Author Workspace editing controls.",
+        "title": "各項倡議",
+        "answer": "一項 Initiative 是 Humanity Union 上的唯一規範性公民根目錄。生命週期成品需要有效的 Initiative 祖源。\n已登入的 Participant 可以在 /initiatives/create 或從 Workspace Initiatives 中的「開始新 Initiative」建立。該表單已嵌入在這些頁面中。\n表單在「儲存草稿」或「發布 Initiative」之前，會要求選擇標準 Initiative 或公眾選擇途徑。\n作者（管理者）負責作者 Workspace 內容的草稿編寫工作。\n草稿作業在作者發布之前保持私密。發布會使版本公開可見，並為該階段啟動公眾後續影響。\n根據發布狀態，公開的 Initiative 可能會顯示 Discussion、支持訊號、封面媒體、Active Allies 以及生命週期階段結果。\n公開與私密呈現邊界：作者 Workspace 為私密草稿；Public Preview 檢視公開外觀；Public Viewer 顯示已發布的結果。盟友不會收到作者 Workspace 的編輯控制項。",
         "alias": {
-          "0": "initiative",
-          "1": "author",
-          "2": "steward",
-          "3": "draft",
-          "4": "publish",
-          "5": "ownership",
-          "6": "cover",
-          "7": "public initiative",
-          "8": "author workspace",
-          "9": "create an initiative",
-          "10": "start new initiative"
+          "0": "Initiative",
+          "1": "作者",
+          "2": "管理員",
+          "3": "草稿",
+          "4": "發布",
+          "5": "擁有權",
+          "6": "涵蓋",
+          "7": "公開提案",
+          "8": "作者工作區",
+          "9": "建立提案",
+          "10": "發起新 Initiative"
         },
         "create_initiative": {
-          "precondition": "Sign in before taking this action. The explanation itself does not perform it.",
+          "precondition": "請先登入再執行此動作。說明本身不會執行該動作。",
           "step": {
-            "0": "Sign in. Open Create New Initiative at /initiatives/create, or open Start New Initiative on Workspace Initiatives at /workspace/initiatives. Both show the same embedded form.",
-            "1": "Enter a title and short description, then choose a Lifecycle route: Standard Initiative or Public Choice.",
-            "2": "Public Choice requires a country. A news article can be attached when the create link includes that article, and it can be removed before publication.",
-            "3": "Choose Save Draft to keep a private draft, or Publish Initiative to create the draft if needed and publish it.",
-            "4": "If similar Initiatives are found, review them and continue only if you still want to publish. The overlap notice does not block creation."
+            "0": "登入。開啟「/initiatives/create」處的「建立新倡議」，或開啟 Workspace Initiatives 處的「/workspace/initiatives」。兩者都會顯示相同的嵌入式表單。",
+            "1": "輸入標題和簡短描述，然後選擇生命週期路徑：標準倡議或公眾選擇。",
+            "2": "公眾選擇需要填寫國家/地區。當建立連結包含該新聞文章時可附上，且可在發布前移除。",
+            "3": "選擇「儲存草稿」以保留私人草稿，或選擇「發布倡議」以在需要時建立草稿並予以發布。",
+            "4": "若找到相似的 Initiative，請進行檢視，且僅在您仍想發布時才繼續。重複通知不會阻擋建立流程。"
           },
-          "result": "A saved draft stays with the steward. A published Initiative opens at /initiatives/public/{initiativeId}#manage.",
+          "result": "儲存的草稿會保留給管理者。已發布的 Initiative 會在 /initiatives/public/{initiativeId}#manage 開啟。",
           "restriction": {
-            "0": "A visitor who is not signed in sees Log in and Create account, with a return to /initiatives/create.",
-            "1": "There is no separate creation route beyond /initiatives/create and the embedded Workspace form.",
-            "2": "The Assistant never creates or publishes an Initiative."
+            "0": "未登入的訪客會看到「登入」與「建立帳戶」，並返回 /initiatives/create。",
+            "1": "除了 /initiatives/create 與嵌入式 Workspace 表單之外，沒有其他獨立的建立途徑。",
+            "2": "Assistant 絕不會建立或發布 Initiative。"
           }
         }
       },
       "discussion": {
-        "title": "Discussion",
-        "answer": "Discussion is open civic conversation on an Initiative. Participants may contribute comments; comments may be marked Helpful, Not Helpful, or as proposal candidates for later stages. Discussion feeds Collaborative Analysis as a source of themes, evidence signals, and open questions — not as automatic truth. The Assistant helps formulate constructive contributions and clarify process; it does not invent quote attributions.",
+        "title": "討論",
+        "answer": "Discussion 是針對 Initiative 的開放公民對話。Participant 可以發表評論；評論可被標記為 Helpful、Not Helpful，或標記為後續階段的提案候選。Discussion 為 Collaborative Analysis 提供主題、證據訊號和開放問題的來源，而非自動真理。Assistant 有助於提出建設性貢獻並釐清流程；它不會捏造引言歸屬。",
         "alias": {
-          "0": "discussion",
-          "1": "comment",
-          "2": "helpful",
-          "3": "proposal candidate",
-          "4": "constructive"
+          "0": "Discussion",
+          "1": "留言",
+          "2": "Helpful",
+          "3": "提案候選",
+          "4": "建設性"
         }
       },
       "collaboration": {
-        "title": "Collaboration",
-        "answer": "Collaboration is Initiative-scoped, not a global friendship system. Ready to Collaborate expresses interest in working with the Author on that Initiative. A collaboration request may be Accepted or Declined by the appropriate party. Accepted collaboration yields Active Ally status for that Initiative’s team context. Collaboration tools may include Direct Messaging, Initiative Group Chat / Collaboration Channel, Collaboration Sessions, and Shared Documents for coordination. Shared Documents accept PDF, PNG, JPG, JPEG, WEBP, TXT, DOCX, XLSX, PPTX, ODT, ODS, and ODP, up to 20 MB. A conversation member can upload, replace, download, or remove a document in that direct conversation. On an Initiative collaboration channel or session, the Author or an Active Ally can do the same. Each document shows a participant-facing status: Verified, Could not be automatically verified, Rejected, or Blocked. These tools support work; they do not replace Lifecycle publication steps or vote on behalf of anyone.",
+        "title": "協作",
+        "answer": "協作是以 Initiative 為範圍，而非全域的好友系統。「準備協作」表示有興趣與該 Initiative 的作者共同合作。協作請求可以由適當的方接受或拒絕。接受協作會為該 Initiative 的團隊背景產生「積極盟友」狀態。協作工具可能包含直接訊息、Initiative 群組聊天 / 協作頻道、協作會議，以及用於協調的共享文件。共享文件接受 PDF、PNG、JPG、JPEG、WEBP、TXT、DOCX、XLSX、PPTX、ODT、ODS 和 ODP 格式，大小上限為 20 MB。對話成員可以在該直接對話中上傳、取代、下載或移除文件。在 Initiative 協作頻道或會議中，作者或積極盟友也可以執行相同操作。每份文件都會顯示面向參與者的狀態：「已驗證」、「無法自動驗證」、「已拒絕」或「已封鎖」。這些工具支援工作；它們不會取代生命週期發布步驟，也不會代任何人投票。",
         "alias": {
-          "0": "ready to collaborate",
-          "1": "collaboration request",
-          "2": "accept",
-          "3": "decline",
-          "4": "initiative team",
-          "5": "collaboration channel",
-          "6": "collaboration sessions",
-          "7": "shared documents",
-          "8": "group chat"
+          "0": "準備好協作",
+          "1": "協作請求",
+          "2": "接受",
+          "3": "婉拒",
+          "4": "Initiative團隊",
+          "5": "協作頻道",
+          "6": "協作會議",
+          "7": "共用文件",
+          "8": "群組聊天"
         }
       },
       "allies": {
-        "title": "Allies and Active Allies",
-        "answer": "An Active Ally is a Participant collaborating with an Initiative Author on that Initiative. Ally status is earned through Ready to Collaborate and invitation/acceptance — not assumed globally. Active Allies contribute through Discussion, collaboration tools, and accepted Commitments. Active Allies do not receive Author Workspace editing controls and cannot publish on the Author’s behalf. Do not describe Allies as a platform-wide friendship or social graph.",
+        "title": "盟友與活躍盟友",
+        "answer": "「活躍盟友」是指與特定提案作者在該提案上進行協作的參與者。盟友身分是透過「準備協作」以及邀請與接受而獲得的，並非全面預設。活躍盟友透過討論、協作工具以及已被接受的承諾做出貢獻。活躍盟友不會獲得作者工作區的編輯控制權，也無法代表作者發布內容。請勿將盟友描述為平台範圍內的友誼或社交圖譜。",
         "alias": {
-          "0": "active ally",
-          "1": "active allies",
-          "2": "edit author workspace",
-          "3": "ally",
-          "4": "allies",
-          "5": "collaborator",
-          "6": "invite to allies"
+          "0": "積極盟友",
+          "1": "積極盟友",
+          "2": "編輯作者工作區",
+          "3": "盟友",
+          "4": "盟友",
+          "5": "協作者",
+          "6": "邀請為盟友"
         }
       },
       "messages": {
-        "title": "Messages",
-        "answer": "Messages cover private Direct Messaging between Participants and Initiative communication entry points (such as Initiative Group Chat / Collaboration Channel for Author and Active Allies). Message history remains in chat history. It is never sent to the Assistant automatically. Unread communication entries may appear in the Notification Center as links into Workspace Messages; those entries are not the same as Notifications about Lifecycle events, and they are not moved into Notification Archive as chat transcripts. The Assistant may explain messaging features and privacy boundaries; it must refuse to read or summarize private conversation contents.",
+        "title": "訊息",
+        "answer": "訊息涵蓋 Participant 之間的私人直傳訊息，以及 Initiative 溝通入口點（例如針對作者與 Active Allies 的 Initiative Group Chat / Collaboration Channel）。訊息記錄會保留在聊天紀錄中。系統絕不會自動將其傳送給 Assistant。未讀的溝通項目可能會以連結形式出現在 Notification Center 的 Workspace 訊息中；這些項目與關於生命週期事件的 Notifications 不同，且不會作為聊天記錄移至通知歸檔。Assistant 可以解釋訊息功能與隱私界線；它必須拒絕閱讀或摘要私密對話內容。",
         "alias": {
-          "0": "messages",
-          "1": "direct message",
-          "2": "direct messaging",
-          "3": "dm",
-          "4": "chat",
-          "5": "private message",
-          "6": "initiative group chat",
-          "7": "conversation"
+          "0": "訊息",
+          "1": "直接訊息",
+          "2": "直接傳訊息",
+          "3": "私人訊息",
+          "4": "聊天",
+          "5": "私訊",
+          "6": "倡議群組聊天",
+          "7": "對話"
         }
       },
       "community_intelligence": {
-        "title": "Community Intelligence",
-        "answer": "Community Intelligence helps Participants discover related, complementary, or possibly overlapping Initiatives and collaboration opportunities. It uses deterministic, explainable public signals only — never private messages, hidden skills, or hidden location. Relationship labels are possible_duplicate, related, or complementary. possible_duplicate never means automatic merge or suppression. Every result includes human-readable reasons answering “Why am I seeing this?”. Scores are for ordering only. The Assistant may explain Community Intelligence structured results; it must not invent related Initiatives absent from that structured result. Community Intelligence is not an engagement-maximizing recommendation engine and must not rank Participants by human worth.",
+        "title": "社群智慧",
+        "answer": "社群智慧協助參與者發現相關、互補或可能重疊的倡議與協作機會。它僅使用確定性、可解釋的公開訊號——絕不使用私人訊息、隱藏技能或隱藏位置。關係標籤為可能重複、相關或互補。「可能重複」絕不意味著自動合併或刪除。每項結果皆包含可讀的理由，回答「為什麼我會看到這個？」。分數僅用於排序。助理可以解釋社群智慧的結構化結果；但絕不能捏造該結構化結果中不存在的相關倡議。社群智慧不是一個以互動最大化為目的的推薦引擎，也絕不能根據人類價值對參與者進行排名。",
         "alias": {
-          "0": "similar initiative",
-          "1": "related initiative",
-          "2": "duplicate",
-          "3": "possible duplicate",
-          "4": "complementary",
-          "5": "collaboration opportunity",
-          "6": "overlap",
-          "7": "community intelligence",
-          "8": "shared themes",
-          "9": "priority match"
+          "0": "相似的 Initiative",
+          "1": "相關的 Initiative",
+          "2": "重複項目",
+          "3": "可能的重複項目",
+          "4": "互補項目",
+          "5": "協作機會",
+          "6": "重疊",
+          "7": "社群智慧",
+          "8": "共同主題",
+          "9": "優先級匹配"
         }
       },
       "notifications": {
-        "title": "Notifications",
-        "answer": "Notifications are durable platform and Initiative event alerts — for example Lifecycle publications, collaboration invitations, and participation events. Notifications are not private chat content and do not contain full message transcripts. In the Notification Center, distinguish: Notifications (events), Messages (unread communication links to Workspace Messages), Reminders (next steps / deadlines / priority opportunities), and Archive (completed Notifications and Reminders). Messages remain in chat history; they are not stored as Notification Archive items.",
+        "title": "通知",
+        "answer": "通知是持久的平台與倡議事件警報——例如生命週期發布、協作邀請以及參與事件。通知並非私人聊天內容，且不包含完整的訊息記錄。在通知中心中，請區分：通知（事件）、訊息（通往工作區訊息的未讀通訊連結）、提醒（下一步 / 截止日期 / 優先機會）以及封存（已完成的通知與提醒）。訊息會保留在聊天紀錄中；它們不會被儲存為通知封存項目。",
         "alias": {
-          "0": "notification",
-          "1": "notifications",
-          "2": "notification center",
-          "3": "alert",
-          "4": "invitation",
-          "5": "lifecycle event"
+          "0": "通知",
+          "1": "通知",
+          "2": "通知中心",
+          "3": "警報",
+          "4": "邀請",
+          "5": "生命週期事件"
         }
       },
       "reminders": {
-        "title": "Reminders",
-        "answer": "Reminders are next-step or deadline prompts — for example Collaboration Sessions or pending civic actions the Participant may still need to complete. Reminders never vote, publish, or accept Commitments on anyone’s behalf. Completed Reminders may move to Archive alongside completed Notifications.",
+        "title": "提醒",
+        "answer": "提醒是下一步或截止日期提示——例如協作會議或參與者可能仍需完成的待處理公民行動。提醒絕不會代任何人投票、發布或接受承諾。已完成的提醒可能會與已完成的通知一起移至歸檔。",
         "alias": {
-          "0": "reminder",
-          "1": "reminders",
-          "2": "deadline",
-          "3": "next step",
-          "4": "session reminder"
+          "0": "提醒",
+          "1": "提醒",
+          "2": "截止日期",
+          "3": "下一步",
+          "4": "會議提醒"
         }
       },
       "privacy": {
-        "title": "Privacy",
-        "answer": "Privacy controls govern what others see: public profile visibility, skills, professional links, organization, location, and Participation Area presentation. Messaging policy covers who may start Direct Messages and how private conversations remain private. Private vs public content boundaries: Author Workspace drafts, private messages, credentials, and personal documents are not public civic records and are never sent to AI automatically. Knowing that a privacy policy exists does not authorize exposing private field values.",
+        "title": "隱私",
+        "answer": "隱私控制管理其他人所能看到的內容：公開個人檔案能見度、技能、專業連結、組織、地點以及參與區域呈現。訊息政策涵蓋誰可以發起直接訊息以及私人對話如何保持私密。私人與公開內容的界線：作者工作區草稿、私人訊息、憑證和個人文件不屬於公開公民紀錄，也絕不會自動發送給 AI。知道隱私權政策的存在並不構成授權公開私人欄位的值。",
         "alias": {
-          "0": "privacy",
-          "1": "visibility",
-          "2": "public profile",
-          "3": "skills visibility",
-          "4": "professional links",
-          "5": "organization visibility",
-          "6": "location visibility",
-          "7": "participation area visibility",
-          "8": "messaging policy",
-          "9": "private content"
+          "0": "隱私",
+          "1": "可見性",
+          "2": "公開個人檔案",
+          "3": "技能可見性",
+          "4": "專業連結",
+          "5": "組織可見性",
+          "6": "位置可見性",
+          "7": "參與區域可見性",
+          "8": "訊息政策",
+          "9": "私人內容"
         }
       },
       "media": {
-        "title": "Media",
-        "answer": "Signed-in participants can upload a profile image, an Initiative cover image, and Blog images. Profile images and Initiative cover images accept JPEG, PNG, and WEBP. A profile image is at most 2 MB. An Initiative cover image is at most 5 MB. The shortest side must be at least 128 pixels. Blog images accept JPEG, PNG, WEBP, and GIF, and are at most 5 MB. A Blog cover can use a Blog image or an Initiative image upload. An Initiative cover can instead be a YouTube or Vimeo link. The platform stores the provider and video id. It does not accept an uploaded video file on that cover. A participant can remove an uploaded media item they are allowed to delete. Replacing a cover keeps the previous cover if the new upload fails. Blog publications may also show an Integrity Media cover or external video when that publication is linked. That is not a general file upload. Media resource logos are administrator uploads for media resources. They are not a participant profile image, Initiative cover, or Blog image, and the participant steps for uploading one are not part of this guidance. Shared documents in conversations and collaboration are a separate upload from these images. Do not describe storage credentials, upload internals, or a bypass of the type and size checks.",
+        "title": "媒體",
+        "answer": "已登入的參與者可以上傳個人頭像、Initiative 封面圖片與 Blog 圖片。個人頭像與 Initiative 封面圖片接受 JPEG、PNG 和 WEBP 格式。個人頭像大小不得超過 2 MB。Initiative 封面圖片大小不得超過 5 MB。最短邊須至少 128 像素。Blog 圖片接受 JPEG、PNG、WEBP 和 GIF 格式，且大小不得超過 5 MB。Blog 封面可以使用 Blog 圖片或 Initiative 圖片上傳。Initiative 封面則可改用 YouTube 或 Vimeo 連結。平台會儲存提供者與影片 ID。該封面不接受上傳的影片檔案。參與者可以移除其有權刪除的上傳媒體項目。若新的上傳失敗，替換封面時會保留先前的封面。當連結該出版物時，Blog 出版物亦可顯示 Integrity Media 封面或外部影片。這並非一般檔案上傳。媒體資源標誌是由管理員為媒體資源上傳的。這些並非參與者個人頭像、Initiative 封面或 Blog 圖片，且上傳這些項目的參與者步驟亦不屬於本指南的一部分。對話與協作中的共享文件與這些圖片是分開的上傳。請勿描述儲存憑證、上傳內部機制，或是繞過類型與大小檢查的方法。",
         "alias": {
-          "0": "media",
-          "1": "cover image",
-          "2": "profile image",
-          "3": "avatar",
-          "4": "upload",
+          "0": "媒體",
+          "1": "封面圖片",
+          "2": "個人資料圖片",
+          "3": "頭像",
+          "4": "上傳",
           "5": "jpeg",
           "6": "gif",
           "7": "youtube",
@@ -8878,448 +8884,450 @@
         }
       },
       "safety": {
-        "title": "Safety",
-        "answer": "Safety validation runs before content may enter Stage Intelligence or external AI prompts. Content or media can be rejected when it violates Safety rules; rejected prompts never reach the provider. Private data is not sent to AI automatically. Some actions require authentication so personal context stays bound to identity. Explain why rejection, verification, or sign-in may be required — without revealing internal security implementation details that weaken protection.",
+        "title": "安全性",
+        "answer": "安全性驗證會在內容進入階段智慧（Stage Intelligence）或外部 AI 提示詞之前執行。當內容或媒體違反安全性規則時可能會被拒絕；被拒絕的提示詞絕不會到達提供者。私人資料不會自動傳送給 AI。某些操作需要進行身份驗證，以便個人上下文能與身份保持繫結。請說明可能需要拒絕、驗證或登入的原因——但不要透露會削弱保護機制的內部安全實作細節。",
         "alias": {
-          "0": "safety",
-          "1": "rejected",
-          "2": "moderation",
-          "3": "authentication",
-          "4": "prompt injection",
-          "5": "validation"
+          "0": "安全",
+          "1": "已拒絕",
+          "2": "審核",
+          "3": "身份驗證",
+          "4": "提示詞注入",
+          "5": "驗證"
         }
       },
       "assistant_capabilities": {
-        "title": "Assistant capabilities",
-        "answer": "The Humanity Union Assistant is advisory only. It helps Participants understand the platform, Lifecycle stages, Workspace tools, and evidence-aware civic reasoning. It never publishes, votes, sends messages, edits stored drafts, accepts Commitments, or mutates civic records automatically. Suggestions require Participant review. Session history is temporary for the modal session and is not stored as Direct Messages. When platform knowledge does not support an answer, the Assistant must admit uncertainty rather than invent features. This catalog is shared grounding for platform facts. It does not select an external model, and a missing fact is not permission to invent Humanity Union functionality.",
+        "title": "Assistant功能",
+        "answer": "The Humanity Union Assistant僅提供諮詢服務。它協助Participant了解平台、生命週期階段、Workspace工具以及具備證據意識的公民推理。它絕不會自動發布、投票、發送訊息、編輯儲存的草稿、接受Commitment或更改公民紀錄。所有建議皆須經過Participant審查。工作階段歷史紀錄僅在對話視窗期間暫時保留，不會儲存為直接訊息（Direct Messages）。當平台知識不足以支援答案時，Assistant必須坦承不確定性，而不是捏造功能。此目錄是平台事實的共用基礎。它不會選擇外部模型，缺少某項事實也不代表可以憑空捏造Humanity Union的功能。",
         "alias": {
-          "0": "assistant",
-          "1": "ai",
-          "2": "capabilities",
-          "3": "advisory",
-          "4": "humanity union assistant",
-          "5": "what can you do"
+          "0": "助理",
+          "1": "人工智慧",
+          "2": "功能",
+          "3": "諮詢",
+          "4": "Humanity Union Assistant",
+          "5": "你能做什麼"
         }
       },
       "lifecycle_overview": {
-        "title": "Initiative Lifecycle overview",
-        "answer": "Initiative is both the civic root and the first registry stage. Two Lifecycle profiles use the same stage registry. A missing profile resolves to STANDARD. STANDARD route: Initiative → Discussion → Collaborative Analysis → Improvement Proposals → Petition → Decision Session → Collective Decision → Implementation Commitments → Implementation Tracking → Official Responses → Public Impact → Civic Archive. PUBLIC_CHOICE route: Initiative → Discussion → Collective Decision → Civic Archive. User-facing Public Choice wording Create, Discussion, Vote, Result, and Archive projects that shorter route. Result is the Collective Decision projection, not a new stage. Revision is version history. It is not a navigable stage on either route. Author Mode does not apply to the Initiative or Discussion registry stages. It can apply from Collaborative Analysis onward. Stages build on earlier work; later stages must not invent earlier evidence that was never published.",
+        "title": "Initiative Lifecycle 概覽",
+        "answer": "Initiative 既是公民根基，也是第一個註冊階段。兩個 Lifecycle 設定檔使用相同的階段註冊表。遺失的設定檔會解析為 STANDARD。STANDARD 路由：Initiative → Discussion → Collaborative Analysis → Improvement Proposals → Petition → Decision Session → Collective Decision → Implementation Commitments → Implementation Tracking → Official Responses → Public Impact → Civic Archive。PUBLIC_CHOICE 路由：Initiative → Discussion → Collective Decision → Civic Archive。面向使用者的 Public Choice 用語 Create、Discussion、Vote、Result 和 Archive 投影了較短的路由。Result 是 Collective Decision 的投影，而非新階段。Revision 是版本歷史記錄。它不是任一路由上的可導覽階段。Author Mode 不適用於 Initiative 或 Discussion 註冊階段。它可從 Collaborative Analysis 開始適用。各階段建構于早期工作之上；後期階段絕不能捏造從未發布過的早期證據。",
         "alias": {
-          "0": "lifecycle",
-          "1": "stages",
-          "2": "initiative lifecycle",
-          "3": "author mode",
-          "4": "overview",
-          "5": "sequence",
-          "6": "ordered stages"
+          "0": "生命週期",
+          "1": "階段",
+          "2": "Initiative 生命週期",
+          "3": "作者模式",
+          "4": "概覽",
+          "5": "序列",
+          "6": "排序階段"
         }
       },
       "lifecycle_initiative": {
-        "title": "Initiative stage",
-        "answer": "According to the current Initiative Lifecycle — Initiative stage:\nPurpose: Establish the civic root: problem, intent, and public identity of the Initiative.\nInput: Author intent, title, description, metadata, optional cover media.\nOutput: A published Initiative others can find, discuss, and follow through the Lifecycle.\nAuthor role: The steward owns the Initiative record. Author Mode does not apply to this registry stage.\nParticipant role: May view public Initiatives, Support/Do Not Support, and join Discussion when available.\nAI Assistant role: Explain Initiative structure, drafting clarity, and Lifecycle navigation — never publish.\nPublication meaning: The Initiative record is the civic root. This registry stage does not add a second draft/publish cycle on top of that record.\nAuthor Mode applies: no. Unpublished draft on this stage: no. Formal publication event: no.\nOn the STANDARD profile, the next stage is Discussion.\nPUBLIC_CHOICE uses a shorter route: Initiative → Discussion → Collective Decision → Civic Archive. Stages that are not on that route are not steps of a Public Choice Initiative.\nThis knowledge explains the stage. Stage Intelligence instructions (separate) tell the Assistant how to help within Author Workspace drafting.",
+        "title": "Initiative階段",
+        "answer": "根據目前的 Initiative 生命週期 — Initiative 階段：\n目的：確立公民根本：Initiative 的問題、意圖與公眾身分。\n輸入：作者意圖、標題、說明、元資料、選填的封面媒體。\n輸出：供他人尋找、討論並透過生命週期追蹤的已發布 Initiative。\n作者角色：主理人擁有 Initiative 記錄。作者模式不適用於此登記階段。\nParticipant 角色：可檢視公開的 Initiative、支持／不支持，並在可用時加入 Discussion。\nAI Assistant 角色：說明 Initiative 結構、草擬清晰度及生命週期導航 — 絕不發布。\n發布意義：Initiative 記錄即為公民根本。此登記階段不在該記錄之上新增第二個草擬／發布循環。\n套用作者模式：否。此階段有未發布的草擬：否。正式發布事件：否。\n在 STANDARD 設定檔上，下一個階段是 Discussion。\nPUBLIC_CHOICE 使用較短的路徑：Initiative → Discussion → Collective Decision → Civic Archive。不在該路徑上的階段不是 Public Choice Initiative 的步驟。\n此知識用於解釋該階段。階段智慧指令（另行提供）會指示 Assistant 如何在 Workspace 草擬過程中提供協助。",
         "alias": {
-          "0": "initiative stage",
-          "1": "create initiative",
-          "2": "start initiative"
+          "0": "Initiative階段",
+          "1": "建立Initiative",
+          "2": "啟動Initiative"
         }
       },
       "lifecycle_discussion": {
-        "title": "Discussion stage",
-        "answer": "According to the current Initiative Lifecycle — Discussion stage:\nPurpose: Collect constructive civic conversation, evidence signals, and proposal candidates. On PUBLIC_CHOICE, Discussion continues to Collective Decision rather than Collaborative Analysis.\nInput: Published Initiative context and Participant comments.\nOutput: Discussion record with Helpful/Not Helpful signals and proposal-marked contributions.\nAuthor role: Hosts and moderates within platform rules; may later synthesize Discussion in Analysis.\nParticipant role: Contribute comments; mark helpfulness; express Ready to Collaborate when offered.\nAI Assistant role: Help draft constructive comments and clarify Discussion norms — never invent quotes.\nPublication meaning: Comments and signals become part of the Initiative’s public conversation record.\nAuthor Mode applies: no. Unpublished draft on this stage: no. Formal publication event: yes.\nOn the STANDARD profile, the next stage is Collaborative Analysis.\nPUBLIC_CHOICE uses a shorter route: Initiative → Discussion → Collective Decision → Civic Archive. Stages that are not on that route are not steps of a Public Choice Initiative.\nThis knowledge explains the stage. Stage Intelligence instructions (separate) tell the Assistant how to help within Author Workspace drafting.",
+        "title": "Discussion階段",
+        "answer": "根據目前的倡議生命週期 — 討論階段：\n目的：收集建設性的公民對話、證據訊號以及提案候選人。在「公眾選擇」中，討論會直接延續至集體決策，而非協作分析。\n輸入：已發布的倡議背景與參與者留言。\n輸出：包含有幫助／無幫助訊號以及標記提案之貢獻的討論紀錄。\n作者號角：在平台規則內主持與 moderates；後續可能會在分析中綜合討論。\n參與者角色：貢獻留言；標記幫助性；在提供時表達準備協作。\nAI助理角色：協助草擬建設性留言並釐清討論規範 — 絕不捏造引文。\n發布意義：留言與訊號成為倡議公開對話紀錄的一部分。\n作者模式適用：否。此階段未發布的草稿：否。正式發布事件：是。\n在「標準」設定檔中，下一個階段是協作分析。\n「公眾選擇」採用較短的路徑：倡議 → 討論 → 集體決策 → 公民檔案。不在該路徑上的階段並非公眾選擇倡議的步驟。\n此知識解釋了此階段。階段智慧指示（另行提供）會告訴助理如何在作者工作區草擬過程中提供協助。",
         "alias": {
-          "0": "discussion stage"
+          "0": "討論階段"
         }
       },
       "lifecycle_analysis": {
-        "title": "Collaborative Analysis",
-        "answer": "According to the current Initiative Lifecycle — Collaborative Analysis:\nPurpose: Synthesize Discussion into evidence-aware analysis: support, risks, open questions, improvements.\nInput: Discussion themes, proposal candidates, Initiative framing.\nOutput: Published Collaborative Analysis document sections the Author stands behind.\nAuthor role: Drafts Analysis in Author Workspace; reviews AI suggestions; Saves → Preview → Publish.\nParticipant role: Read published Analysis; use it to inform later proposals and decisions.\nAI Assistant role: Help separate evidence vs opinion, spot gaps, and improve clarity — never auto-publish.\nPublication meaning: Analysis becomes a public synthesis others can cite in later stages.\nAuthor Mode applies: yes. Unpublished draft on this stage: yes. Formal publication event: yes.\nOn the STANDARD profile, the next stage is Improvement Proposals.\nPUBLIC_CHOICE uses a shorter route: Initiative → Discussion → Collective Decision → Civic Archive. Stages that are not on that route are not steps of a Public Choice Initiative.\nThis knowledge explains the stage. Stage Intelligence instructions (separate) tell the Assistant how to help within Author Workspace drafting.",
+        "title": "協同分析",
+        "answer": "根據目前的提案生命週期 — 協同分析：\n目的：將討論綜合為具備證據意識的分析：支持、風險、未決問題、改進。\n輸入：討論主題、提案候選項目、提案架構。\n輸出：作者所支援並發布的協同分析文件章節。\n作者角色：在作者工作區中起草分析；檢視 AI 建議；儲存 → 預覽 → 發布。\n參與者角色：閱讀已發布的分析；將其用於為後續提案和決策提供資訊。\nAI 助理角色：協助區分證據與意見、發現落差並提高清晰度 — 絕不自動發布。\n發布意義：分析成為其他人可在後續階段引用的公開綜合論述。\n作者模式適用：是。此階段的未發布草稿：是。正式發布事件：是。\n在標準設定檔上，下一個階段是改進提案。\n公共選擇使用較短的路徑：提案 → 討論 → 集體決策 → 公民檔案。不在該路徑上的階段不是公共選擇提案的步驟。\n這項知識解釋了該階段。階段智慧指示（獨立）告訴助理如何在作者工作區起草期間提供協助。",
         "alias": {
-          "0": "collaborative analysis",
-          "1": "analysis",
-          "2": "evidence",
-          "3": "open questions",
-          "4": "supporting evidence"
+          "0": "協同分析",
+          "1": "分析",
+          "2": "證據",
+          "3": "開放問題",
+          "4": "佐證依據"
         }
       },
       "lifecycle_proposal": {
-        "title": "Improvement Proposals",
-        "answer": "According to the current Initiative Lifecycle — Improvement Proposals:\nPurpose: Capture concrete improvement options grounded in Analysis and Discussion.\nInput: Analysis, Discussion proposal candidates, and Initiative goals.\nOutput: A submitted Improvement Proposal for the Initiative steward to decide.\nAuthor role: Participants with access draft a proposal and use Submit Proposal. The steward records a decision.\nParticipant role: Submit a proposal and discuss trade-offs. Accepting a proposal records the steward decision only.\nAI Assistant role: Help clarify options and evidence needs without choosing winners or submitting the proposal.\nPublication meaning: This stage has no formal publication event. Submit Proposal sends the proposal to the Initiative steward. Accepting it does not edit the Initiative text and does not publish a stage document.\nAuthor Mode applies: yes. Unpublished draft on this stage: yes. Formal publication event: no.\nOn the STANDARD profile, the next stage is Petition.\nPUBLIC_CHOICE uses a shorter route: Initiative → Discussion → Collective Decision → Civic Archive. Stages that are not on that route are not steps of a Public Choice Initiative.\nThis knowledge explains the stage. Stage Intelligence instructions (separate) tell the Assistant how to help within Author Workspace drafting.",
+        "title": "改進提案",
+        "answer": "根據目前的倡議生命週期 — 改進提案：\n目的：捕捉立足於分析與討論的具體改進選項。\n輸入：分析、討論提案候選人以及倡議目標。\n輸出：提交給倡議管理者決定的一份改進提案。\n作者角色：具存取權限的參與者草擬提案並使用「提交提案」。管理者記錄決定。\n參與者角色：提交提案並討論權衡。接受提案僅記錄管理者決定。\nAI 助理角色：協助釐清選項與證據需求，而不選擇贏家或提交提案。\n發布含義：此階段無正式發布事件。「提交提案」將提案發送給倡議管理者。接受提案不會編輯倡議文字，也不會發布階段文件。\n作者模式適用：是。此階段有未發布的草案：是。正式發布事件：否。\n在 STANDARD 設定檔中，下一個階段是請願。\nPUBLIC_CHOICE 使用較短的路徑：倡議 → 討論 → 集體決策 → 公民檔案庫。不在該路徑上的階段不是公眾選擇倡議的步驟。\n此知識解釋了該階段。階段智慧指令（獨立）告訴助理如何在作者工作區草擬中提供協助。",
         "alias": {
-          "0": "improvement proposals",
-          "1": "proposal",
-          "2": "proposals"
+          "0": "改進提案",
+          "1": "提案",
+          "2": "提案"
         }
       },
       "lifecycle_revision": {
-        "title": "Revision",
-        "answer": "According to the current Initiative Lifecycle — Revision:\nPurpose: Preserve version history for Initiative records. Revision is not a navigable STANDARD or PUBLIC_CHOICE stage.\nInput: Earlier published wording and later records that point at a revision id.\nOutput: A revision reference later records may cite. It is not a route step between Improvement Proposals and Petition.\nAuthor role: Remains responsible for published wording. Version history does not create a separate Lifecycle page.\nParticipant role: Read cited revision history when a Petition or later record exposes a revision reference.\nAI Assistant role: Explain version history. Never describe Revision as the next stage after Improvement Proposals.\nPublication meaning: A revision reference identifies historical content. It does not publish a Revision stage and it does not change the STANDARD route.\nNext stage: Not a route stage. On STANDARD, Improvement Proposals continue to Petition.\nPUBLIC_CHOICE uses a shorter route: Initiative → Discussion → Collective Decision → Civic Archive. Stages that are not on that route are not steps of a Public Choice Initiative.\nThis knowledge explains the stage. Stage Intelligence instructions (separate) tell the Assistant how to help within Author Workspace drafting.",
+        "title": "修訂",
+        "answer": "根據目前的 Initiative Lifecycle — Revision：\n用途：保留 Initiative 記錄的版本歷史。Revision 不是可導航的 STANDARD 或 PUBLIC_CHOICE 階段。\n輸入：較早發佈的措辭以及指向 revision id 的較晚記錄。\n輸出：較晚記錄可引用的修訂參照。它不是 Improvement Proposals 與 Petition 之間的路由步驟。\n作者角色：仍負責已發佈的措辭。版本歷史不會建立單獨的 Lifecycle 頁面。\n參與者角色：當 Petition 或較晚的記錄公開修訂參照時，讀取所引用的版本歷史。\nAI Assistant 角色：解釋版本歷史。絕不將 Revision 描述為 Improvement Proposals 之後的下一個階段。\n發佈含意：修訂參照用於識別歷史內容。它不會發佈 Revision 階段，也不會改變 STANDARD 路由。\n下一個階段：不是路由階段。在 STANDARD 中，Improvement Proposals 繼續前往 Petition。\nPUBLIC_CHOICE 使用較短的路由：Initiative → Discussion → Collective Decision → Civic Archive。不在該路由上的階段不是 Public Choice Initiative 的步驟。\n此知識解釋了該階段。階段智慧指令（另行提供）會指示 Assistant 如何在 Author Workspace 起草過程中提供協助。",
         "alias": {
-          "0": "revision",
-          "1": "revised initiative",
-          "2": "version history",
-          "3": "revision history"
+          "0": "修訂",
+          "1": "修訂後的倡議",
+          "2": "版本歷程",
+          "3": "修訂歷程"
         }
       },
       "lifecycle_petition": {
-        "title": "Petition",
-        "answer": "According to the current Initiative Lifecycle — Petition: Purpose: Gather public expressions of support. An Initiative may hold more than one Petition, within the slot limit.\nInput: A working draft, then a published Petition with a stable Petition identity.\nOutput: A published Petition with signatures. Withdrawn signatures are not counted as active signatures.\nAuthor role: Creates a working draft and publishes it through the Petition slot. Publication keeps that slot permanently. Deleting a draft releases its slot.\nParticipant role: A participant may sign an open Petition once. Withdraw Signature is available while the Petition stays open and its withdrawal policy permits withdrawal.\nAI Assistant role: Help clarify the request and unsupported claims; never forge or withdraw signatures.\nPublication meaning: An Initiative can hold at most 3 Petition slots, shared by working drafts, publications in progress, and published Petitions. A published Petition keeps its petition id and its slot. Only Draft or Ready Petitions can be edited. Initiative and decision identity are fixed once the Petition exists. Traceability is stored once and is not recomputed. Signatures are separate records: while the Petition is Open, a participant has one signature, and Withdraw Signature marks it Withdrawn instead of deleting the record. Active signature counts omit withdrawn signatures.\nPetition statistics represent public participation on the Humanity Union platform. They are indicators of civic interest and support, not an official governmental or legally binding vote. A revision reference on a Petition is version history, not a Lifecycle route stage.\nAuthor Mode applies: yes. Unpublished draft on this stage: yes. Formal publication event: yes.\nOn the STANDARD profile, the next stage is Decision Session.\nPUBLIC_CHOICE uses a shorter route: Initiative → Discussion → Collective Decision → Civic Archive. Stages that are not on that route are not steps of a Public Choice Initiative.\nThis knowledge explains the stage. Stage Intelligence instructions (separate) tell the Assistant how to help within Author Workspace drafting.",
+        "title": "請願",
+        "answer": "根據目前的倡議生命週期 — 請願：目的：收集公眾支持表態。一項倡議在欄位限制內可以進行多項請願。\n輸入：工作草案，接著是具有穩定請願身分的已發布請願。\n輸出：附帶署名的已發布請願。撤回的署名不計入有效署名。\n作者角色：建立工作草案並透過請願欄位發布。發布會永久保留該欄位。刪除草案會釋放其欄位。\n參與者角色：參與者可以在開放的請願中簽署一次。在請願保持開放且其撤回政策允許撤回時，可以使用「撤回署名」。\nAI 助理角色：協助釐清請求與不受支持的主張；絕不偽造或撤回署名。\n發布含義：一項倡議最多可容納 3 個請願欄位，由工作草案、進行中的發布以及已發布的請願共用。已發布的請願保留其請願 ID 與其欄位。只有草案或就緒的請願可以編輯。請願存在後，倡議與決策身分即固定。追溯性記錄一次，不會重新計算。署名是獨立的記錄：在請願處於開放狀態時，參與者擁有一個署名，而「撤回署名」將其標記為已撤回，而非刪除記錄。有效署名統計不包含已撤回的署名。\n請願統計數據代表 Humanity Union 平台上的公眾參與。它們是公民興趣與支持的指標，並非官方政府或具有法律約束力的投票。請願上的修訂參照是版本歷史，而非生命週期路線階段。\n作者模式適用：是。此階段未發布的草案：是。正式發布事件：是。\n在標準個人檔案上，下一個階段是決策會議。\nPUBLIC_CHOICE 使用較短的路線：倡議 → 討論 → 集體決策 → 公民檔案。不在該路線上的階段不是公眾選擇倡議的步驟。\n此知識解釋了此階段。階段智慧說明（獨立的）告訴助理如何在作者工作區草擬中提供協助。",
         "alias": {
-          "0": "petition",
-          "1": "signature",
-          "2": "endorsement",
-          "3": "petition statistics",
-          "4": "petition slots"
+          "0": "Petition",
+          "1": "簽署",
+          "2": "背書",
+          "3": "Petition 統計",
+          "4": "請愿欄位"
         }
       },
       "lifecycle_decision_session": {
-        "title": "Decision Session",
-        "answer": "According to the current Initiative Lifecycle — Decision Session:\nPurpose: Prepare options, risks, and decision framing before Collective Decision.\nInput: Revision, Petition context, Analysis themes.\nOutput: Published Decision Session materials for participants to review.\nAuthor role: Frames options and risks without fabricating certainty.\nParticipant role: Review options and consequences before voting stages.\nAI Assistant role: Help compare options neutrally; do not tell people how to vote.\nPublication meaning: Decision Session materials become the public preparation record.\nAuthor Mode applies: yes. Unpublished draft on this stage: yes. Formal publication event: yes.\nOn the STANDARD profile, the next stage is Collective Decision.\nPUBLIC_CHOICE uses a shorter route: Initiative → Discussion → Collective Decision → Civic Archive. Stages that are not on that route are not steps of a Public Choice Initiative.\nThis knowledge explains the stage. Stage Intelligence instructions (separate) tell the Assistant how to help within Author Workspace drafting.",
+        "title": "決策會議",
+        "answer": "根據目前的倡議生命週期 — 決策會議：\n目的：在集體決策之前準備選項、風險與決策框架。\n輸入：修訂、請願背景、分析主題。\n輸出：發布決策會議資料供參與者審閱。\n作者角色：建構選項與風險，不捏造確定性。\n參與者角色：在投票階段前審閱選項與後果。\nAI助理角色：協助中立比較選項；不告知民眾如何投票。\n發布意義：決策會議資料成為公開準備紀錄。\n作者模式適用：是。此階段未發布的草稿：是。正式發布事件：是。\n在「標準」設定檔中，下一個階段是集體決策。\n「公眾選擇」採用較短的路徑：倡議 → 討論 → 集體決策 → 公民檔案。不在該路徑上的階段並非公眾選擇倡議的步驟。\n此知識解釋了此階段。階段智慧指示（另行提供）會告訴助理如何在作者工作區草擬過程中提供協助。",
         "alias": {
-          "0": "decision session",
-          "1": "options",
-          "2": "risks",
-          "3": "decision preparation"
+          "0": "決議會議",
+          "1": "選項",
+          "2": "風險",
+          "3": "決策準備"
         }
       },
       "lifecycle_collective_decision": {
-        "title": "Collective Decision",
-        "answer": "According to the current Initiative Lifecycle — Collective Decision:\nPurpose: Record the Collective Decision — what the community decided on the Initiative path.\nInput: Decision Session materials and eligible Participant votes under platform rules.\nOutput: Transparent Collective Decision results defining WHAT was decided.\nAuthor role: Hosts the decision process within platform rules; does not rewrite results.\nParticipant role: Eligible Participants may vote; results are transparent according to stage rules.\nAI Assistant role: Explain process and neutrality; never cast or change votes.\nPublication meaning: The Collective Decision defines WHAT should be pursued next — not WHO must implement it. On PUBLIC_CHOICE, this stage is the Vote/Result projection and the next route stage is Civic Archive.\nAuthor Mode applies: yes. Unpublished draft on this stage: yes. Formal publication event: yes.\nOn the STANDARD profile, the next stage is Implementation Commitments.\nPUBLIC_CHOICE uses a shorter route: Initiative → Discussion → Collective Decision → Civic Archive. Stages that are not on that route are not steps of a Public Choice Initiative.\nThis knowledge explains the stage. Stage Intelligence instructions (separate) tell the Assistant how to help within Author Workspace drafting.",
+        "title": "集體決策",
+        "answer": "根據目前的倡議生命週期 — 集體決策：\n目的：記錄集體決策 — 社群對倡議路徑的決定。\n輸入：決議會議資料及符合平台規則的參與者投票。\n輸出：透明的集體決策結果，定義決議內容。\n主持人角色：在平台規則內主持決策過程；不重寫結果。\n參與者角色：符合資格的參與者可進行投票；結果依階段規則保持透明。\nAI 助理角色：解釋流程與中立性；絕不投出或更改票數。\n發布意義：集體決策定義了接下來應該追求什麼 — 而非誰必須執行。在 PUBLIC_CHOICE 中，此階段為投票/結果投影，下一個路由階段為公民檔案庫。\n作者模式適用：是。此階段的未發布草稿：是。正式發布事件：是。\n在 STANDARD 設定檔中，下一個階段是實施承諾。\nPUBLIC_CHOICE 使用較短的路徑：倡議 → 討論 → 集體決策 → 公民檔案庫。不在該路徑上的階段不是公投倡議的步驟。\n這項知識解釋了該階段。階段智慧指令（獨立）告訴助理如何在作者工作區草擬過程中提供協助。",
         "alias": {
-          "0": "collective decision",
-          "1": "vote",
-          "2": "voting",
-          "3": "decision result",
-          "4": "what was decided"
+          "0": "集體決策",
+          "1": "投票",
+          "2": "進行投票",
+          "3": "決定結果",
+          "4": "決議內容"
         }
       },
       "commitments": {
-        "title": "Implementation Commitments",
-        "answer": "According to the current Initiative Lifecycle — Implementation Commitments:\nCollective Decision defines WHAT. Implementation Commitments define WHO voluntarily accepts responsibility.\nPurpose: translate a decision into concrete, voluntary responsibilities (deliverable, resources, timing).\nAuthor role: may propose responsibility assignments; cannot force acceptance.\nParticipant role: accept or decline proposed Commitments; no forced responsibility.\nAI Assistant role: help clarify deliverables and feasibility without judging personal worth; never accept for someone.\nPublication meaning: accepted Commitments become public responsibility records.\nNext stage: Implementation Tracking.",
+        "title": "實施承諾",
+        "answer": "根據目前的提案生命週期 — 實施承諾：\n集體決策定義了「什麼」。實施承諾定義了「誰」自願承擔責任。\n目的：將決策轉化為具體的自願責任（交付成果、資源、時間安排）。\n發起人角色：可以提議責任分配，但不能強迫接受。\n參與者角色：接受或婉拒提議的承諾，不存在被強加的責任。\nAI 助理角色：協助釐清交付成果與可行性，不評判個人價值，絕不替任何人做接受決定。\n發布意義：被接受的承諾將成為公開的責任紀錄。\n下一階段：實施追蹤。",
         "alias": {
-          "0": "commitment",
-          "1": "commitments",
-          "2": "implementation commitments",
-          "3": "responsibility",
-          "4": "accept commitment",
-          "5": "decline commitment",
-          "6": "who will"
+          "0": "承諾",
+          "1": "承諾",
+          "2": "實施承諾",
+          "3": "責任",
+          "4": "接受實施承諾",
+          "5": "婉拒實施承諾",
+          "6": "誰將負責"
         }
       },
       "tracking": {
-        "title": "Implementation Tracking",
-        "answer": "According to the current Initiative Lifecycle — Implementation Tracking:\nImplementation Tracking shows HOW implementation is progressing against accepted Commitments.\nPurpose: record progress, evidence, and blockers over time.\nAuthor and committed Participants update Tracking with evidence-aware status — not promotional claims.\nAI Assistant role: help describe progress clearly and neutrally; never invent completed work.\nPublication meaning: Tracking becomes the evidence base for Public Impact.\nOn the STANDARD profile, the next stage is Official Responses, then Public Impact.\nImplementation Tracking is not a PUBLIC_CHOICE route stage.",
+        "title": "實施追蹤",
+        "answer": "根據目前的倡議生命週期 — 實施追蹤：\n實施追蹤顯示相對於已被接受的承諾，實施進度如何進展。\n目的：記錄隨時間推移的進度、證據和阻礙因素。\n發起人與作出承諾的參與者會以具有證據意識的狀態更新追蹤記錄 — 而非宣傳性說詞。\nAI 助理角色：協助以清晰且中立的方式描述進度；絕不虛構已完成的工作。\n發布意義：追蹤記錄成為公眾影響力的證據基礎。\n在標準設定檔上，下一階段是官方回應，接著是公眾影響力。\n實施追蹤並非公開選擇路線階段。",
         "alias": {
-          "0": "tracking",
-          "1": "implementation tracking",
-          "2": "progress",
-          "3": "blocker",
-          "4": "how implementation"
+          "0": "追蹤",
+          "1": "實施追蹤",
+          "2": "進度",
+          "3": "阻礙因素",
+          "4": "如何實施"
         }
       },
       "lifecycle_official_response": {
-        "title": "Official Responses",
-        "answer": "According to the current Initiative Lifecycle — Official Responses:\nPurpose: Record responses from relevant institutions or official bodies when they engage.\nInput: Published Initiative path, decision, and delivery context.\nOutput: Published Official Response records linked to the Initiative.\nAuthor role: May facilitate accurate presentation; must not fabricate institutional replies.\nParticipant role: Read official responses as part of the public record.\nAI Assistant role: Help clarify what an Official Response is; must not invent institutional statements.\nPublication meaning: Official Responses become part of the public accountability record.\nAuthor Mode applies: yes. Unpublished draft on this stage: yes. Formal publication event: yes.\nOn the STANDARD profile, the next stage is Public Impact.\nPUBLIC_CHOICE uses a shorter route: Initiative → Discussion → Collective Decision → Civic Archive. Stages that are not on that route are not steps of a Public Choice Initiative.\nThis knowledge explains the stage. Stage Intelligence instructions (separate) tell the Assistant how to help within Author Workspace drafting.",
+        "title": "官方回應",
+        "answer": "根據目前的提案生命週期 — 官方回應：\n目的：記錄相關機構或官方團體參與時的回應。\n輸入：已發布的提案路徑、決議與交付脈絡。\n輸出：連結至提案的已發布官方回應記錄。\n作者角色：可協助正確呈現；絕對不得捏造機構回覆。\n參與者角色：閱讀官方回應作為公開記錄的一部分。\nAI 助理角色：協助釐清什麼是官方回應；絕對不得發明機構聲明。\n發布意義：官方回應成為公開課責記錄的一部分。\n作者模式適用：是。此階段未發布的草稿：是。正式發布事件：是。\n在 STANDARD 設定檔中，下一個階段是公眾影響力。\nPUBLIC_CHOICE 使用較短的路徑：提案 → 討論 → 集體決議 → 公民檔案。未列於該路徑上的階段並非公眾選擇提案的步驟。\n這項知識解釋了此階段。階段智慧說明（獨立）指導助理如何在作者工作區草擬期間提供協助。",
         "alias": {
-          "0": "official response",
-          "1": "official responses",
-          "2": "institution response"
+          "0": "官方回應",
+          "1": "官方回應",
+          "2": "機構回應"
         }
       },
       "lifecycle_public_impact": {
-        "title": "Public Impact",
-        "answer": "According to the current Initiative Lifecycle — Public Impact:\nPurpose: Summarize delivered outcomes and remaining work using Tracking evidence.\nInput: Implementation Tracking evidence and related public records.\nOutput: Neutral Public Impact summary — outcomes with evidence vs remaining work.\nAuthor role: Publishes a non-promotional impact summary grounded in evidence.\nParticipant role: Assess claims against cited Tracking evidence.\nAI Assistant role: Help strengthen evidence links; popularity is not proof of impact.\nPublication meaning: Public Impact becomes the public outcomes record before Archive.\nAuthor Mode applies: yes. Unpublished draft on this stage: yes. Formal publication event: yes.\nOn the STANDARD profile, the next stage is Civic Archive.\nPUBLIC_CHOICE uses a shorter route: Initiative → Discussion → Collective Decision → Civic Archive. Stages that are not on that route are not steps of a Public Choice Initiative.\nThis knowledge explains the stage. Stage Intelligence instructions (separate) tell the Assistant how to help within Author Workspace drafting.",
+        "title": "公共影響",
+        "answer": "根據目前的倡議生命週期 — 公眾影響：\n目的：使用追蹤證據總結交付的成果與剩餘工作。\n輸入：實施追蹤證據與相關公共記錄。\n輸出：中立的公眾影響摘要 — 包含證據的成果與剩餘工作。\n作者角色：發布立足於證據的非宣傳性影響摘要。\nParticipant 角色：根據引用的追蹤證據評估主張。\nAI 助理角色：協助強化證據連結；受歡迎程度並非影響力的證明。\n發布含義：公眾影響在檔案庫之前成為公共成果記錄。\n作者模式適用：是。此階段有未發布的草案：是。正式發布事件：是。\n在 STANDARD 設定檔中，下一個階段是公民檔案庫。\nPUBLIC_CHOICE 使用較短的路徑：倡議 → 討論 → 集體決策 → 公民檔案庫。不在該路徑上的階段不是公眾選擇倡議的步驟。\n此知識解釋了該階段。階段智慧指令（獨立）告訴助理如何在作者工作區草擬中提供協助。",
         "alias": {
-          "0": "public impact",
-          "1": "outcomes",
-          "2": "impact summary"
+          "0": "公眾影響",
+          "1": "成果",
+          "2": "影響摘要"
         }
       },
       "civic_archive": {
-        "title": "Civic Archive",
-        "answer": "According to the current Initiative Lifecycle — Civic Archive:\nPurpose: Preserve lessons, knowledge contribution, and historical summary of completed Initiative work.\nInput: Prior published Lifecycle records and impact evidence.\nOutput: Archived knowledge contribution others can discover and learn from.\nAuthor role: Contributes an accurate Archive summary without rewriting earlier published facts.\nParticipant role: Consult Archive as learning material for future Initiatives.\nAI Assistant role: Help summarize lessons without inventing Archive contents that were never published.\nPublication meaning: Archive preserves public learning; it is not a place to hide failures or invent success.\nAuthor Mode applies: yes. Unpublished draft on this stage: yes. Formal publication event: yes.\nOn the STANDARD profile, this is the last stage.\nPUBLIC_CHOICE uses a shorter route: Initiative → Discussion → Collective Decision → Civic Archive. Stages that are not on that route are not steps of a Public Choice Initiative.\nThis knowledge explains the stage. Stage Intelligence instructions (separate) tell the Assistant how to help within Author Workspace drafting.",
+        "title": "公民檔案",
+        "answer": "根據當前的倡議生命週期 — 公民檔案：\n目的：保存已完成倡議工作的教訓、知識貢獻與歷史摘要。\n輸入：先前發布的生命週期記錄與影響力證據。\n輸出：供他人探索與學習的歸檔知識貢獻。\n作者角色：貢獻準確的檔案摘要，而不重寫早期發布的事實。\n參與者角色：查閱檔案作為未來倡議的學習資料。\nAI 助理角色：協助總結教訓，而不虛構從未發布的檔案內容。\n發布意義：檔案保存公眾學習成果；這不是掩飾失敗或捏造成功的地方。\n作者模式適用：是。此階段未發布的草稿：是。正式發布事件：是。\n在標準個人檔案上，這是最後一個階段。\nPUBLIC_CHOICE 使用較短的路徑：倡議 → 討論 → 集體決策 → 公民檔案。不在該路徑上的階段不是公眾選擇倡議的步驟。\n這些知識解釋了該階段。階段智慧說明（獨立的）告訴助理如何在作者工作空間草擬時提供協助。",
         "alias": {
-          "0": "civic archive",
-          "1": "archive",
-          "2": "lessons",
-          "3": "historical summary"
+          "0": "公民檔案館",
+          "1": "檔案館",
+          "2": "教訓",
+          "3": "歷史摘要"
         }
       },
       "participation_representative": {
-        "title": "Representative participation",
-        "answer": "Representative participation on Humanity Union includes Support / Do Not Support signals, Petition signatures, and related public statistics involving Participants, Members, and Visitors where allowed.\nThese are indicators of civic interest and platform participation.\nFormal Collective Decision voting is a distinct Lifecycle action with its own eligibility rules — do not conflate Petition signatures or Support signals with Collective Decision votes.\nCanonical Petition principle: Petition statistics represent public participation on the Humanity Union platform. They are indicators of civic interest and support, not an official governmental or legally binding vote.",
+        "title": "代表性參與",
+        "answer": "Humanity Union 上的代表性參與包括支援 / 不支援訊號、Petition 簽署，以及在允許的情況下涉及 Participant、Member 和訪客的相關公眾統計資料。\n這些是公民興趣和平臺參與的指標。\n正式的 Collective Decision 投票是具有自身資格規則的獨特生命週期動作——切勿將 Petition 簽署或支援訊號與 Collective Decision 投票混為一談。\n規範性 Petition 原則：Petition 統計資料代表了 Humanity Union 平臺上的公眾參與。它們是公民興趣和支援的指標，而非官方政府或具法律約束力的投票。",
         "alias": {
-          "0": "support",
-          "1": "do not support",
-          "2": "signature",
-          "3": "signatures",
-          "4": "visitors",
-          "5": "representative statistics",
-          "6": "formal participation",
-          "7": "non-binding",
-          "8": "binding vote"
+          "0": "支持",
+          "1": "不支持",
+          "2": "連署",
+          "3": "連署",
+          "4": "訪客",
+          "5": "代表性統計",
+          "6": "正式參與",
+          "7": "非約束性",
+          "8": "具約束力投票"
         }
       },
       "blog_publishing": {
-        "title": "Humanity Union Blog",
-        "answer": "The Humanity Union Blog is the Publishing Domain for authored publications and perspectives.\nIt is not the Knowledge Center: Knowledge holds structured educational resources; Blog holds authored publications.\nPublic Blog routes are /blog and /blog/{slug}. Publishing is /workspace/publishing. Author applications start at /workspace/authoring.\nSeed categories are Conscious Existence, Human Security, and Our Life. Those ids are stable. Display names and slugs can be edited, and further categories can exist in storage. Do not describe the seed list as a closed permanent set.\nCategory guidance on the author application is an interest signal, not a limit on later publication topics.\nPublishing workflow for Authors: create a draft, edit it, then submit for review. Editors review from Editorial Review.\nTrusted Authors may publish accepted content directly unless Safety requires review.\nA public profile lists an author's publicly visible publications when that author has them.\nThe owner of a never-published draft can discard it. Discard deletes that unpublished draft.\nIn the publication editor, the Humanity Union Assistant may suggest title, wording, structure, SEO, and social preview text.\nSuggestions require explicit Author Apply, Replace, or Dismiss. The Assistant never silently rewrites, saves, submits, or publishes.\nSafety cannot be bypassed. The Assistant never publishes, approves, or grants Author rights.",
+        "title": "Humanity Union 部落格",
+        "answer": "Humanity Union 部落格是已撰寫出版品與觀點的出版領域。\n它不是知識中心：知識保存結構化的教育資源；部落格保存已撰寫的出版品。\n公開的部落格路徑是 /blog 與 /blog/{slug}。發布是 /workspace/publishing。作者申請從 /workspace/authoring 開始。\n初始分類是有意識的存在、人類安全，以及我們的生活。這些識別碼是穩定的。顯示名稱與代稱可以編輯，儲存中也可以有其他分類。不要把初始清單說成封閉的永久集合。\n作者申請上的分類指引是興趣訊號，不是對日後出版主題的限制。\n作者的發布流程：建立草稿、編輯，然後送交審查。編輯從編輯審查進行審查。\n受信任作者可以直接發布已接受的內容，除非安全要求審查。\n公開個人檔案會列出該作者已公開可見的出版品。\n從未發布過的草稿，其擁有者可以捨棄它。捨棄會刪除那份未發布的草稿。\n在出版編輯器中，Humanity Union 助理可以建議標題、措辭、結構、搜尋顯示，以及社群預覽文字。\n建議需要作者明確套用、取代或關閉。助理絕不會默默改寫、儲存、送出或發布。\n安全不能被繞過。助理絕不會發布、核准，或授予作者權利。",
         "alias": {
-          "0": "blog",
-          "1": "public blog",
-          "2": "read the blog",
-          "3": "become an author",
-          "4": "publication",
-          "5": "publications",
-          "6": "authoring",
-          "7": "conscious existence",
-          "8": "human security",
-          "9": "our life",
-          "10": "publishing"
+          "0": "部落格",
+          "1": "公開部落格",
+          "2": "閱讀部落格",
+          "3": "成為作者",
+          "4": "出版物",
+          "5": "出版物",
+          "6": "撰寫",
+          "7": "意識存在",
+          "8": "人類安全",
+          "9": "我們的人生",
+          "10": "發布"
         },
         "create_publication_draft": {
-          "precondition": "Sign in before taking this action. The explanation itself does not perform it.",
+          "precondition": "請先登入再執行此操作。說明本身並不會執行它。",
           "step": {
-            "0": "Open Workspace and choose Publishing.",
-            "1": "Create a draft, edit it, and save it from the publishing workspace.",
-            "2": "Submit the draft for review, or publish it when Trusted Author rules and Safety allow."
+            "0": "開啟 Workspace 並選擇「發布」。",
+            "1": "建立草稿、進行編輯，並從發布 Workspace 儲存。",
+            "2": "提交草稿以供審查，或在符合信任作者規則與安全規範時發布。"
           },
-          "result": "A draft exists in Publishing. A published post can appear on the public Blog and on the author's public profile when it is publicly visible.",
+          "result": "「發布」中會存在一個草稿。當已發布的文章公開可見時，它可能會出現在公開的 Blog 與作者的公開個人檔案上。",
           "restriction": {
-            "0": "The Assistant may suggest title, wording, structure, SEO, and social preview text.",
-            "1": "Suggestions stay out of the stored draft until the author applies them.",
-            "2": "The Assistant does not publish, submit, or delete the draft."
+            "0": "Assistant 可能會建議標題、措辭、結構、SEO 以及社群預覽文字。",
+            "1": "在作者套用之前，這些建議不會進入已儲存的草稿中。",
+            "2": "Assistant 不會發布、提交或刪除草稿。"
           }
         },
         "discard_never_published_draft": {
-          "precondition": "Sign in before taking this action. The explanation itself does not perform it.",
+          "precondition": "執行此動作前請先登入。說明文字本身不會執行此動作。",
           "step": {
-            "0": "Open the never-published draft in Publishing.",
-            "1": "Discard that draft. The action deletes an unpublished draft."
+            "0": "在「發布」中打開從未發布的草稿。",
+            "1": "放棄該草稿。此操作會刪除未發布的草稿。"
           },
-          "result": "The never-published draft is deleted.",
+          "result": "從未發布的草稿將被刪除。",
           "restriction": {
-            "0": "Discard applies to an unpublished draft owned by the participant.",
-            "1": "This is not a description of unpublishing a post that has already been public."
+            "0": "放棄動作僅適用於 Participant 所擁有且尚未發布的草稿。",
+            "1": "這並非取消發布已公開貼文的說明。"
           }
         },
         "read_public_blog": {
-          "precondition": "The explanation is available to visitors and signed-in participants. The screen still applies its own sign-in rule.",
+          "precondition": "該說明可供訪客與已登入的參與者檢視。該畫面仍適用其自身的登入規則。",
           "step": {
-            "0": "Anyone can read public Blog publications at /blog and /blog/{slug} without an account. Posting a comment requires signing in.",
-            "1": "The Blog presents ideas, reflections, and perspectives from Humanity Union authors. It is separate from the Knowledge Center at /knowledge.",
-            "2": "To write for the Blog, sign in and apply at /workspace/authoring. Publishing stays in the signed-in workspace."
+            "0": "任何人都可以閱讀公開的部落格出版物，網址為 /blog 和 /blog/{slug}，無需帳戶。張貼留言需要登入。",
+            "1": "該部落格呈現來自 Humanity Union 作者的想法、反思與觀點。它與位於 /knowledge 的知識中心分開。",
+            "2": "若要為部落格撰寫文章，請登入並在 /workspace/authoring 申請。發布功能保留在已登入的工作區中。"
           },
-          "result": "Visitors can read the public Blog. Drafting and publishing require an approved Author who is signed in.",
+          "result": "訪客可以閱讀公開的部落格。起草與發布需要已登入且獲批准的作者。",
           "restriction": {
-            "0": "The Assistant does not approve an application, publish a post, or grant Author.",
-            "1": "Reading the public Blog does not open Publishing or Editorial Review."
+            "0": "助理不會批准申請、發布貼文或授予作者身分。",
+            "1": "閱讀公開的部落格不會開啟「發布」或「編輯審查」。"
           }
         }
       },
       "blog_author_access": {
-        "title": "Blog Author Access",
-        "answer": "Author is a capability of Participant — not a separate identity.\nCapability chain: Participant → Author Applicant → Author → Trusted Author → Editor → Administrator.\nTo become a Blog Author, a signed-in Participant opens Workspace → Become an Author (/workspace/authoring), reads the welcome guidance, selects preferred categories (interest only), and submits a short application (motivation, topics, optional previous writing link, agreement to Safety and publishing standards).\nThe form actions are Submit application and, after changes are requested, Resubmit application.\nApplication statuses: submitted, under_review, changes_requested, approved, declined.\nDuplicate active applications are blocked. Participant identity is always resolved server-side from the session.\nApproved applications grant the Author capability. Workspace then offers Publishing at /workspace/publishing.\nTrusted Authors may publish their own accepted content directly unless Safety requires review.\nEditors open Editorial Review at /workspace/editorial. That review surface is available now.\nThe Assistant must never approve an application, grant capability, publish content, or override Editor review.",
+        "title": "Blog Author 存取權限",
+        "answer": "「作者」是參與者的一項能力，而非獨立身分。\n能力鏈：參與者 → 作者申請人 → 作者 → 受信任作者 → 編輯 → 管理員。\n若要成為部落格作者，已登入的參與者請前往工作區 → 成為作者 (/workspace/authoring)，閱讀歡迎指南，選擇偏好的分類（僅作為興趣訊號），並提交簡短申請（動機、主題、選填的過往寫作連結，以及同意安全與發布標準）。\n表單動作是提交申請；若被要求修改，則是重新提交申請。\n申請狀態：submitted、under_review、changes_requested、approved、declined。\n重複的有效申請會被阻擋。參與者身分一律在伺服器端從工作階段解析。\n核准的申請會賦予作者能力。隨後，工作區會在 /workspace/publishing 提供發布。\n受信任作者可以直接發布自己已被接受的內容，除非安全要求審查。\n編輯請前往 /workspace/editorial 開啟編輯審查。該審查介面現已可用。\n助理絕不能核准申請、授予能力、發布內容，或推翻編輯的審查。",
         "alias": {
-          "0": "become an author",
-          "1": "author application",
-          "2": "blog author",
-          "3": "trusted author",
-          "4": "editor",
-          "5": "administrator",
-          "6": "author applicant",
-          "7": "under review",
-          "8": "publishing permissions",
-          "9": "how can i become",
-          "10": "write for the blog",
-          "11": "write about"
+          "0": "成為作者",
+          "1": "作者申請",
+          "2": "部落格作者",
+          "3": "受信任的作者",
+          "4": "編輯",
+          "5": "管理員",
+          "6": "作者申請人",
+          "7": "審核中",
+          "8": "發布權限",
+          "9": "我該如何成為",
+          "10": "為部落格撰文",
+          "11": "撰寫關於"
         },
         "apply_for_blog_author": {
-          "precondition": "Sign in before taking this action. The explanation itself does not perform it.",
+          "precondition": "請先登入再執行此動作。說明本身無法執行此動作。",
           "step": {
-            "0": "Sign in.",
-            "1": "Open Workspace and choose Become an Author, which opens /workspace/authoring.",
-            "2": "Write the motivation and topics, optionally add previous writing, select at least one preferred category as an interest signal, and agree to Safety and publishing standards.",
-            "3": "Choose Submit application. If changes are requested, update the application and choose Resubmit application."
+            "0": "登入。",
+            "1": "開啟 Workspace 並選擇「成為作者」，這將會開啟 /workspace/authoring。",
+            "2": "填寫動機與主題，可選擇性地新增過往寫作作品，至少選擇一個偏好類別作為興趣信號，並同意安全性與發布標準。",
+            "3": "選擇「提交申請」。若要求修改，請更新申請內容並選擇「重新提交申請」。"
           },
-          "result": "The application is submitted. Statuses include submitted, under_review, changes_requested, approved, and declined. Approval opens Publishing.",
+          "result": "申請已提交。狀態包括 submitted、under_review、changes_requested、approved 及 declined。核准後開放發布。",
           "restriction": {
-            "0": "An active application blocks a duplicate application.",
-            "1": "Preferred categories do not restrict later publication topics.",
-            "2": "The Assistant cannot approve the application or grant Author.",
-            "3": "An Author grant can be blocked; publishing changes are denied while that block is in effect."
+            "0": "已有有效申請時，將阻擋重複申請。",
+            "1": "偏好的分類不會限制未來的發布主題。",
+            "2": "Assistant 無法核准申請或授予作者身分。",
+            "3": "作者權限可能會被封鎖；在此封鎖生效期間，發布變更將被拒絕。"
           }
         }
       }
     },
     "fact": {
       "participant_member": {
-        "foundational_identity": "Canonical terminology: Participant is the universal foundational actor identity on Humanity Union.",
-        "ordinary_tools": "A signed-in Participant may use Workspace tools, join Discussions, support Initiatives, accept Commitments, and collaborate when invited. Membership is not a prerequisite for ordinary participation.",
-        "member_status": "Member is a voluntary Membership status within the Participant identity. Membership supports the civic platform; it does not change voting power and must never be described as a prerequisite for basic civic actions.",
-        "separate_from_author": "Membership application is a separate flow from Blog Author application. See the membership module.",
-        "visitor_boundary": "Visitors may view many public surfaces; authenticated identity is required for personal Workspace context and Assistant sessions that use personal context.",
-        "participant_first_language": "Always use Participant-first language."
+        "foundational_identity": "標準規範術語：參與者是 Humanity Union 上的普遍基礎行動者身分。",
+        "ordinary_tools": "已登入的參與者可以使用 Workspace 工具、參與「討論」、支持「倡議」、接受「實施承諾」，並在受邀時進行協作。「會籍」並非參與日常活動的先決條件。",
+        "member_status": "「成員」是「參與者」身份中具備的一種志願性「會籍」狀態。「會籍」為公民平台提供支持；它不會改變投票權，且絕不能被描述為進行基本公民行動的必要先決條件。",
+        "separate_from_author": "「會籍」申請與「部落格作者」申請是兩個獨立的流程。請參閱會籍模組。",
+        "visitor_boundary": "訪客可以瀏覽許多公開頁面；但個人 Workspace 內容以及使用個人背景資訊的「助理」工作階段，則需要經過身份驗證。",
+        "participant_first_language": "始終使用以「參與者」為優先的語言表達。"
       },
       "membership": {
-        "voluntary_support": "Membership is voluntary support for the civic platform. It is not required for ordinary participation and it does not change voting power.",
-        "draft_then_submit": "A signed-in participant with a confirmed email can apply at /membership. The application can be saved as a draft and then submitted.",
-        "contribution_page": "The submitted state asks the participant to complete the Membership Contribution on that page.",
-        "separate_author_route": "This flow is separate from the Blog Author application at /workspace/authoring.",
-        "sign_in": "Sign in and confirm email before starting the application.",
-        "open_page": "Open Membership at /membership.",
-        "complete_application": "Complete the voluntary Membership application, including the declaration that Membership does not change voting power.",
-        "contribution_step": "Submit the application, then complete the Membership Contribution described on the page.",
-        "submitted_result": "The application is submitted. The page says the contribution step follows submission to become a Member.",
-        "not_blog_author": "Membership is not Blog Author access.",
-        "voting_power": "Membership does not change voting power.",
-        "not_required_for_participation": "Ordinary Initiative participation does not require Membership."
+        "voluntary_support": "會籍是對公民平臺的自願支持。一般參與並非強制要求此身分，且它不會改變投票權。",
+        "draft_then_submit": "已登入且電子郵件經過確認的參與者可以在 /membership 進行申請。申請可以先儲存為草稿，然後再提交。",
+        "contribution_page": "已提交的狀態會要求參與者在該頁面上完成Membership貢獻。",
+        "separate_author_route": "此流程與位於 /workspace/authoring 的部落格作者申請分開。",
+        "sign_in": "請在開始申請前登入並確認電子郵件。",
+        "open_page": "請至 /membership 開啟 Membership。",
+        "complete_application": "完成自願性會籍申請，包含聲明會籍不會改變投票權的宣告。",
+        "contribution_step": "提交申請，然後完成頁面上所描述的Membership貢獻。",
+        "submitted_result": "申請已送出。頁面顯示送出後將進行貢獻步驟以成為會員。",
+        "not_blog_author": "Membership 並不等同於Blog作者存取權限。",
+        "voting_power": "會籍不會改變投票權。",
+        "not_required_for_participation": "一般的Initiative參與並不需要 Membership。"
       },
       "public_choice": {
-        "purpose": "Approved purpose: Public Choice is a civic participation tool that can serve as a dynamic indicator of public trust by allowing people to express, change, or withdraw their support within the applicable voting rules.",
-        "not_population_measure": "That purpose is not a claim that a result measures the entire population or constitutes a governmental election.",
-        "lifecycle_route": "Public Choice is a Lifecycle profile. Its route is Initiative, Discussion, Collective Decision, and Civic Archive. Result is the Collective Decision projection.",
-        "candidates": "Candidates are presented on the published election. Registered participants can add candidates after publication. The current ballot asks for one candidate.",
-        "voting_period": "The author establishes the voting period. It may be short-term or long-term. During that period, eligible people can express, change, or withdraw support for a candidate or individual. That changing support is a dynamic indicator of current public support.",
-        "open_window": "Voting is accepted only while the Collective Decision status is open and the time is inside the author's voting period.",
-        "results_disclaimer": "The results disclaimer says these are community voting results, not official election results, statistically representative polling, or government-certified results.",
-        "visitor_vote_not_merged": "Visitors can vote on PUBLIC_CHOICE. A visitor vote is not automatically merged into a later participant account.",
-        "candidate_display": "Candidate presentation follows the election and its voting period. It is not a separate author-configured display timer. Candidates remain visible after voting closes, and closed results still show ranked candidates, subject to results retention.",
-        "results_retention": "After voting closes, detailed results stay for 72 hours. When that retention ends, the election page says the temporary results period has ended and detailed election data has been removed.",
-        "open_vote": "Open a Public Choice Initiative and its Collective Decision, shown to participants as the vote and result.",
-        "cast_during_window": "Cast a vote while the Collective Decision is open and the current time is inside its opened and closes window.",
-        "select_change_recall": "On the current candidate election, select one candidate. Use Change vote to replace the choice, or Recall to clear it.",
-        "vote_recorded": "The current vote is recorded, changed, or recalled. A recalled vote is no longer the effective vote.",
-        "visitor_path": "Visitor voting is available on PUBLIC_CHOICE. It is not the STANDARD Collective Decision path.",
-        "eligibility": "A signed-in voter must be an active participant. PUBLIC_CHOICE Select and Recall do not require a Participation Area. Membership does not change voting power.",
-        "window_and_block": "Votes are refused before the window opens, after it closes, and while an administrative block is in effect. The block itself is not a participant procedure.",
-        "one_candidate": "New Public Choice elections use one-candidate selection. Older support-or-oppose questions remain readable and are not the current creation path.",
-        "not_official_election": "Results are community voting results. They are not official election results, statistically representative polling, or government-certified results.",
-        "recall_meaning": "Recall is the participant-facing withdrawal of the current vote. It is not a Petition signature withdrawal.",
-        "assistant_cannot_vote": "The Assistant never casts, changes, or recalls a vote."
+        "purpose": "核准用途：公眾選擇是一項公民參與工具，可透過允許人們在適用的投票規則內表達、更改或撤回其支持，作為公眾信任的動態指標。",
+        "not_population_measure": "該目的並非聲稱某個結果代表了全體人口，亦不構成政府選舉。",
+        "lifecycle_route": "公眾選擇是一個生命週期設定檔。其路徑為：倡議、討論、集體決策與公民檔案庫。結果即為集體決策投影。",
+        "candidates": "候選人會在已發布的選舉中呈現。已註冊的參與者可以在發布後新增候選人。目前的選票要求選擇一位候選人。",
+        "voting_period": "作者會設定投票期間。它可以是短期的或長期的。在此期間，符合資格的人員可以表達、變更或撤回對某位候選人或個人的支持。這種變動的支持度是當前民意支持度的動態指標。",
+        "open_window": "僅在集體決策狀態為開啟且時間位於作者設定的投票期間內時才接受投票。",
+        "results_disclaimer": "結果免責聲明表明，這些是社群投票結果，並非官方選舉結果、具統計代表性的民意調查或政府認證的結果。",
+        "visitor_vote_not_merged": "訪客可以在 PUBLIC_CHOICE 上投票。訪客的投票不會自動合併到隨後建立的參與者帳號中。",
+        "candidate_display": "候選人呈現方式遵循選舉及其投票期間。這不是由作者設定的獨立顯示計時器。在投票結束後，候選人仍會保持可見，且結束後的結果仍會顯示排名的候選人，惟須遵守結果保留規定。",
+        "results_retention": "投票結束後，詳細結果將保留 72 小時。當該保留期結束時，選舉頁面會顯示臨時結果期間已結束，且詳細的選舉資料已被移除。",
+        "open_vote": "開啟一項公眾選擇倡議及其集體決策，向參與者顯示為投票和結果。",
+        "cast_during_window": "在集體決策開放且當前時間在其開放與關閉視窗內時投下一票。",
+        "select_change_recall": "在目前的候選人選舉中，請選擇一位候選人。使用「變更投票」來替換選擇，或使用「撤回」來清除它。",
+        "vote_recorded": "目前的投票會被記錄、變更或撤回。已被撤回的投票不再是有效的投票。",
+        "visitor_path": "訪客投票適用於 PUBLIC_CHOICE。這不是標準的集體決策途徑。",
+        "eligibility": "已登入的投票者必須是活躍參與者。PUBLIC_CHOICE「選擇與罷免」不需要參與區域。會籍不會改變投票權力。",
+        "window_and_block": "投票視窗開啟之前、關閉之後以及行政封鎖生效期間，系統都會拒絕投票。封鎖本身並不是參與者的程序。",
+        "one_candidate": "新的公眾選擇選舉採用單一候選人選擇。較舊的支持或反對問題仍然可讀，但已非目前的建立路徑。",
+        "not_official_election": "結果為社群投票結果。它們並非官方選舉結果、具統計代表性的民意調查，或是政府認證的結果。",
+        "recall_meaning": "撤回是指參與者對當前投票的撤回。這不是請願書的簽署撤回。",
+        "assistant_cannot_vote": "助理絕不會投下、更改或撤回任何投票。"
       },
       "volunteer": {
-        "public_page": "Volunteer is a public page at /volunteer. Its lead invites people to take action toward a kinder, safer, and fairer tomorrow.",
-        "not_appointment": "It is not a Representative appointment and it is not Membership.",
-        "open_page": "Open Volunteer at /volunteer.",
-        "offered_action": "Read how to take part. Create Initiative is one offered action.",
-        "page_result": "The visitor sees the public Volunteer page.",
-        "no_authority": "Volunteering does not grant legal authority, employment, funding, or administrator permissions."
+        "public_page": "Volunteer是位於 /volunteer 的公開頁面。其導言邀請人們採取行動，邁向更美好、更安全、更公平的明天。",
+        "not_appointment": "這不是代表任命，也不是Membership。",
+        "open_page": "開啟Volunteer於 /volunteer。",
+        "offered_action": "瞭解如何參與。建立Initiative是其中一項提供的行動。",
+        "page_result": "訪客會看到公開的Volunteer頁面。",
+        "no_authority": "志願服務不賦予任何法律權力、僱用關係、資金或管理員權限。"
       },
       "regional_program": {
-        "application_page": "The public page at /regional-program is the Regional Development Program. The application on that page is the Regional Representative application.",
-        "status_ids": "A signed-in participant can draft, submit, and withdraw an application. Statuses include draft, submitted, under_review, information_requested, approved, rejected, and withdrawn.",
-        "message_resolver": "Open Messages resolves the existing administrator-participant conversation for that relationship. The resolver does not create a conversation, and it does not create a separate conversation for each application. If no authorized conversation exists, the control is not available.",
-        "internal_designation": "Platform approval is an internal designation. It is separate from any later legal appointment.",
-        "open_application": "Sign in with a confirmed email and open the Regional Development Program at /regional-program.",
-        "submit_application": "Start a Regional Representative application, save a draft if needed, then choose Submit application.",
-        "open_messages": "Open Messages only when the application already shows a conversation. That control opens the existing administrator-participant conversation. It does not create a new conversation for the application.",
-        "withdraw": "Withdraw is available for an application that can still be withdrawn.",
-        "statuses": "The application moves through draft, submitted, under review, more information requested, approved, rejected, or withdrawn.",
-        "funding_not_commitment": "A requested funding amount is not an approved commitment.",
-        "message_delivery": "Message delivery is not guaranteed.",
-        "one_active": "One active application is kept for a participant and country.",
-        "internal_role": "When there is ongoing activity, Humanity Union Society may approve a team and a regional coordinator as an internal platform role. That approval is not a legal appointment, employment, or grant of organizational authority.",
-        "public_purpose": "The Regional Development Program at /regional-program invites people to introduce Humanity Union in their country, build a local community, and help turn ideas into results.",
-        "public_eligibility": "The program page describes participation as open to everyone and based on responsibility, including voluntary participation and equal opportunities.",
-        "public_opportunities": "Participation can include uniting people, supporting civic education, supporting civic initiatives, and building partnerships with universities, researchers, nonprofit organizations, and local communities.",
-        "public_get_involved": "Open /regional-program and choose Join the Program. A visitor who is not signed in is asked to sign in, and the application opens after the email is confirmed. People can also start by volunteering at /volunteer.",
-        "public_next_step": "The visitor can read how to take part. Applying is available after sign-in and does not itself appoint anyone."
+        "application_page": "位於 /regional-program 的公開頁面是區域發展計畫。該頁面上的申請是區域代表申請。",
+        "status_ids": "已登入的 Participant 可以草擬、提交和撤回申請。狀態包含 draft、submitted、under_review、information_requested、approved、rejected 以及 withdrawn。",
+        "message_resolver": "「公開訊息」會解析該關係現有的管理員與參與者對話。此解析器不會建立對話，也不會為每個申請建立單獨的對話。如果不存在已授權的對話，則該控制項將無法使用。",
+        "internal_designation": "平台批准是一項內部指定。它與任何後續的法律任命無關。",
+        "open_application": "請使用已驗證的電子郵件登入，並開啟「區域發展計畫」於 /regional-program。",
+        "submit_application": "開始填寫區域代表申請，必要時可儲存草擬，然後選擇「提交申請」。",
+        "open_messages": "只有在申請已顯示對話記錄時才能開啟「訊息」。該控制項會開啟現有的管理員與參與者對話，並不會為該申請建立新的對話。",
+        "withdraw": "「撤回」適用於仍可被撤回的申請。",
+        "statuses": "申請會依序經歷草擬、已提交、審查中、要求更多資訊、已核准、已拒絕或已撤回。",
+        "funding_not_commitment": "要求的資金金額不代表已批准的承諾。",
+        "message_delivery": "不保證訊息送達。",
+        "one_active": "每位參與者和國家僅保留一份有效申請。",
+        "internal_role": "當有持續的活動時，Humanity Union Society 可能會批准一個團隊和一個地區協調員作為內部平台角色。該批准不是法律任命、僱用或組織授權的授予。",
+        "public_purpose": "區域發展計畫於 /regional-program 邀請人們在其國家中介紹 Humanity Union、建立本地社區，並協助將點子轉化為成果。",
+        "public_eligibility": "計畫頁面說明參與對象對所有人開放，並以責任為基礎，包含志願參與和平等機會。",
+        "public_opportunities": "參與可以包括凝聚民眾、支援公民教育、支援公民 Initiative，以及與大學、研究人員、非營利組織和當地社區建立夥伴關係。",
+        "public_get_involved": "開啟 /regional-program 並選擇「加入計畫」。未登入的訪客將被要求登入，申請表會在電子郵件驗證後開啟。人們也可以透過在 /volunteer 進行志願服務來開始。",
+        "public_next_step": "訪客可以閱讀如何參與。登入後即可進行申請，申請本身並不代表任命任何人。"
       },
       "initiatives": {
-        "civic_root": "An Initiative is the sole canonical civic root on Humanity Union. Lifecycle artifacts require valid Initiative ancestry.",
-        "create_locations": "A signed-in participant creates one at /initiatives/create or from Start New Initiative in Workspace Initiatives. The form is embedded on those pages.",
-        "route_choice": "The form asks for a Standard Initiative or a Public Choice route before Save Draft or Publish Initiative.",
-        "steward_owns_draft": "The Author (steward) owns drafting responsibility for Author Workspace content.",
-        "private_until_publish": "Draft work remains private until the Author publishes. Publish makes a version publicly visible and starts public consequences for that stage.",
-        "public_presentation": "Public Initiatives may show Discussion, support signals, cover media, Active Allies, and Lifecycle stage results according to publication state.",
-        "presentation_boundaries": "Public/private presentation boundaries: Author Workspace is private drafting; Public Preview inspects public appearance; Public Viewer shows published results. Allies do not receive Author Workspace editing controls.",
-        "open_form": "Sign in. Open Create New Initiative at /initiatives/create, or open Start New Initiative on Workspace Initiatives at /workspace/initiatives. Both show the same embedded form.",
-        "choose_route": "Enter a title and short description, then choose a Lifecycle route: Standard Initiative or Public Choice.",
-        "public_choice_country": "Public Choice requires a country. A news article can be attached when the create link includes that article, and it can be removed before publication.",
-        "save_or_publish": "Choose Save Draft to keep a private draft, or Publish Initiative to create the draft if needed and publish it.",
-        "similar_notice": "If similar Initiatives are found, review them and continue only if you still want to publish. The overlap notice does not block creation.",
-        "draft_or_published": "A saved draft stays with the steward. A published Initiative opens at /initiatives/public/{initiativeId}#manage.",
-        "visitor_sign_in": "A visitor who is not signed in sees Log in and Create account, with a return to /initiatives/create.",
-        "no_other_route": "There is no separate creation route beyond /initiatives/create and the embedded Workspace form.",
-        "assistant_never_creates": "The Assistant never creates or publishes an Initiative."
+        "civic_root": "Initiative 是 Humanity Union 上唯一的標準公民根目錄。生命週期產出物需要有效的 Initiative 祖源。",
+        "create_locations": "已登入的 Participant 可以建立於 /initiatives/create，或透過 Workspace Initiatives 中的「開始新 Initiative」。該表單已嵌入這些頁面中。",
+        "route_choice": "表單會在「儲存草案」或「發佈提案」之前，要求選擇「標準提案」或「公眾選擇」路徑。",
+        "steward_owns_draft": "作者（管理者）負責作者工作區內容的草擬責任。",
+        "private_until_publish": "在作者發布之前，草稿工作會保持私密狀態。發布會使某個版本公開可见，並為該階段啟動公開後果。",
+        "public_presentation": "公開 Initiative 根據發布狀態，可能會顯示 Discussion、支持訊號、封面媒體、Active Allies 以及生命週期階段結果。",
+        "presentation_boundaries": "公開/私人呈現邊界：作者 Workspace 為私人草稿；Public Preview 可檢查公開外觀；Public Viewer 則顯示已發布的結果。Active Allies 不會獲得作者 Workspace 的編輯控制權。",
+        "open_form": "請登入。在 /initiatives/create 開啟「建立新 Initiative」，或在 Workspace Initiatives 上開啟「開始新 Initiative」，網址為 /workspace/initiatives。兩者都會顯示相同的內嵌表單。",
+        "choose_route": "輸入標題和簡短描述，然後選擇一個生命週期路徑：標準 Initiative 或公共選擇。",
+        "public_choice_country": "Public Choice 需要指定國家。當建立連結包含新聞文章時，可以附上該文章，並可在發布前将其移除。",
+        "save_or_publish": "選擇「儲存草案」以保留私人草案，或選擇「發佈提案」以在需要時建立草案並將其發佈。",
+        "similar_notice": "如果找到相似的提案，請進行檢閱，並且只有在您仍想發佈時才繼續。重複性質的通知不會阻止建立程序。",
+        "draft_or_published": "已儲存的草稿會保留給 steward。已發布的 Initiative 開啟於 /initiatives/public/{initiativeId}#manage。",
+        "visitor_sign_in": "尚未登入的訪客會看到「登入」與「建立帳號」，並附有返回 /initiatives/create 的連結。",
+        "no_other_route": "除 /initiatives/create 與內嵌的 Workspace 表單外，沒有其他獨立的建立途徑。",
+        "assistant_never_creates": "Assistant 從不建立或發布 Initiative。"
       },
       "lifecycle_petition": {
-        "purpose": "According to the current Initiative Lifecycle — Petition: Purpose: Gather public expressions of support. An Initiative may hold more than one Petition, within the slot limit.",
-        "input": "Input: A working draft, then a published Petition with a stable Petition identity.",
-        "output": "Output: A published Petition with signatures. Withdrawn signatures are not counted as active signatures.",
-        "author_role": "Author role: Creates a working draft and publishes it through the Petition slot. Publication keeps that slot permanently. Deleting a draft releases its slot.",
-        "one_signature": "Participant role: A participant may sign an open Petition once. Withdraw Signature is available while the Petition stays open and its withdrawal policy permits withdrawal.",
-        "assistant_role": "AI Assistant role: Help clarify the request and unsupported claims; never forge or withdraw signatures.",
-        "slot_limit": "Publication meaning: An Initiative can hold at most 3 Petition slots, shared by working drafts, publications in progress, and published Petitions. A published Petition keeps its petition id and its slot. Only Draft or Ready Petitions can be edited. Initiative and decision identity are fixed once the Petition exists. Traceability is stored once and is not recomputed. Signatures are separate records: while the Petition is Open, a participant has one signature, and Withdraw Signature marks it Withdrawn instead of deleting the record. Active signature counts omit withdrawn signatures.",
-        "not_binding_vote": "Petition statistics represent public participation on the Humanity Union platform. They are indicators of civic interest and support, not an official governmental or legally binding vote. A revision reference on a Petition is version history, not a Lifecycle route stage.",
-        "author_mode": "Author Mode applies: yes. Unpublished draft on this stage: yes. Formal publication event: yes.",
-        "next_stage": "On the STANDARD profile, the next stage is Decision Session.",
-        "public_choice_boundary": "PUBLIC_CHOICE uses a shorter route: Initiative → Discussion → Collective Decision → Civic Archive. Stages that are not on that route are not steps of a Public Choice Initiative.",
-        "explanation_boundary": "This knowledge explains the stage. Stage Intelligence instructions (separate) tell the Assistant how to help within Author Workspace drafting."
+        "purpose": "根據當前的倡議生命週期 — 請願：目的：收集公眾的支持表態。一項倡議在名額限制內可以舉辦多於一份請願書。",
+        "input": "輸入：一份工作草稿，接著是具有穩定請願（Petition）身分的已發布請願。",
+        "output": "輸出：一份已發布且包含連署的請願書。已撤回的連署不計入有效連署。",
+        "author_role": "作者角色：建立工作草稿並透過請願槽（Petition slot）發布。發布會永久保留該槽位。刪除草稿會釋放其槽位。",
+        "one_signature": "參與者角色：參與者可以對一份公開的請願書連署一次。「撤回連署」功能在請願書保持開放且其撤回政策允許撤回時可以使用。",
+        "assistant_role": "AI 助理角色：協助釐清請求與不受支持的聲明；絕不偽造或撤回連署。",
+        "slot_limit": "發布含義：一項倡議最多可容納 3 個請願名額，由工作草案、進行中的發布以及已發布的請願書共享。已發布的請願書保留其請願 ID 與名額。只有草案或就緒狀態的請願書可以被編輯。一旦請願書存在，倡議與決策識別身分即告固定。可追溯性會被儲存一次且不會重新計算。連署是獨立的記錄：在請願書開放期間，每位參與者擁有一個連署，「撤回連署」會將其標記為已撤回，而非刪除該記錄。有效連署計數會排除已撤回的連署。",
+        "not_binding_vote": "請願統計數據代表大眾在 Humanity Union 平台上的參與情況。它們是公民興趣與支持的指標，而非官方政府或具法律約束力的投票。請願書上的修訂參考是版本歷史，而非生命週期（Lifecycle）路線階段。",
+        "author_mode": "作者模式適用：是。此階段未發布的草稿：是。正式發布事件：是。",
+        "next_stage": "在標準（STANDARD）設定檔上，下一個階段是決策會議（Decision Session）。",
+        "public_choice_boundary": "「公眾選擇」（PUBLIC_CHOICE）採用較短的路徑：倡議 → 討論 → 集體決策 → 公民檔案。不在該路徑上的階段不是公眾選擇倡議的步驟。",
+        "explanation_boundary": "此知識用於解釋該階段。階段智能（Stage Intelligence）說明（另行提供）指導助理如何在作者工作區（Author Workspace）草擬過程中提供協助。"
       },
       "participation_representative": {
-        "forms": "Representative participation on Humanity Union includes Support / Do Not Support signals, Petition signatures, and related public statistics involving Participants, Members, and Visitors where allowed.",
-        "civic_indicators": "These are indicators of civic interest and platform participation.",
-        "not_collective_decision": "Formal Collective Decision voting is a distinct Lifecycle action with its own eligibility rules — do not conflate Petition signatures or Support signals with Collective Decision votes.",
-        "not_binding_vote": "Canonical Petition principle: Petition statistics represent public participation on the Humanity Union platform. They are indicators of civic interest and support, not an official governmental or legally binding vote."
+        "forms": "Humanity Union 上的民意代表參與包括支持／不支持訊號、請願連署，以及在允許的情況下涉及參與者、成員和訪客的相關公開統計數據。",
+        "civic_indicators": "這些是公民關注度與平台參與度的指標。",
+        "not_collective_decision": "正式的集體決策投票是一項具有自身資格規則的獨立生命週期動作 — 切勿將請願連署或支持訊號與集體決策投票混為一談。",
+        "not_binding_vote": "標準請願原則：請願統計數據代表 Humanity Union 平臺上的公眾參與。它們是公民興趣與支持的指標，而非官方政府或具法律約束力的投票。"
       },
       "blog_publishing": {
-        "domain": "The Humanity Union Blog is the Publishing Domain for authored publications and perspectives.",
-        "not_knowledge_center": "It is not the Knowledge Center: Knowledge holds structured educational resources; Blog holds authored publications.",
-        "routes": "Public Blog routes are /blog and /blog/{slug}. Publishing is /workspace/publishing. Author applications start at /workspace/authoring.",
-        "seed_categories": "Seed categories are Conscious Existence, Human Security, and Our Life. Those ids are stable. Display names and slugs can be edited, and further categories can exist in storage. Do not describe the seed list as a closed permanent set.",
-        "category_interest": "Category guidance on the author application is an interest signal, not a limit on later publication topics.",
-        "author_review": "Publishing workflow for Authors: create a draft, edit it, then submit for review. Editors review from Editorial Review.",
-        "trusted_author_publish": "Trusted Authors may publish accepted content directly unless Safety requires review.",
-        "public_profile": "A public profile lists an author's publicly visible publications when that author has them.",
-        "owner_discard": "The owner of a never-published draft can discard it. Discard deletes that unpublished draft.",
-        "editor_suggestions": "In the publication editor, the Humanity Union Assistant may suggest title, wording, structure, SEO, and social preview text.",
-        "apply_replace_dismiss": "Suggestions require explicit Author Apply, Replace, or Dismiss. The Assistant never silently rewrites, saves, submits, or publishes.",
-        "safety_not_bypassed": "Safety cannot be bypassed. The Assistant never publishes, approves, or grants Author rights.",
-        "open_publishing": "Open Workspace and choose Publishing.",
-        "edit_draft": "Create a draft, edit it, and save it from the publishing workspace.",
-        "submit_or_trusted_publish": "Submit the draft for review, or publish it when Trusted Author rules and Safety allow.",
-        "draft_or_public": "A draft exists in Publishing. A published post can appear on the public Blog and on the author's public profile when it is publicly visible.",
-        "assistant_may_suggest": "The Assistant may suggest title, wording, structure, SEO, and social preview text.",
-        "suggestions_not_stored": "Suggestions stay out of the stored draft until the author applies them.",
-        "assistant_does_not_publish": "The Assistant does not publish, submit, or delete the draft.",
-        "open_unpublished": "Open the never-published draft in Publishing.",
-        "discard_draft": "Discard that draft. The action deletes an unpublished draft.",
-        "draft_deleted": "The never-published draft is deleted.",
-        "owned_unpublished": "Discard applies to an unpublished draft owned by the participant.",
-        "not_unpublish": "This is not a description of unpublishing a post that has already been public.",
-        "read_without_account": "Anyone can read public Blog publications at /blog and /blog/{slug} without an account. Posting a comment requires signing in.",
-        "public_purpose": "The Blog presents ideas, reflections, and perspectives from Humanity Union authors. It is separate from the Knowledge Center at /knowledge.",
-        "apply_to_write": "To write for the Blog, sign in and apply at /workspace/authoring. Publishing stays in the signed-in workspace.",
-        "public_versus_authoring": "Visitors can read the public Blog. Drafting and publishing require an approved Author who is signed in.",
-        "assistant_does_not_grant": "The Assistant does not approve an application, publish a post, or grant Author.",
-        "reading_not_publishing": "Reading the public Blog does not open Publishing or Editorial Review."
+        "domain": "Humanity Union 網誌是供撰文發佈與觀點分享的發佈網域。",
+        "not_knowledge_center": "這不是知識中心：知識中心保存結構化教育資源；而部落格保存已發表的出版物。",
+        "routes": "公開的部落格路徑是 /blog 與 /blog/{slug}。發布是 /workspace/publishing。作者申請從 /workspace/authoring 開始。",
+        "seed_categories": "初始分類為意識存在、人類安全與我們的生活。這些 ID 是穩定的。顯示名稱與別名可以編輯，儲存空間中也可以存在更多分類。請勿將初始清單描述為封閉的永久集合。",
+        "category_interest": "作者申請表上的分類指引代表興趣指標，並不限制未來的發佈主題。",
+        "author_review": "作者的發佈工作流程：建立草稿、編輯，然後提交審核。編輯會在「編輯審核」中進行審核。",
+        "trusted_author_publish": "受信任的作者可以親自直接發布已被接受的內容，除非安全性要求進行審查。",
+        "public_profile": "公開個人檔案會列出作者（若有公開可見的出版品時）公開可見的出版品。",
+        "owner_discard": "從未發布過草稿的擁有者可以放棄該草稿。放棄操作會刪除該未發布的草稿。",
+        "editor_suggestions": "在發布編輯器中，Humanity Union Assistant 可能會建議標題、措辭、結構、SEO 和社交預覽文字。",
+        "apply_replace_dismiss": "建議需要明確的作者套用、取代或忽略。助理絕不會在背景默默重寫、儲存、提交或發布。",
+        "safety_not_bypassed": "安全性無法被繞過。Assistant 絕不會發布、批准或授予作者權限。",
+        "open_publishing": "開啟 Workspace 並選擇「發布」。",
+        "edit_draft": "建立草稿、編輯並從發布工作區中儲存。",
+        "submit_or_trusted_publish": "提交草稿以供審查，或在信賴作者規則與安全性允許時發布。",
+        "draft_or_public": "草稿存在於發佈功能中。當已發佈的文章公開可見時，它可能會顯示在公開網誌以及作者的公開個人檔案上。",
+        "assistant_may_suggest": "助理可能會建議標題、用詞、結構、SEO 以及社群預覽文字。",
+        "suggestions_not_stored": "建議在作者套用之前不會保存在儲存的草稿中。",
+        "assistant_does_not_publish": "助理不會發布、提交或刪除草稿。",
+        "open_unpublished": "在「發布」中開啟未曾發布過的草稿。",
+        "discard_draft": "捨棄該草稿。此操作會刪除未發佈的草稿。",
+        "draft_deleted": "從未發佈的草稿已被刪除。",
+        "owned_unpublished": "放棄適用於參與者所擁有的未發布草稿。",
+        "not_unpublish": "這不是對取消已公開貼文發布的說明。",
+        "read_without_account": "任何人皆可直接在 /blog 與 /blog/{slug} 閱讀公開的部落格出版品，無須帳戶。發表評論則需要登入。",
+        "public_purpose": "本部落格呈現來自 Humanity Union 作者的想法、反思與觀點。它與位於 /knowledge 的知識中心分開。",
+        "apply_to_write": "若要為「部落格」撰文，請登入並在 /workspace/authoring 提出申請。發布作業將留在已登入的工作區中進行。",
+        "public_versus_authoring": "訪客可以閱讀公開的部落格。草稿撰寫與發布需要登入且已獲核准的作者。",
+        "assistant_does_not_grant": "助理不會批准申請、發布貼文或授予作者身分。",
+        "reading_not_publishing": "讀取公開的 Civic Media 不會開啟發布或編輯審查。"
       },
       "blog_author_access": {
-        "capability_of_participant": "Author is a capability of Participant — not a separate identity.",
-        "capability_chain": "Capability chain: Participant → Author Applicant → Author → Trusted Author → Editor → Administrator.",
-        "application_path": "To become a Blog Author, a signed-in Participant opens Workspace → Become an Author (/workspace/authoring), reads the welcome guidance, selects preferred categories (interest only), and submits a short application (motivation, topics, optional previous writing link, agreement to Safety and publishing standards).",
-        "form_actions": "The form actions are Submit application and, after changes are requested, Resubmit application.",
-        "statuses": "Application statuses: submitted, under_review, changes_requested, approved, declined.",
-        "duplicate_and_session": "Duplicate active applications are blocked. Participant identity is always resolved server-side from the session.",
-        "approval_opens_publishing": "Approved applications grant the Author capability. Workspace then offers Publishing at /workspace/publishing.",
-        "trusted_author_publish": "Trusted Authors may publish their own accepted content directly unless Safety requires review.",
-        "editorial_review": "Editors open Editorial Review at /workspace/editorial. That review surface is available now.",
-        "assistant_never_overrides": "The Assistant must never approve an application, grant capability, publish content, or override Editor review.",
-        "sign_in": "Sign in.",
-        "open_authoring": "Open Workspace and choose Become an Author, which opens /workspace/authoring.",
-        "write_application": "Write the motivation and topics, optionally add previous writing, select at least one preferred category as an interest signal, and agree to Safety and publishing standards.",
-        "submit_or_resubmit": "Choose Submit application. If changes are requested, update the application and choose Resubmit application.",
-        "submitted": "The application is submitted. Statuses include submitted, under_review, changes_requested, approved, and declined. Approval opens Publishing.",
-        "no_duplicate": "An active application blocks a duplicate application.",
-        "categories_not_limits": "Preferred categories do not restrict later publication topics.",
-        "assistant_cannot_grant": "The Assistant cannot approve the application or grant Author.",
-        "grant_can_be_blocked": "An Author grant can be blocked; publishing changes are denied while that block is in effect."
+        "capability_of_participant": "作者是Participant的一項權限，而非獨立的身分。",
+        "capability_chain": "權限鏈：Participant → 作者申請人 → 作者 → 受信任作者 → Editor → 管理員。",
+        "application_path": "若要成為部落格作者，已登入的Participant會開啟Workspace → 成為作者（/workspace/authoring），閱讀歡迎指引、選擇偏好的分類（僅供興趣參考），並提交簡短申請（動機、主題、選填的過往寫作連結，以及同意安全與發布標準）。",
+        "form_actions": "表單動作為「提交申請」，且在被要求修改後為「重新提交申請」。",
+        "statuses": "申請狀態：已提交 (submitted)、審查中 (under_review)、要求修改 (changes_requested)、已核准 (approved)、已拒絕 (declined)。",
+        "duplicate_and_session": "重複的主動申請會被阻擋。參與者身分一律會在伺服器端從工作階段中解析。",
+        "approval_opens_publishing": "獲批的申請將賦予作者權限。Workspace接著會在 /workspace/publishing 提供發布功能。",
+        "trusted_author_publish": "受信任的作者可以自行直接發布其已接受的內容，除非安全審查有其他要求。",
+        "editorial_review": "編輯會在此開啟編輯審查：/workspace/editorial。該審查介面現已可用。",
+        "assistant_never_overrides": "Assistant絕不能批准申請、授予權限、發布內容或覆寫Editor的審查。",
+        "sign_in": "登入。",
+        "open_authoring": "開啟 Workspace 並選擇「成為作者」，這會開啟 /workspace/authoring。",
+        "write_application": "寫下您的動機與主題，可選擇性地新增過往寫作，至少選擇一個偏好的類別作為興趣訊號，並同意安全與發布標準。",
+        "submit_or_resubmit": "選擇「提交申請」。如果要求修改，請更新申請並選擇「重新提交申請」。",
+        "submitted": "申請已提交。狀態包含已提交 (submitted)、審查中 (under_review)、要求修改 (changes_requested)、已核准 (approved) 以及已拒絕 (declined)。核准後即會開啟「發布」功能。",
+        "no_duplicate": "主動申請會阻擋重複的申請。",
+        "categories_not_limits": "偏好的分類並不會限制後續發布的主題。",
+        "assistant_cannot_grant": "Assistant無法批准申請或授予作者權限。",
+        "grant_can_be_blocked": "作者權限授權可能會被封鎖；在此封鎖生效期間，發布變更將會被拒絕。"
       }
     }
   }
 ,
   "languageAdmin": {
-    "downloadPublishedCatalog": "Download published catalog",
-    "publishedCatalogMissing": "No published catalog exists for this locale."
+    "downloadPublishedCatalog": "下載已發布的目錄",
+    "publishedCatalogMissing": "此地區設定沒有已發布的目錄。",
+    "verifiedAgainstCurrentEnglishSource": "已對照目前的英文來源核對",
+    "languageNeutralReviewRequired": "語言中立的值必須對照目前的英文來源核對。"
   }
 }

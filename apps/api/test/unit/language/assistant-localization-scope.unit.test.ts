@@ -87,12 +87,20 @@ function translatingEcho(request: TranslationProviderRequest): TranslationProvid
 }
 
 describe("Assistant localization scope", () => {
-  it("lists the 933 approved keys and keeps the membership alias mapping", () => {
+  it("lists the 939 approved keys and keeps the membership alias mapping", () => {
     const english = loadBundledEnglishWebUiMessagePack();
     const keys = listApprovedAssistantLocalizationKeys(leaves(english));
-    assert.equal(keys.length, 933);
+    assert.equal(keys.length, 939);
+    assert.equal(keys.includes("assistantAdmin.diagnostics.localeLabel"), true);
+    assert.equal(keys.includes("assistantAdmin.diagnostics.inspectLocale"), true);
+    assert.equal(keys.includes("assistantAdmin.diagnostics.localizationLocale"), true);
+    assert.equal(keys.includes("assistantAdmin.diagnostics.localizationUnavailable"), true);
+    assert.equal(keys.includes("assistantAdmin.diagnostics.localizationNoPublishedPack"), true);
+    assert.equal(keys.includes("assistantAdmin.diagnostics.localizationSourceLocale"), true);
     assert.equal(keys.includes("languageAdmin.downloadPublishedCatalog"), false);
     assert.equal(keys.includes("languageAdmin.publishedCatalogMissing"), false);
+    assert.equal(keys.includes("languageAdmin.verifiedAgainstCurrentEnglishSource"), false);
+    assert.equal(keys.includes("languageAdmin.languageNeutralReviewRequired"), false);
     assert.equal(keys.includes("platformKnowledge.coverage.membership.alias.4"), false);
     assert.equal(keys.includes("platformKnowledge.coverage.membership.alias.3"), true);
     assert.equal(
@@ -194,8 +202,8 @@ describe("Assistant localization scope", () => {
     assert.equal(calls, 0);
     assert.equal(result.mode, "dry-run");
     assert.equal(result.providerCalls, 0);
-    assert.equal(result.missingKeyCount, 932);
-    assert.equal(result.batchCount, 156);
+    assert.equal(result.missingKeyCount, 938);
+    assert.equal(result.batchCount, 157);
     assert.ok(result.planPath);
     const plan = JSON.parse(readFileSync(result.planPath, "utf8")) as {
       missingPaths: string[];
@@ -206,7 +214,7 @@ describe("Assistant localization scope", () => {
     assert.equal(plan.missingPaths.includes("initiativeExperience.assistant.surfaces.workspace.q1"), false);
     assert.equal(plan.missingPaths.includes(INTRO), true);
     assert.ok(plan.promptCharacters > plan.sourceCharacters);
-    assert.equal(plan.sourceCharacters, 84675);
+    assert.equal(plan.sourceCharacters, 84872);
     assert.equal(preserved.length > 0, true);
     rmSync(outRoot, { recursive: true, force: true });
   });

@@ -31,12 +31,15 @@ import {
   fetchAdminWebUiMessagePackPreparation,
   formatAddMissingWebUiPreviewMessage,
   formatSelectedWebUiUpdatePreviewMessage,
+  LANGUAGE_NEUTRAL_REVIEW_REQUIRED,
+  languageNeutralSourceReviews,
   formatWebUiPackRevisionConflictMessage,
   importAdminWebUiMessagePack,
   previewAdminAddMissingWebUiFromPackaged,
   previewAdminUpdateSelectedWebUiFromPackaged,
   resolveAdminWebUiMessagePackExpectedRevision,
   selectedWebUiUpdatePreviewCanApply,
+  type WebUiSelectedSourceReview,
   type WebUiSelectedUpdatePreview,
   updateAdminLanguage,
   type AdminLanguageCreateInput,
@@ -196,6 +199,10 @@ function WebUiPackWorkflow({ locale }: { readonly locale: string }) {
   const [busy, setBusy] = useState(false);
   const [publishOnImport, setPublishOnImport] = useState(false);
   const [selectedPathsText, setSelectedPathsText] = useState("");
+  const [verifyLanguageNeutral, setVerifyLanguageNeutral] = useState(false);
+  const [languageNeutralReviews, setLanguageNeutralReviews] = useState<
+    readonly WebUiSelectedSourceReview[]
+  >([]);
   const [selectedPreview, setSelectedPreview] =
     useState<WebUiSelectedUpdatePreview | null>(null);
 
@@ -302,16 +309,33 @@ function WebUiPackWorkflow({ locale }: { readonly locale: string }) {
       .filter((path) => path.length > 0);
   }
 
+  function presentSelectedPreview(preview: WebUiSelectedUpdatePreview): string {
+    return formatSelectedWebUiUpdatePreviewMessage(preview)
+      .split(LANGUAGE_NEUTRAL_REVIEW_REQUIRED)
+      .join(t("languageNeutralReviewRequired"));
+  }
+
   async function previewSelectedTranslations(): Promise<void> {
     setBusy(true);
     setNote(null);
     setSelectedPreview(null);
+    setLanguageNeutralReviews([]);
     try {
-      const preview = await previewAdminUpdateSelectedWebUiFromPackaged(locale, {
-        paths: selectedPaths(),
-      });
+      const paths = selectedPaths();
+      let preview = await previewAdminUpdateSelectedWebUiFromPackaged(locale, { paths });
+      let reviews: readonly WebUiSelectedSourceReview[] = [];
+      if (verifyLanguageNeutral) {
+        reviews = languageNeutralSourceReviews(locale, preview);
+        if (reviews.length > 0) {
+          preview = await previewAdminUpdateSelectedWebUiFromPackaged(locale, {
+            paths,
+            sourceReviews: reviews,
+          });
+        }
+      }
+      setLanguageNeutralReviews(reviews);
       setSelectedPreview(preview);
-      setNote(formatSelectedWebUiUpdatePreviewMessage(preview));
+      setNote(presentSelectedPreview(preview));
     } catch (error) {
       setNote(formatAuthFormError(error));
     } finally {
@@ -325,7 +349,7 @@ function WebUiPackWorkflow({ locale }: { readonly locale: string }) {
       return;
     }
     const confirmed = window.confirm(
-      `${formatSelectedWebUiUpdatePreviewMessage(selectedPreview)}\n\nUpdate ${selectedPreview.selectedKeyCount} selected key(s) now? Unlisted translations will not be changed.`,
+      `${presentSelectedPreview(selectedPreview)}\n\nUpdate ${selectedPreview.selectedKeyCount} selected key(s) now? Unlisted translations will not be changed.`,
     );
     if (!confirmed) {
       setNote("Update selected translations cancelled.");
@@ -337,9 +361,10 @@ function WebUiPackWorkflow({ locale }: { readonly locale: string }) {
         expectedRevision: selectedPreview.currentRevision as number,
         updates: selectedPreview.entries.map((entry) => ({
           path: entry.path,
-          existingValue: entry.existingValue as string,
+          existingValue: entry.existingValue ?? "",
           proposedValue: entry.proposedValue as string,
         })),
+        sourceReviews: languageNeutralReviews,
       });
       setSelectedPreview(null);
       const preparation = await loadPreparation("public");
@@ -424,8 +449,22 @@ function WebUiPackWorkflow({ locale }: { readonly locale: string }) {
           onChange={(event) => {
             setSelectedPathsText(event.target.value);
             setSelectedPreview(null);
+            setLanguageNeutralReviews([]);
           }}
         />
+      </label>
+      <label className="admin-languages__form-check">
+        <input
+          type="checkbox"
+          checked={verifyLanguageNeutral}
+          disabled={busy}
+          onChange={(event) => {
+            setVerifyLanguageNeutral(event.target.checked);
+            setSelectedPreview(null);
+            setLanguageNeutralReviews([]);
+          }}
+        />
+        {t("verifiedAgainstCurrentEnglishSource")}
       </label>
       <Button
         type="button"

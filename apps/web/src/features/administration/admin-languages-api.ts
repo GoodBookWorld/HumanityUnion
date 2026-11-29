@@ -216,6 +216,40 @@ export interface WebUiSelectedUpdateEntry {
   readonly existingValue: string | null;
   readonly proposedValue: string | null;
   readonly errors: readonly string[];
+  readonly sourceFingerprint?: string | null;
+}
+
+export interface WebUiSelectedSourceReview {
+  readonly locale: string;
+  readonly path: string;
+  readonly value: string;
+  readonly sourceFingerprint: string;
+}
+
+/** Matches the API planner. Ordinary key selection does not satisfy it. */
+export const LANGUAGE_NEUTRAL_REVIEW_REQUIRED =
+  "Language-neutral value requires review against the current English source.";
+
+export function languageNeutralSourceReviews(
+  locale: string,
+  preview: WebUiSelectedUpdatePreview,
+): WebUiSelectedSourceReview[] {
+  const reviews: WebUiSelectedSourceReview[] = [];
+  for (const entry of preview.entries) {
+    if (
+      entry.proposedValue &&
+      entry.sourceFingerprint &&
+      entry.errors.includes(LANGUAGE_NEUTRAL_REVIEW_REQUIRED)
+    ) {
+      reviews.push({
+        locale,
+        path: entry.path,
+        value: entry.proposedValue,
+        sourceFingerprint: entry.sourceFingerprint,
+      });
+    }
+  }
+  return reviews;
 }
 
 export interface WebUiSelectedUpdatePreview {
@@ -237,14 +271,22 @@ export interface WebUiSelectedUpdateResult {
 
 export async function previewAdminUpdateSelectedWebUiFromPackaged(
   locale: string,
-  input: { readonly paths: readonly string[] },
+  input: {
+    readonly paths: readonly string[];
+    readonly sourceReviews?: readonly WebUiSelectedSourceReview[];
+  },
 ): Promise<WebUiSelectedUpdatePreview> {
   return apiRequest<WebUiSelectedUpdatePreview>(
     `${ADMIN_WEB_UI_PACKS_PATH}/${encodeURIComponent(locale)}/update-selected-from-packaged/preview`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ paths: input.paths }),
+      body: JSON.stringify({
+        paths: input.paths,
+        ...(input.sourceReviews && input.sourceReviews.length > 0
+          ? { sourceReviews: input.sourceReviews }
+          : {}),
+      }),
     },
   );
 }
@@ -258,6 +300,7 @@ export async function applyAdminUpdateSelectedWebUiFromPackaged(
       readonly existingValue: string;
       readonly proposedValue: string;
     }[];
+    readonly sourceReviews?: readonly WebUiSelectedSourceReview[];
   },
 ): Promise<WebUiSelectedUpdateResult> {
   return apiRequest<WebUiSelectedUpdateResult>(
@@ -268,6 +311,9 @@ export async function applyAdminUpdateSelectedWebUiFromPackaged(
       body: JSON.stringify({
         expectedRevision: input.expectedRevision,
         updates: input.updates,
+        ...(input.sourceReviews && input.sourceReviews.length > 0
+          ? { sourceReviews: input.sourceReviews }
+          : {}),
       }),
     },
   );
@@ -307,8 +353,8 @@ export function selectedWebUiUpdatePreviewCanApply(
     preview.entries.every(
       (entry) =>
         entry.errors.length === 0 &&
-        entry.existingValue != null &&
-        entry.proposedValue != null,
+        entry.proposedValue != null &&
+        (entry.existingValue != null || entry.proposedValue.length > 0),
     )
   );
 }

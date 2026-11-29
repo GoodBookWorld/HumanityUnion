@@ -129,7 +129,7 @@ export function describeStructureMismatch(english: string, target: string): stri
     }
   }
   const sourceRoutes = extractInternalRoutePaths(english);
-  const translatedRoutes = extractInternalRoutePaths(target);
+  const translatedRoutes = extractInternalRoutePaths(target, new Set(sourceRoutes));
   if (sourceRoutes.join("\n") !== translatedRoutes.join("\n")) {
     problems.push("route path differs");
   }

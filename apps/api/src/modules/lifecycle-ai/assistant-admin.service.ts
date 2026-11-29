@@ -13,7 +13,7 @@ import { AdministrationValidationError } from "../administration/administration.
 import { assertTrafficAnalyticsAdmin } from "../traffic-analytics/traffic-analytics.ingest.js";
 import { loadAssistantAnalyticsReport } from "./assistant-analytics.js";
 import { nanoUsdToUsd } from "./assistant-expenditure.js";
-import { classifyKnowledgeTranslationLeaves } from "./knowledge-statement-localization.js";
+import { inspectPublishedKnowledgeTranslations } from "./knowledge-statement-localization.js";
 import {
   readAssistantEstimatedNanoUsd,
   readAssistantLimitConsumption,
@@ -26,8 +26,8 @@ import {
   readIntelligencePolicyAvailability,
 } from "./intelligence-policy.js";
 import { resolveLifecycleAiConfig } from "./lifecycle-ai.config.js";
-import { PLATFORM_KNOWLEDGE_ANSWER_KEY_MANIFEST } from "./platform-knowledge/localization-answer-key-manifest.js";
 import { PLATFORM_KNOWLEDGE_MODULES } from "./platform-knowledge/catalog.js";
+import { knowledgeLocalizationEnglishLeaves } from "./platform-knowledge/localization-answer-key-manifest.js";
 import { PLATFORM_KNOWLEDGE_VERSION } from "./platform-knowledge/version.js";
 import { isExternalAssistanceEscalationEnabled } from "./prepare-external-assistance.js";
 
@@ -41,6 +41,7 @@ export async function getAssistantAnalyticsAdminReport(input: {
 
 export async function getAssistantDiagnosticsAdminView(input: {
   readonly actorUserId: string;
+  readonly locale?: string | null;
 }): Promise<AssistantDiagnosticsView> {
   await assertTrafficAnalyticsAdmin(input.actorUserId);
   const availability = readIntelligencePolicyAvailability();
@@ -56,7 +57,11 @@ export async function getAssistantDiagnosticsAdminView(input: {
   const consumption = await readAssistantLimitConsumption();
   const operations = await readEffectiveAssistantOperations();
   const estimatedNanoUsd = await readAssistantEstimatedNanoUsd();
-  const discovery = classifyKnowledgeTranslationLeaves({ published: null });
+  const registeredKnowledgeKeys = Object.keys(knowledgeLocalizationEnglishLeaves()).length;
+  const requestedLocale = input.locale?.trim() ?? "";
+  const inspection = requestedLocale
+    ? await inspectPublishedKnowledgeTranslations(requestedLocale)
+    : null;
   const remainingReservationUsd = consumption && operations.readable
     ? Math.max(0, operations.dailyBudgetUsd - nanoUsdToUsd(consumption.reservedNanoUsd))
     : null;
@@ -84,15 +89,27 @@ export async function getAssistantDiagnosticsAdminView(input: {
         statement: fact.statement,
       })),
     })),
-    localization: {
-      status: "english_grounding_only",
-      answerKeyCount: PLATFORM_KNOWLEDGE_ANSWER_KEY_MANIFEST.length,
-      published: false,
-      registeredInEnglishCatalog: true,
-      missingKeyCount: discovery.missing,
-      staleKeyCount: discovery.stale,
-      currentKeyCount: discovery.current,
-    },
+    localization: inspection
+      ? {
+          locale: inspection.locale,
+          status: inspection.status,
+          answerKeyCount: registeredKnowledgeKeys,
+          published: inspection.published,
+          registeredInEnglishCatalog: true,
+          missingKeyCount: inspection.missing,
+          staleKeyCount: inspection.stale,
+          currentKeyCount: inspection.current,
+        }
+      : {
+          locale: null,
+          status: "not_inspected",
+          answerKeyCount: registeredKnowledgeKeys,
+          published: false,
+          registeredInEnglishCatalog: true,
+          missingKeyCount: null,
+          staleKeyCount: null,
+          currentKeyCount: null,
+        },
     provider: {
       mode: config.provider,
       model: config.geminiModel,
@@ -142,6 +159,7 @@ function requireFiniteNumber(value: unknown, field: string, maximum: number, int
 export async function updateAssistantOperationalSettings(input: {
   readonly actorUserId: string;
   readonly body: unknown;
+  readonly locale?: string | null;
 }): Promise<AssistantDiagnosticsView> {
   await assertTrafficAnalyticsAdmin(input.actorUserId);
   if (!input.body || typeof input.body !== "object" || Array.isArray(input.body)) {
@@ -190,5 +208,8 @@ export async function updateAssistantOperationalSettings(input: {
     beforeSummary: `budgetUsd=${before.dailyBudgetUsd}; attempts=${before.globalAttemptsPerDay}; participantAttempts=${before.participantAttemptsPerDay}; anonymous=${before.anonymousRequestsPerDay}; generative=${before.generativeEnabled}; supplementary=${before.supplementaryEnabled}`,
     afterSummary: `budgetUsd=${next.dailyBudgetUsd}; attempts=${next.globalAttemptsPerDay}; participantAttempts=${next.participantAttemptsPerDay}; anonymous=${next.anonymousRequestsPerDay}; generative=${next.generativeEnabled}; supplementary=${next.supplementaryEnabled}`,
   });
-  return getAssistantDiagnosticsAdminView({ actorUserId: input.actorUserId });
+  return getAssistantDiagnosticsAdminView({
+    actorUserId: input.actorUserId,
+    locale: input.locale,
+  });
 }

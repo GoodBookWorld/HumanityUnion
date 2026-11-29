@@ -23,6 +23,7 @@ import type { TranslationProviderRequest, TranslationProviderResult } from "../l
 import { TranslationProviderError } from "../language/translation.config.js";
 import {
   collectStringPaths,
+  describeStructureMismatch,
   inspectMessageStructure,
   loadBundledEnglishWebUiMessagePack,
   selectEnglishWebUiMessages,
@@ -315,6 +316,10 @@ export function assertStructureMatches(english: string, translated: string): voi
   }
   if (!sameTokenList(source.richTags, target.richTags)) {
     throw new WebUiDraftBatchError("Rich-text tags do not match English.");
+  }
+  const mismatch = describeStructureMismatch(english, translated);
+  if (mismatch != null) {
+    throw new WebUiDraftBatchError(mismatch);
   }
 }
 
@@ -646,7 +651,7 @@ export function sanitizeWebUiActivationFailureDetail(reason: string): string {
   if (/unexpected keys/i.test(reason)) {
     return "Public interface translation failed: provider did not return the required catalog keys. Retry activation to continue.";
   }
-  if (/Placeholder|Rich-text|unbalanced|Protection sentinel|Brand/i.test(reason)) {
+  if (/Placeholder|Rich-text|unbalanced|Protection sentinel|Brand|route path/i.test(reason)) {
     return "Public interface translation failed: structure validation rejected the provider response. Retry activation to continue.";
   }
   if (/timed out|timeout/i.test(reason)) {

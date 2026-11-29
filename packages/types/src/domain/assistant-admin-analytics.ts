@@ -90,13 +90,19 @@ export interface AssistantDiagnosticsView {
   readonly corpusVersion: string;
   readonly modules: readonly AssistantDiagnosticsModule[];
   readonly localization: {
-    readonly status: "english_grounding_only";
+    readonly locale: string | null;
+    readonly status:
+      | "not_inspected"
+      | "source_locale"
+      | "unavailable"
+      | "no_published_pack"
+      | "published";
     readonly answerKeyCount: number;
-    readonly published: false;
+    readonly published: boolean;
     readonly registeredInEnglishCatalog: true;
-    readonly missingKeyCount: number;
-    readonly staleKeyCount: number;
-    readonly currentKeyCount: number;
+    readonly missingKeyCount: number | null;
+    readonly staleKeyCount: number | null;
+    readonly currentKeyCount: number | null;
   };
   readonly provider: {
     readonly mode: "deterministic" | "gemini";

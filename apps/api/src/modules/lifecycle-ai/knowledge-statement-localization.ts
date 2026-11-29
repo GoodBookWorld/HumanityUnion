@@ -3,7 +3,7 @@
  * The corpus stays canonical. A locale pack is used only when it is published
  * and its stored English fingerprint matches the source version.
  */
-import type { WebUiMessageTree } from "@hu/types";
+import { normalizeLanguageRegistryLocaleKey, type WebUiMessageTree } from "@hu/types";
 import { fingerprintWebUiEnglishLeaf } from "../web-ui-message-packs/web-ui-draft-builder.js";
 import { classifyWebUiCatalogLeaves } from "../web-ui-message-packs/web-ui-leaf-reuse.js";
 import { flattenWebUiCatalogLeaves } from "../web-ui-message-packs/web-ui-catalog-parity.js";
@@ -169,6 +169,106 @@ export function classifyKnowledgeTranslationLeaves(input: {
     else missing += 1;
   }
   return { missing, stale, current };
+}
+
+type PublishedKnowledgePack = Awaited<ReturnType<typeof getPublishedWebUiMessagePackByLocale>>;
+
+let publishedPackReaderForTests: ((locale: string) => Promise<PublishedKnowledgePack>) | null = null;
+
+/** Test seam for a repository read that throws. Production uses the published-pack repository. */
+export function setPublishedKnowledgePackReaderForTests(
+  reader: ((locale: string) => Promise<PublishedKnowledgePack>) | null,
+): void {
+  publishedPackReaderForTests = reader;
+}
+
+export type PublishedKnowledgeInspection =
+  | {
+      readonly status: "source_locale" | "unavailable";
+      readonly locale: string;
+      readonly published: false;
+      readonly missing: null;
+      readonly stale: null;
+      readonly current: null;
+    }
+  | {
+      readonly status: "no_published_pack";
+      readonly locale: string;
+      readonly published: false;
+      readonly missing: number;
+      readonly stale: number;
+      readonly current: number;
+    }
+  | {
+      readonly status: "published";
+      readonly locale: string;
+      readonly published: true;
+      readonly missing: number;
+      readonly stale: number;
+      readonly current: number;
+    };
+
+/**
+ * Read the published WEB UI pack for one locale and classify registered knowledge leaves.
+ * A missing pack is a verified absence. A repository throw is unavailable data, not a missing translation.
+ * Packaged and bundled catalogs are never treated as published.
+ */
+export async function inspectPublishedKnowledgeTranslations(
+  locale: string,
+): Promise<PublishedKnowledgeInspection> {
+  const normalized = normalizeLanguageRegistryLocaleKey(locale);
+  if (!normalized) {
+    throw new Error("locale is required.");
+  }
+  if (normalized === "en") {
+    return {
+      status: "source_locale",
+      locale: normalized,
+      published: false,
+      missing: null,
+      stale: null,
+      current: null,
+    };
+  }
+  try {
+    const reader = publishedPackReaderForTests ?? getPublishedWebUiMessagePackByLocale;
+    const pack = await reader(normalized);
+    if (!pack || pack.status !== "published") {
+      const counts = classifyKnowledgeTranslationLeaves({ published: null });
+      return {
+        status: "no_published_pack",
+        locale: normalized,
+        published: false,
+        missing: counts.missing,
+        stale: counts.stale,
+        current: counts.current,
+      };
+    }
+    const counts = classifyKnowledgeTranslationLeaves({
+      published: {
+        locale: pack.locale,
+        values: Object.fromEntries(flattenWebUiCatalogLeaves(pack.messages)),
+        fingerprints: { ...(pack.sourceFingerprintsByPath ?? {}) },
+      },
+    });
+    return {
+      status: "published",
+      locale: pack.locale,
+      published: true,
+      missing: counts.missing,
+      stale: counts.stale,
+      current: counts.current,
+    };
+  } catch {
+    return {
+      status: "unavailable",
+      locale: normalized,
+      published: false,
+      missing: null,
+      stale: null,
+      current: null,
+    };
+  }
 }
 
 function unflattenValues(values: Readonly<Record<string, string>>): Record<string, unknown> {

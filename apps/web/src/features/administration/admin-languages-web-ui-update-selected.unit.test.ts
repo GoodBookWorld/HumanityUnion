@@ -44,6 +44,21 @@ describe("Admin WEB_UI update selected translations", () => {
         ...preview,
         entries: [
           {
+            path: "assistantAdmin.codes.provider.gemini",
+            existingValue: null,
+            proposedValue: "Gemini",
+            errors: [],
+            sourceFingerprint: "abc",
+          },
+        ],
+      }),
+      true,
+    );
+    assert.equal(
+      selectedWebUiUpdatePreviewCanApply({
+        ...preview,
+        entries: [
+          {
             path: "auth.loginSubtitle",
             existingValue: "old {siteName}",
             proposedValue: "Access your {siteName} workspace.",
@@ -69,6 +84,26 @@ describe("Admin WEB_UI update selected translations", () => {
     assert.match(section, /applyAdminUpdateSelectedWebUiFromPackaged/);
     assert.match(section, /window\.confirm/);
     assert.match(section, /selectedWebUiUpdatePreviewCanApply/);
+    assert.match(section, /t\("verifiedAgainstCurrentEnglishSource"\)/);
+    assert.match(section, /t\("languageNeutralReviewRequired"\)/);
+    assert.match(section, /LANGUAGE_NEUTRAL_REVIEW_REQUIRED/);
+    assert.match(section, /languageNeutralSourceReviews/);
+    assert.match(api, /Language-neutral value requires review against the current English source\./);
+    assert.match(api, /errors\.includes\(LANGUAGE_NEUTRAL_REVIEW_REQUIRED\)/);
+    const english = readFileSync(path.join(here, "../i18n/messages/en.json"), "utf8");
+    assert.match(
+      english,
+      /"verifiedAgainstCurrentEnglishSource": "Verified against the current English source"/,
+    );
+    assert.match(
+      english,
+      /"languageNeutralReviewRequired": "Language-neutral value requires review against the current English source\."/,
+    );
+    assert.match(section, /sourceReviews: languageNeutralReviews/);
+    assert.doesNotMatch(
+      section,
+      /setVerifyLanguageNeutral\(true\)/,
+    );
     assert.match(section, /Add missing translations/);
     assert.doesNotMatch(
       section,
