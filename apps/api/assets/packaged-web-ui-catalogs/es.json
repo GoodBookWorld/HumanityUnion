@@ -2422,7 +2422,7 @@
           },
           "decisionSession": {
             "argumentsNone": "Aún no hay argumentos de respaldo; cite firmas de Peticiones, Análisis o Propuestas.",
-            "clarityQuestionUnclear": "La pregunta de decisión debe ser una pregunta cívica clara y neutral de sí/no o de opciones múltiples.",
+            "clarityQuestionUnclear": "La pregunta de decisión debe ser una pregunta cívica clara y neutral, con respuesta de sí o no o con varias opciones de respuesta.",
             "feasibilityRolesNone": "No hay roles responsables sugeridos; identifique quién facilita e implementa.",
             "feasibilityTimelineEmpty": "{field} está vacío — la programación de la Decisión Colectiva no estará clara.",
             "optionsDuplicated": "Algunas Opciones de Decisión parecen duplicadas; consolídelas antes de publicar.",
