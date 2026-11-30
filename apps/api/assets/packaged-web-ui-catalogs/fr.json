@@ -8001,6 +8001,11 @@
       "rrp_application_submitted": "Candidature de représentant régional soumise"
     }
   },
+  "adminDiagnostics": {
+    "eventInfrastructure": "Infrastructure des événements",
+    "dataIntegrity": "Intégrité des données",
+    "webMemory": "Mémoire web et charges critiques"
+  },
   "assistantAdmin": {
     "nav": "Assistant IA",
     "title": "Assistant IA",

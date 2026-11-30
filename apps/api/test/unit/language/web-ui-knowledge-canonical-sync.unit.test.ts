@@ -136,7 +136,7 @@ describe("canonical knowledge catalog synchronization", () => {
     setLanguageRegistryForceMemoryForTests(false);
   });
 
-  it("matches every registered knowledge sentence and keeps catalog parity at 6861 leaves", () => {
+  it("matches every registered knowledge sentence and keeps catalog parity at 6864 leaves", () => {
     const registered = knowledgeLocalizationEnglishLeaves();
     const english = flat(readCatalog("web", "en"));
     assert.equal(Object.keys(registered).length, 763);
@@ -153,7 +153,7 @@ describe("canonical knowledge catalog synchronization", () => {
       );
       assert.equal(web.equals(api), true, locale);
       const leaves = flat(JSON.parse(web.toString("utf8")));
-      assert.equal(Object.keys(leaves).length, 6861, locale);
+      assert.equal(Object.keys(leaves).length, 6864, locale);
       const missing = Object.keys(english).filter((key) => leaves[key] == null);
       assert.deepEqual(missing, [], locale);
     }
@@ -203,7 +203,7 @@ describe("canonical knowledge catalog synchronization", () => {
     assert.equal(result.pack.revision, 2);
     assert.equal(result.pack.status, "published");
     const after = flat(result.pack.messages);
-    assert.equal(Object.keys(after).length, 6861);
+    assert.equal(Object.keys(after).length, 6864);
     for (const [key, value] of Object.entries(beforeFlat)) {
       if ((CORRECTION_KEYS as readonly string[]).includes(key)) continue;
       assert.equal(after[key], value, key);
@@ -290,7 +290,7 @@ describe("canonical knowledge catalog synchronization", () => {
         },
       });
       const after = flat(result.pack.messages);
-      assert.equal(Object.keys(after).length, 6861, locale);
+      assert.equal(Object.keys(after).length, 6864, locale);
       assert.equal(result.pack.sourceFingerprintsByPath?.[SENTINEL_KEY], SENTINEL_FINGERPRINT);
       for (const [key, value] of Object.entries(beforeFlat)) {
         assert.equal(after[key], value, `${locale} ${key}`);

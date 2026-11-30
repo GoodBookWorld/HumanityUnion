@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 import { ProfileSection } from "../../../components/member/ProfileSection";
@@ -22,6 +23,7 @@ import {
 import "./admin-system-health.css";
 
 export function AdminWebMemoryCriticalLoads() {
+  const t = useTranslations("adminDiagnostics");
   const [snapshot, setSnapshot] = useState<AdminWebMemorySnapshotView | null>(null);
   const [events, setEvents] = useState<AdminWebSystemHealthEventList | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -62,7 +64,7 @@ export function AdminWebMemoryCriticalLoads() {
   const reading = snapshot?.available ? snapshot.snapshot : null;
 
   return (
-    <ProfileSection id="web-memory-critical-loads" title="Web Memory & Critical Loads">
+    <ProfileSection id="web-memory-critical-loads" title={t("webMemory")}>
       <div className="admin-system-health">
       <p className="hu-body admin-system-health__intro">
         This block reads the current Web process and critical Web events. Platform Health and

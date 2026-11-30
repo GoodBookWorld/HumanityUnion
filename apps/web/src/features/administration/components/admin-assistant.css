@@ -121,26 +121,33 @@
   min-width: 0;
   max-width: 100%;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
 }
 
 .admin-assistant__facts .admin-traffic__table {
   width: 100%;
-  min-width: 0;
-  table-layout: fixed;
+  table-layout: auto;
 }
 
 .admin-assistant__facts .admin-traffic__table th,
 .admin-assistant__facts .admin-traffic__table td {
   text-align: start;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  word-break: break-word;
   hyphens: manual;
 }
 
-.admin-assistant__facts .admin-traffic__table th:first-child,
-.admin-assistant__facts .admin-traffic__table td:first-child {
-  width: 32%;
+.profile-section .admin-assistant__facts .admin-traffic__table :is(th, td):first-child {
+  width: max-content;
+  min-width: max-content;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.profile-section .admin-assistant__facts .admin-traffic__table td {
+  min-width: 18rem;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 @media (max-width: 720px) {

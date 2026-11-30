@@ -54,7 +54,7 @@ export function AdminAssistantDiagnostics() {
   }, []);
 
   return (
-    <ProfileSection title={t("diagnostics.title")}>
+    <ProfileSection id="diagnostics-ai-assistant" title={t("diagnostics.title")}>
       <div className="admin-assistant">
       <p className="hu-body">{t("diagnostics.intro")}</p>
       {error ? <p className="admin-traffic__unavailable">{t("unavailable")} {error}</p> : null}
@@ -352,7 +352,9 @@ export function AdminAssistantDiagnostics() {
             </div>
             {notice ? <p className="hu-body">{notice}</p> : null}
           </form>
-          <h2 className="admin-traffic__section-title">{t("diagnostics.modules")}</h2>
+          <h2 id="diagnostics-knowledge-modules" className="admin-traffic__section-title">
+            {t("diagnostics.modules")}
+          </h2>
           {view.modules.map((module) => (
             <section key={module.moduleId} className="admin-assistant__module">
               <h3 className="admin-traffic__section-title">{module.label}</h3>

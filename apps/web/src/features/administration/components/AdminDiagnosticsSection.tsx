@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 
 import type { AuthUserPublic } from "@hu/types";
@@ -49,6 +50,8 @@ interface DiagnosticsViewModel {
 }
 
 export function AdminDiagnosticsSection({ user: _user }: AdminDiagnosticsSectionProps) {
+  const t = useTranslations("assistantAdmin");
+  const sectionText = useTranslations("adminDiagnostics");
   const [view, setView] = useState<DiagnosticsViewModel | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -166,6 +169,36 @@ export function AdminDiagnosticsSection({ user: _user }: AdminDiagnosticsSection
         </Button>
       </div>
 
+      <nav className="admin-diagnostics__section-nav">
+        <ul className="admin-diagnostics__section-nav-list">
+          <li>
+            <a className="admin-diagnostics__section-nav-link" href="#diagnostics-event-infrastructure">
+              {sectionText("eventInfrastructure")}
+            </a>
+          </li>
+          <li>
+            <a className="admin-diagnostics__section-nav-link" href="#diagnostics-data-integrity">
+              {sectionText("dataIntegrity")}
+            </a>
+          </li>
+          <li>
+            <a className="admin-diagnostics__section-nav-link" href="#diagnostics-ai-assistant">
+              {t("diagnostics.title")}
+            </a>
+          </li>
+          <li>
+            <a className="admin-diagnostics__section-nav-link" href="#diagnostics-knowledge-modules">
+              {t("diagnostics.modules")}
+            </a>
+          </li>
+          <li>
+            <a className="admin-diagnostics__section-nav-link" href="#web-memory-critical-loads">
+              {sectionText("webMemory")}
+            </a>
+          </li>
+        </ul>
+      </nav>
+
       {error ? <StatusBanner title="Diagnostics unavailable" message={error} /> : null}
 
       <ProfileSection title="Platform Health">
@@ -202,7 +235,7 @@ export function AdminDiagnosticsSection({ user: _user }: AdminDiagnosticsSection
         )}
       </ProfileSection>
 
-      <ProfileSection title="Event Infrastructure">
+      <ProfileSection id="diagnostics-event-infrastructure" title={sectionText("eventInfrastructure")}>
         {view ? (
           <>
             <DiagnosticStatusCard check={view.outbox} />
@@ -220,7 +253,7 @@ export function AdminDiagnosticsSection({ user: _user }: AdminDiagnosticsSection
         </p>
       </ProfileSection>
 
-      <ProfileSection title="Data Integrity">
+      <ProfileSection id="diagnostics-data-integrity" title={sectionText("dataIntegrity")}>
         {view ? (
           <ul className="admin-diagnostics__integrity-list">
             {view.integrity.map((check) => (

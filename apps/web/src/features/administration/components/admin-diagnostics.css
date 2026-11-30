@@ -1,3 +1,8 @@
+.admin-diagnostics {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .admin-diagnostics__toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -8,6 +13,44 @@
 
 .admin-diagnostics__checked-at {
   margin: 0;
+}
+
+.admin-diagnostics__section-nav-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-diagnostics__section-nav-link {
+  display: inline-block;
+  padding-block: 0.3rem;
+  padding-inline: 0.7rem;
+  border-radius: 0.35rem;
+  color: var(--hu-workspace-primary, #1a4d6d);
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.admin-diagnostics__section-nav-link:hover,
+.admin-diagnostics__section-nav-link:focus-visible {
+  background: rgba(1, 116, 176, 0.08);
+}
+
+.admin-diagnostics__section-nav-link:focus-visible {
+  outline: 2px solid rgba(1, 116, 176, 0.45);
+  outline-offset: 2px;
+}
+
+#diagnostics-event-infrastructure,
+#diagnostics-data-integrity,
+#diagnostics-ai-assistant,
+#diagnostics-knowledge-modules,
+#web-memory-critical-loads {
+  scroll-margin-top: var(--humanity-header-offset, var(--hu-scroll-margin-top, 5rem));
 }
 
 .admin-diagnostics__overall {

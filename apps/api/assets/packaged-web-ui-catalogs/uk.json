@@ -8001,6 +8001,11 @@
       "rrp_application_submitted": "Подано заявку регіонального представника"
     }
   },
+  "adminDiagnostics": {
+    "eventInfrastructure": "Інфраструктура подій",
+    "dataIntegrity": "Цілісність даних",
+    "webMemory": "Пам'ять Web і критичні навантаження"
+  },
   "assistantAdmin": {
     "nav": "ШІ-асистент",
     "title": "Асистент",

@@ -8001,6 +8001,11 @@
       "rrp_application_submitted": "Regionalvertreter-Bewerbung eingereicht"
     }
   },
+  "adminDiagnostics": {
+    "eventInfrastructure": "Ereignisinfrastruktur",
+    "dataIntegrity": "Datenintegrität",
+    "webMemory": "Web-Speicher und kritische Lasten"
+  },
   "assistantAdmin": {
     "nav": "KI-Assistent",
     "title": "KI-Assistent",

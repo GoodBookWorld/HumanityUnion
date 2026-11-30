@@ -8001,6 +8001,11 @@
       "rrp_application_submitted": "Solicitud de representante regional enviada"
     }
   },
+  "adminDiagnostics": {
+    "eventInfrastructure": "Infraestructura de eventos",
+    "dataIntegrity": "Integridad de los datos",
+    "webMemory": "Memoria web y cargas críticas"
+  },
   "assistantAdmin": {
     "nav": "Asistente de IA",
     "title": "Asistente",

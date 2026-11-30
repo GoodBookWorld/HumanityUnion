@@ -8001,6 +8001,11 @@
       "rrp_application_submitted": "已提交區域代表申請"
     }
   },
+  "adminDiagnostics": {
+    "eventInfrastructure": "事件基礎設施",
+    "dataIntegrity": "資料完整性",
+    "webMemory": "Web 記憶體與關鍵負載"
+  },
   "assistantAdmin": {
     "nav": "AI 助理",
     "title": "AI 助理",

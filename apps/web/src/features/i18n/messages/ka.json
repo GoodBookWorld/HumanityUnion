@@ -8001,6 +8001,11 @@
       "rrp_application_submitted": "რეგიონალური წარმომადგენლის განაცხადი გაგზავნილია"
     }
   },
+  "adminDiagnostics": {
+    "eventInfrastructure": "მოვლენების ინფრასტრუქტურა",
+    "dataIntegrity": "მონაცემთა მთლიანობა",
+    "webMemory": "Web-მეხსიერება და კრიტიკული დატვირთვები"
+  },
   "assistantAdmin": {
     "nav": "AI ასისტენტი",
     "title": "AI ასისტენტი",

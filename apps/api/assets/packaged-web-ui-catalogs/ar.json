@@ -8001,6 +8001,11 @@
       "rrp_application_submitted": "تم تقديم طلب ممثل إقليمي"
     }
   },
+  "adminDiagnostics": {
+    "eventInfrastructure": "البنية التحتية للأحداث",
+    "dataIntegrity": "سلامة البيانات",
+    "webMemory": "ذاكرة الويب والأحمال الحرجة"
+  },
   "assistantAdmin": {
     "nav": "المساعد الذكي",
     "title": "مساعد الذكاء الاصطناعي",

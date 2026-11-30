@@ -405,7 +405,8 @@ describe("HU-MEM-04B sitemap diagnostics", () => {
     assert.doesNotMatch(diagnostic, /setInterval/);
     assert.match(diagnostic, /AbortSignal\.timeout\(INGEST_TIMEOUT_MS\)/);
     assert.doesNotMatch(page, /setInterval/);
-    assert.match(page, /Web Memory & Critical Loads/);
+    assert.match(page, /t\("webMemory"\)/);
+    assert.match(page, /id="web-memory-critical-loads"/);
     assert.match(page, /Refresh Web memory/);
     assert.match(page, /Render termination reason/);
     assert.match(page, /fetchAdminWebMemorySnapshot/);
@@ -420,8 +421,8 @@ describe("HU-MEM-04B sitemap diagnostics", () => {
     const diagnostics = read("features/administration/components/AdminDiagnosticsSection.tsx");
     const platform = diagnostics.indexOf('title="Platform Health"');
     const services = diagnostics.indexOf('title="Services"');
-    const events = diagnostics.indexOf('title="Event Infrastructure"');
-    const integrity = diagnostics.indexOf('title="Data Integrity"');
+    const events = diagnostics.indexOf('title={sectionText("eventInfrastructure")}');
+    const integrity = diagnostics.indexOf('title={sectionText("dataIntegrity")}');
     const webMemory = diagnostics.indexOf("<AdminWebMemoryCriticalLoads");
     assert.ok(platform >= 0 && services > platform && events > services && integrity > events);
     assert.ok(webMemory > integrity);
