@@ -285,8 +285,54 @@ async function presentationCurrent(input: {
   );
 }
 
+function blogSlugFromPath(localeFreePath: string): string | null {
+  const raw = localeFreePath.slice("/blog/".length).split("/")[0] ?? "";
+  if (!raw || raw === "authors" || raw === "categories") {
+    return null;
+  }
+  try {
+    const slug = decodeURIComponent(raw).trim();
+    return slug || null;
+  } catch {
+    return null;
+  }
+}
+
+/** One public-post read per path. The translation resolve then uses postId. */
+async function resolveBlogPostIdForSeo(localeFreePath: string): Promise<string | null> {
+  const slug = blogSlugFromPath(localeFreePath);
+  if (!slug) {
+    return null;
+  }
+  return runSeoEvidenceFetch(
+    evidenceKey(["blog-post-id", slug, API_BASE_URL]),
+    async () => {
+      try {
+        const response = await fetch(
+          `${API_BASE_URL}/api/v1/public/blog/${encodeURIComponent(slug)}`,
+          {
+            method: "GET",
+            cache: "no-store",
+            headers: { Accept: "application/json" },
+            signal: AbortSignal.timeout(RESOLVE_TIMEOUT_MS),
+          },
+        );
+        if (!response.ok) {
+          return null;
+        }
+        const envelope = (await response.json()) as { data?: { postId?: unknown } };
+        const postId = envelope.data?.postId;
+        return typeof postId === "string" && postId.trim() ? postId.trim() : null;
+      } catch {
+        return null;
+      }
+    },
+  );
+}
+
 function entityIdentity(
   localeFreePath: string,
+  blogPostId?: string | null,
 ): { sourceKind: ContentTranslationSourceKind; sourceRecordId: string } | null {
   const family = classifyPublicSeoLocalizedPageFamily(localeFreePath);
   if (family === "initiative_detail") {
@@ -294,8 +340,8 @@ function entityIdentity(
     return id ? { sourceKind: "initiative", sourceRecordId: id } : null;
   }
   if (family === "blog_post") {
-    const slug = localeFreePath.slice("/blog/".length);
-    return slug ? { sourceKind: "blog_post", sourceRecordId: slug } : null;
+    const postId = blogPostId?.trim();
+    return postId ? { sourceKind: "blog_post", sourceRecordId: postId } : null;
   }
   return null;
 }
@@ -320,6 +366,15 @@ async function buildPublicSeoLocalizedVariantPredicateUncounted(input: {
     ...new Set(input.localeFreePaths.map((path) => normalizeCanonicalPath(path))),
   ];
   const demand = demandForPaths(paths);
+  const blogPostIdByPath = new Map<string, string | null>();
+  await Promise.all(
+    demand.entityPaths.map(async (path) => {
+      if (classifyPublicSeoLocalizedPageFamily(path) !== "blog_post") {
+        return;
+      }
+      blogPostIdByPath.set(path, await resolveBlogPostIdForSeo(path));
+    }),
+  );
 
   const chromeByLocale = new Map<string, ChromeEvidence>();
   const entityKeys = new Map<string, boolean>();
@@ -355,7 +410,7 @@ async function buildPublicSeoLocalizedVariantPredicateUncounted(input: {
     );
 
     for (const path of demand.entityPaths) {
-      const identity = entityIdentity(path);
+      const identity = entityIdentity(path, blogPostIdByPath.get(path));
       const key = `${locale}\n${path}`;
       if (!identity) {
         entityKeys.set(key, false);

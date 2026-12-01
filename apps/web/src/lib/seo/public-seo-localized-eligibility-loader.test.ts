@@ -175,6 +175,14 @@ function nonEvidenceBody(url: string): unknown {
     return { success: true, data: [], meta: { total: 0 } };
   }
   if (url.includes("/api/v1/public/blog")) {
+    const detail = new URL(url, "http://localhost").pathname.match(
+      /^\/api\/v1\/public\/blog\/([^/]+)$/,
+    );
+    if (detail) {
+      const slug = decodeURIComponent(detail[1] ?? "");
+      const postId = slug === "hello-alias" ? "canonical-blog-post" : slug;
+      return { success: true, data: { postId, slug } };
+    }
     return { success: true, data: { items: [], total: 0, totalPages: 1, pageSize: 100 } };
   }
   if (url.includes("/api/v1/public/knowledge")) {
@@ -646,6 +654,15 @@ describe("bounded SEO evidence loading", { concurrency: false }, () => {
     assert.equal(english("/privacy", "en"), true);
     assert.equal(english("/blog/hello", "en"), true);
     assert.equal(english("/knowledge/guide", "en"), false);
+
+    control.calls = [];
+    const alias = await buildPublicSeoLocalizedVariantPredicate({
+      localeFreePaths: ["/blog/hello-alias"],
+      locales: ["uk"],
+    });
+    assert.equal(alias("/blog/hello-alias", "uk"), true);
+    assert.equal(control.count("presentation:blog_post:canonical-blog-post", "uk"), 1);
+    assert.equal(control.count("presentation:blog_post:hello-alias", "uk"), 0);
 
     control.calls = [];
     control.positiveLocales = new Set(["uk"]);

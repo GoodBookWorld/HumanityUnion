@@ -32,6 +32,8 @@ export interface HuPersistedOrdinaryFieldsState {
   readonly isStale: boolean;
   readonly canViewOriginal: boolean;
   readonly canViewTranslation: boolean;
+  /** False until the first cache-only resolve settles or ownership skips it. */
+  readonly translationResolved: boolean;
 }
 
 export function useHuPersistedOrdinaryFields(input: {
@@ -57,6 +59,7 @@ export function useHuPersistedOrdinaryFields(input: {
   const [isStale, setIsStale] = useState(false);
   const [canViewOriginal, setCanViewOriginal] = useState(false);
   const [canViewTranslation, setCanViewTranslation] = useState(false);
+  const [translationResolved, setTranslationResolved] = useState(false);
 
   const fallbackSignature = JSON.stringify(input.fallbackFields);
   const fieldOrderKey = (input.fieldOrder ?? Object.keys(input.fallbackFields)).join("|");
@@ -73,14 +76,14 @@ export function useHuPersistedOrdinaryFields(input: {
     setCanViewOriginal(false);
     setCanViewTranslation(false);
 
-    if (
-      !ownershipReady ||
-      owner !== "hu-persisted" ||
-      !readingContext.ready ||
-      !input.sourceRecordId.trim()
-    ) {
+    if (!ownershipReady || !readingContext.ready) {
       return;
     }
+    if (owner !== "hu-persisted" || !input.sourceRecordId.trim()) {
+      setTranslationResolved(true);
+      return;
+    }
+    setTranslationResolved(false);
 
     let cancelled = false;
     const fieldOrder = fieldOrderKey ? fieldOrderKey.split("|") : Object.keys(fallback);
@@ -124,6 +127,7 @@ export function useHuPersistedOrdinaryFields(input: {
           setIsStale(resolved.isStale);
           setCanViewOriginal(false);
           setCanViewTranslation(false);
+          setTranslationResolved(true);
           return;
         }
 
@@ -136,12 +140,14 @@ export function useHuPersistedOrdinaryFields(input: {
         setIsStale(resolved.isStale);
         setCanViewOriginal(resolved.canViewOriginal);
         setCanViewTranslation(resolved.canViewTranslation);
+        setTranslationResolved(true);
       } catch {
         if (!cancelled) {
           setFields(fallback);
           setOriginalFields(fallback);
           setPresentationMode("original");
           setIsMachineTranslated(false);
+          setTranslationResolved(true);
         }
       }
     })();
@@ -171,5 +177,6 @@ export function useHuPersistedOrdinaryFields(input: {
     isStale,
     canViewOriginal,
     canViewTranslation,
+    translationResolved,
   };
 }

@@ -78,6 +78,50 @@ export async function listContentTranslationsForSourceMongo(input: {
   return docs.map(({ _id: _ignored, ...record }) => record);
 }
 
+export async function reassignBlogTranslationSourceVersionMongo(input: {
+  readonly postId: string;
+  readonly fromSourceVersion: string;
+  readonly toSourceVersion: string;
+}): Promise<number> {
+  if (!input.postId || input.fromSourceVersion === input.toSourceVersion) {
+    return 0;
+  }
+  await ensureMongoReady();
+  const collection = getMongoCollection<ContentTranslationDocument>(
+    MONGO_COLLECTIONS.contentTranslations,
+  );
+  const rows = await collection
+    .find({
+      sourceKind: "blog_post",
+      sourceRecordId: input.postId,
+      sourceVersion: input.fromSourceVersion,
+    })
+    .toArray();
+  let reassigned = 0;
+  for (const row of rows) {
+    const destination = await collection.findOne({
+      sourceKind: "blog_post",
+      sourceRecordId: input.postId,
+      sourceVersion: input.toSourceVersion,
+      targetLanguage: row.targetLanguage,
+    });
+    if (destination) {
+      continue;
+    }
+    const result = await collection.updateOne(
+      {
+        sourceKind: "blog_post",
+        sourceRecordId: input.postId,
+        sourceVersion: input.fromSourceVersion,
+        targetLanguage: row.targetLanguage,
+      },
+      { $set: { sourceVersion: input.toSourceVersion } },
+    );
+    reassigned += result.modifiedCount;
+  }
+  return reassigned;
+}
+
 export async function markStaleTranslationsForSourceMongo(input: {
   sourceKind: ContentTranslationSourceKind;
   sourceRecordId: string;

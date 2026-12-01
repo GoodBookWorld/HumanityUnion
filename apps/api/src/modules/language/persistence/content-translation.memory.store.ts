@@ -73,6 +73,41 @@ export function deleteBlogPostTranslationsMemory(postIds: readonly string[]): nu
   return removed;
 }
 
+export function reassignBlogTranslationSourceVersionMemory(input: {
+  readonly postId: string;
+  readonly fromSourceVersion: string;
+  readonly toSourceVersion: string;
+}): number {
+  if (!input.postId || input.fromSourceVersion === input.toSourceVersion) {
+    return 0;
+  }
+  const moving = [...records.values()].filter(
+    (record) =>
+      record.sourceKind === "blog_post" &&
+      record.sourceRecordId === input.postId &&
+      record.sourceVersion === input.fromSourceVersion,
+  );
+  let reassigned = 0;
+  for (const record of moving) {
+    const destination = findContentTranslationMemory({
+      sourceKind: "blog_post",
+      sourceRecordId: input.postId,
+      sourceVersion: input.toSourceVersion,
+      targetLanguage: record.targetLanguage,
+    });
+    if (destination) {
+      continue;
+    }
+    records.delete(identityKey(record));
+    records.set(
+      identityKey({ ...record, sourceVersion: input.toSourceVersion }),
+      { ...record, sourceVersion: input.toSourceVersion },
+    );
+    reassigned += 1;
+  }
+  return reassigned;
+}
+
 export function markStaleTranslationsForSourceMemory(input: {
   sourceKind: ContentTranslationSourceKind;
   sourceRecordId: string;

@@ -9,12 +9,14 @@ import {
   findContentTranslationMemory,
   listContentTranslationsForSourceMemory,
   markStaleTranslationsForSourceMemory,
+  reassignBlogTranslationSourceVersionMemory,
   upsertContentTranslationMemory,
 } from "./content-translation.memory.store.js";
 import {
   findContentTranslationMongo,
   listContentTranslationsForSourceMongo,
   markStaleTranslationsForSourceMongo,
+  reassignBlogTranslationSourceVersionMongo,
   upsertContentTranslationMongo,
 } from "./content-translation.mongo.repository.js";
 
@@ -72,6 +74,22 @@ export async function deleteBlogPostContentTranslations(
     return result.deletedCount;
   }
   return deleteBlogPostTranslationsMemory(postIds);
+}
+
+/**
+ * Move Blog rows that match the previous live version onto the next live
+ * version. Translated text and approval kind stay as stored. Rows at any
+ * other version are left untouched.
+ */
+export async function reassignBlogTranslationSourceVersion(input: {
+  readonly postId: string;
+  readonly fromSourceVersion: string;
+  readonly toSourceVersion: string;
+}): Promise<number> {
+  if (shouldUseMongoContentTranslations()) {
+    return reassignBlogTranslationSourceVersionMongo(input);
+  }
+  return reassignBlogTranslationSourceVersionMemory(input);
 }
 
 export async function markStaleTranslationsForSource(input: {

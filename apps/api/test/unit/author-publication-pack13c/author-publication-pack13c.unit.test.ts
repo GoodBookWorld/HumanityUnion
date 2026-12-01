@@ -66,5 +66,12 @@ describe("Pack 13C — publication date + schedule contracts", () => {
     assert.match(service, /status === "scheduled"/);
     assert.match(service, /releaseDueScheduledBlogPublications/);
     assert.match(service, /cancelScheduledBlogPublication/);
+    const releaseStart = service.indexOf("export async function releaseDueScheduledBlogPublications");
+    const releaseEnd = service.indexOf("export async function publishBlogPostAfterSafetyReview");
+    const release = service.slice(releaseStart, releaseEnd);
+    assert.match(release, /notifyPublicPresentationChanged/);
+    assert.match(release, /sourceKind: "blog_post"/);
+    assert.match(release, /updated\.postId/);
+    assert.doesNotMatch(release, /scheduleLocalizationReconciliation/);
   });
 });

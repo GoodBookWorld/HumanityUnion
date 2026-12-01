@@ -94,8 +94,10 @@ export default async function BlogArticlePage({ params }: BlogArticlePageProps) 
   let initialPresentation:
     | { title: string; excerpt: string; contentHtml: string }
     | undefined;
+  let initialPresentationLanguage: string | undefined;
   if (initialPost) {
     const readingPolicy = await resolveBlogServerSeedReadingPolicy();
+    initialPresentationLanguage = readingPolicy.language;
     initialPresentation = await loadBlogArticlePresentationSeed({
       postId: initialPost.postId,
       language: readingPolicy.language,
@@ -139,6 +141,7 @@ export default async function BlogArticlePage({ params }: BlogArticlePageProps) 
         slug={slug}
         initialPost={initialPost}
         initialPresentation={initialPresentation}
+        initialPresentationLanguage={initialPresentationLanguage}
       />
     </>
   );

@@ -218,9 +218,14 @@ export async function updateSyndicatedBlogArticleContent(input: {
     };
     next = applyExternalVideoField(next, input.externalVideo);
     memory.posts.set(input.postId, next);
+    const { preserveBlogTranslationsForUnchangedProse } = await import(
+      "../../language/blog-translation-version-continuity.js"
+    );
+    await preserveBlogTranslationsForUnchangedProse({ before: post, after: next });
     return { ...next };
   }
 
+  const previous = await findBlogPostById(input.postId);
   await ensureBlogMongoReady();
   try {
     const update = syndicatedContentUpdate(input);
@@ -241,6 +246,12 @@ export async function updateSyndicatedBlogArticleContent(input: {
   const updated = await findBlogPostById(input.postId);
   if (!updated) {
     throw new BlogPersistenceError(`Blog post ${input.postId} not found after syndicated update.`);
+  }
+  if (previous) {
+    const { preserveBlogTranslationsForUnchangedProse } = await import(
+      "../../language/blog-translation-version-continuity.js"
+    );
+    await preserveBlogTranslationsForUnchangedProse({ before: previous, after: updated });
   }
   return updated;
 }

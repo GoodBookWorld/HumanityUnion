@@ -35,16 +35,16 @@ interface BlogArticlePageContentProps {
    */
   initialPost?: PublicBlogPostDetail | null;
   /**
-   * Optional SSR CT seed used by the server page for Search/SEO/metadata.
-   * Ordinary visible reading ignores this bag — browser-native translation owns
-   * reading; post-mount content-translation must not replace the article DOM
-   * (Pack 1 principle).
+   * Server-loaded current translation for this document locale.
+   * Used for the first paint and hydration. A later cache-only resolve
+   * replaces it. A missing or stale resolve falls back to the canonical post.
    */
   initialPresentation?: {
     readonly title: string;
     readonly excerpt: string;
     readonly contentHtml: string;
   };
+  initialPresentationLanguage?: string;
 }
 
 /**
@@ -57,9 +57,9 @@ interface BlogArticlePageContentProps {
 export function BlogArticlePageContent({
   slug,
   initialPost,
-  initialPresentation: _initialPresentation,
+  initialPresentation,
+  initialPresentationLanguage,
 }: BlogArticlePageContentProps) {
-  void _initialPresentation;
   const t = useTranslations("blogPublic");
   const locale = useLocale();
   const discovery = usePublicBlogDiscovery();
@@ -195,20 +195,31 @@ export function BlogArticlePageContent({
     post.category.name,
   );
   // Pack 1 WEB: canonical. PWA Pack 01: CURRENT persisted when available.
+  const serverSeed =
+    initialPresentationLanguage != null &&
+    initialPresentationLanguage === locale &&
+    initialPresentation &&
+    !persisted.translationResolved
+      ? initialPresentation
+      : null;
   const titleForDisplay =
     post &&
     persisted.owner === "hu-persisted" &&
     persisted.presentationMode === "localized" &&
     persisted.fields.title?.trim()
       ? persisted.fields.title
-      : post.title;
+      : serverSeed?.title.trim()
+        ? serverSeed.title
+        : post.title;
   const bodyHtml =
     post &&
     persisted.owner === "hu-persisted" &&
     persisted.presentationMode === "localized" &&
     persisted.fields.content?.trim()
       ? persisted.fields.content
-      : post.content;
+      : serverSeed?.contentHtml.trim()
+        ? serverSeed.contentHtml
+        : post.content;
   const readingOwner = persisted.owner;
   const contentLang =
     persisted.owner === "hu-persisted" && persisted.presentationMode === "localized"

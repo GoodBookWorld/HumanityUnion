@@ -453,6 +453,10 @@ export async function updateBlogDraft(input: {
   };
 
   await replaceBlogPost(updated);
+  const { preserveBlogTranslationsForUnchangedProse } = await import(
+    "../language/blog-translation-version-continuity.js"
+  );
+  await preserveBlogTranslationsForUnchangedProse({ before: existing, after: updated });
 
   if (updated.status === "published") {
     invalidateGlobalSearchIndex();
@@ -1253,7 +1257,16 @@ export async function releaseDueScheduledBlogPublications(input?: {
       ),
     };
     await replaceBlogPost(updated);
+    const { preserveBlogTranslationsForUnchangedProse } = await import(
+      "../language/blog-translation-version-continuity.js"
+    );
+    await preserveBlogTranslationsForUnchangedProse({ before: post, after: updated });
     invalidateGlobalSearchIndex();
+    notifyPublicPresentationChanged({
+      sourceKind: "blog_post",
+      sourceRecordId: updated.postId,
+      reason: "public_mutation",
+    });
     await emitBlogPostPublished({
       postId: updated.postId,
       authorParticipantId: updated.authorParticipantId,
