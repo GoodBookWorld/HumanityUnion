@@ -73,25 +73,26 @@ export function deleteBlogPostTranslationsMemory(postIds: readonly string[]): nu
   return removed;
 }
 
-export function reassignBlogTranslationSourceVersionMemory(input: {
-  readonly postId: string;
+export function reassignContentTranslationSourceVersionMemory(input: {
+  readonly sourceKind: ContentTranslationSourceKind;
+  readonly sourceRecordId: string;
   readonly fromSourceVersion: string;
   readonly toSourceVersion: string;
 }): number {
-  if (!input.postId || input.fromSourceVersion === input.toSourceVersion) {
+  if (!input.sourceRecordId || input.fromSourceVersion === input.toSourceVersion) {
     return 0;
   }
   const moving = [...records.values()].filter(
     (record) =>
-      record.sourceKind === "blog_post" &&
-      record.sourceRecordId === input.postId &&
+      record.sourceKind === input.sourceKind &&
+      record.sourceRecordId === input.sourceRecordId &&
       record.sourceVersion === input.fromSourceVersion,
   );
   let reassigned = 0;
   for (const record of moving) {
     const destination = findContentTranslationMemory({
-      sourceKind: "blog_post",
-      sourceRecordId: input.postId,
+      sourceKind: input.sourceKind,
+      sourceRecordId: input.sourceRecordId,
       sourceVersion: input.toSourceVersion,
       targetLanguage: record.targetLanguage,
     });
@@ -106,6 +107,19 @@ export function reassignBlogTranslationSourceVersionMemory(input: {
     reassigned += 1;
   }
   return reassigned;
+}
+
+export function reassignBlogTranslationSourceVersionMemory(input: {
+  readonly postId: string;
+  readonly fromSourceVersion: string;
+  readonly toSourceVersion: string;
+}): number {
+  return reassignContentTranslationSourceVersionMemory({
+    sourceKind: "blog_post",
+    sourceRecordId: input.postId,
+    fromSourceVersion: input.fromSourceVersion,
+    toSourceVersion: input.toSourceVersion,
+  });
 }
 
 export function markStaleTranslationsForSourceMemory(input: {

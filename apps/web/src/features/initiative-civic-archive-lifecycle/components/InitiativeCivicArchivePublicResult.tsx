@@ -69,6 +69,7 @@ export function InitiativeCivicArchivePublicResult({
       <InitiativeCivicArchiveShareToolbar initiativeId={initiativeId} mode="published" />
       <InitiativeCivicArchiveDocumentRenderer
         document={document}
+        sourceRecordId={document.archiveVersionId ?? undefined}
         metaLabel={isPreview ? t("author.archive.public.previewMeta") : undefined}
       />
     </>

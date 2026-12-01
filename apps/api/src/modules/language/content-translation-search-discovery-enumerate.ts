@@ -165,6 +165,19 @@ export async function listSearchDiscoveryWarmTargets(): Promise<
       }
       push("official_response", response.responseId);
     }
+    const { listLifecycleOfficialResponseTranslationIds } = await import(
+      "./lifecycle-public-translation-source.js"
+    );
+    for (const initiative of listInitiatives()) {
+      if (!canExposePublicInitiativeProjection(initiative)) {
+        continue;
+      }
+      for (const responseId of listLifecycleOfficialResponseTranslationIds(
+        initiative.initiativeId,
+      )) {
+        push("official_response", responseId);
+      }
+    }
   }
 
   if (kinds.has("public_impact")) {
@@ -177,6 +190,17 @@ export async function listSearchDiscoveryWarmTargets(): Promise<
       }
       push("public_impact", impact.impactId);
     }
+    const { listLifecyclePublicImpactTranslationIds } = await import(
+      "./lifecycle-public-translation-source.js"
+    );
+    for (const initiative of listInitiatives()) {
+      if (!canExposePublicInitiativeProjection(initiative)) {
+        continue;
+      }
+      for (const reportId of listLifecyclePublicImpactTranslationIds(initiative.initiativeId)) {
+        push("public_impact", reportId);
+      }
+    }
   }
 
   if (kinds.has("civic_archive")) {
@@ -185,6 +209,19 @@ export async function listSearchDiscoveryWarmTargets(): Promise<
         continue;
       }
       push("civic_archive", archive.archiveRecordId);
+    }
+    const { listLifecycleCivicArchiveTranslationIds } = await import(
+      "./lifecycle-public-translation-source.js"
+    );
+    for (const initiative of listInitiatives()) {
+      if (!canExposePublicInitiativeProjection(initiative)) {
+        continue;
+      }
+      for (const archiveVersionId of listLifecycleCivicArchiveTranslationIds(
+        initiative.initiativeId,
+      )) {
+        push("civic_archive", archiveVersionId);
+      }
     }
   }
 

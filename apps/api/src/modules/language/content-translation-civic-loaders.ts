@@ -301,6 +301,13 @@ export async function loadImplementationTrackingTranslationSource(
 export async function loadOfficialResponseTranslationSource(
   sourceRecordId: string,
 ): Promise<CivicTranslatableSourceLoad | null> {
+  const { loadLifecycleOfficialResponseTranslationSource } = await import(
+    "./lifecycle-public-translation-source.js"
+  );
+  const lifecycle = loadLifecycleOfficialResponseTranslationSource(sourceRecordId);
+  if (lifecycle) {
+    return lifecycle;
+  }
   const projection = getPublicOfficialResponse(sourceRecordId);
   if (!projection) {
     return null;
@@ -330,6 +337,13 @@ export async function loadOfficialResponseTranslationSource(
 export async function loadPublicImpactTranslationSource(
   sourceRecordId: string,
 ): Promise<CivicTranslatableSourceLoad | null> {
+  const { loadLifecyclePublicImpactTranslationSource } = await import(
+    "./lifecycle-public-translation-source.js"
+  );
+  const lifecycle = loadLifecyclePublicImpactTranslationSource(sourceRecordId);
+  if (lifecycle) {
+    return lifecycle;
+  }
   const projection = await getPublicInitiativePublicImpact(sourceRecordId);
   if (!projection) {
     return null;
@@ -366,6 +380,13 @@ export async function loadPublicImpactTranslationSource(
 export async function loadCivicArchiveTranslationSource(
   sourceRecordId: string,
 ): Promise<CivicTranslatableSourceLoad | null> {
+  const { loadLifecycleCivicArchiveTranslationSource } = await import(
+    "./lifecycle-public-translation-source.js"
+  );
+  const lifecycle = loadLifecycleCivicArchiveTranslationSource(sourceRecordId);
+  if (lifecycle) {
+    return lifecycle;
+  }
   const projection = await getPublicCivicArchive(sourceRecordId);
   if (!projection) {
     return null;

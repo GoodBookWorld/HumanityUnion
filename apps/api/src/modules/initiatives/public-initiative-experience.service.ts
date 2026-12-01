@@ -444,6 +444,7 @@ export async function buildStageRecords(
               recordId: lifecycleOfficialPackage.packageId,
               title: lifecycleOfficialPackage.title,
               titleCode: "official_response_package",
+              sourceKind: "official_response" as const,
               summaryCode:
                 lifecycleOfficialPackage.outcomeKind === "no_official_response_received"
                   ? "no_official_response_received"
@@ -484,6 +485,7 @@ export async function buildStageRecords(
             recordId: lifecyclePublicImpactReport.reportId,
             title: lifecyclePublicImpactReport.title,
             titleCode: "public_impact_report",
+            sourceKind: "public_impact",
             summary: lifecyclePublicImpactReport.sections[0]?.body,
             status: lifecyclePublicImpactReport.status,
             statusCode: lifecyclePublicImpactReport.status,

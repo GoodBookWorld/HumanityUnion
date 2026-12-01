@@ -12,6 +12,7 @@ import type {
   TimelineEvent,
 } from "@hu/types";
 
+import { preserveTranslationForUnchangedFields } from "../language/initiative-translation-version-continuity.js";
 import { resolvePlatformMode } from "../../config/platform.config.js";
 import { isInitiativeEligibleForPublicProjection } from "./initiative-public-projection.access.js";
 import { rebuildProjectedInitiativeCards } from "./initiative-projection.store.js";
@@ -217,6 +218,10 @@ export function updateInitiative(
     return null;
   }
 
+  const previousTitle = initiative.title;
+  const previousDescription = initiative.description;
+  const previousUpdatedAt = initiative.updatedAt;
+
   if (update.title !== undefined) {
     initiative.title = update.title;
   }
@@ -301,6 +306,17 @@ export function updateInitiative(
   }
 
   initiative.updatedAt = new Date().toISOString();
+
+  if (initiative.title === previousTitle && initiative.description === previousDescription) {
+    preserveTranslationForUnchangedFields({
+      sourceKind: "initiative",
+      sourceRecordId: initiative.initiativeId,
+      beforeFields: { title: previousTitle, description: previousDescription },
+      afterFields: { title: initiative.title, description: initiative.description },
+      beforeVersionStamp: previousUpdatedAt,
+      afterVersionStamp: initiative.updatedAt,
+    });
+  }
 
   persistInitiativesMap(initiatives);
   rebuildProjectedInitiativeCards(Array.from(initiatives.values()));

@@ -67,6 +67,7 @@ export function InitiativePublicImpactPublicResult({
       title={report.title}
       sections={report.sections}
       participationStatistics={report.participationStatistics}
+      sourceRecordId={report.reportId}
       metaLabel={isPreview ? t("author.publicImpact.public.previewMeta") : undefined}
     />
   );

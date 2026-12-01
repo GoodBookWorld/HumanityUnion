@@ -437,6 +437,12 @@ export async function discoverStagingInitiativePathWarmSources(input?: {
   const listPublicCivicArchiveForInitiativeFn = allowed.has("civic_archive")
     ? await resolveListPublicCivicArchiveForInitiative()
     : null;
+  const lifecycleTranslationIds =
+    allowed.has("official_response") ||
+    allowed.has("public_impact") ||
+    allowed.has("civic_archive")
+      ? await import("./lifecycle-public-translation-source.js")
+      : null;
 
   for (const initiative of publicInitiatives) {
     pushCandidate("initiative", initiative.initiativeId);
@@ -550,9 +556,20 @@ export async function discoverStagingInitiativePathWarmSources(input?: {
 
     if (allowed.has("official_response") && listPublicOfficialResponsesForInitiativeFn) {
       const responses = listPublicOfficialResponsesForInitiativeFn(initiative.initiativeId);
-      bumpField("official_response", "sourceRecordsDiscovered", responses.length);
+      const lifecycleIds =
+        lifecycleTranslationIds?.listLifecycleOfficialResponseTranslationIds(
+          initiative.initiativeId,
+        ) ?? [];
+      bumpField(
+        "official_response",
+        "sourceRecordsDiscovered",
+        responses.length + lifecycleIds.length,
+      );
       for (const response of responses) {
         pushCandidate("official_response", response.responseId);
+      }
+      for (const responseId of lifecycleIds) {
+        pushCandidate("official_response", responseId);
       }
     }
 
@@ -564,9 +581,20 @@ export async function discoverStagingInitiativePathWarmSources(input?: {
         const impacts = await listPublicInitiativePublicImpactsForInitiativeFn(
           initiative.initiativeId,
         );
-        bumpField("public_impact", "sourceRecordsDiscovered", impacts.length);
+        const lifecycleImpactIds =
+          lifecycleTranslationIds?.listLifecyclePublicImpactTranslationIds(
+            initiative.initiativeId,
+          ) ?? [];
+        bumpField(
+          "public_impact",
+          "sourceRecordsDiscovered",
+          impacts.length + lifecycleImpactIds.length,
+        );
         for (const impact of impacts) {
           pushCandidate("public_impact", impact.impactId);
+        }
+        for (const reportId of lifecycleImpactIds) {
+          pushCandidate("public_impact", reportId);
         }
       } catch {
         bumpField("public_impact", "sourceRecordsDiscovered", 0);
@@ -575,9 +603,20 @@ export async function discoverStagingInitiativePathWarmSources(input?: {
 
     if (allowed.has("civic_archive") && listPublicCivicArchiveForInitiativeFn) {
       const archives = listPublicCivicArchiveForInitiativeFn(initiative.initiativeId);
-      bumpField("civic_archive", "sourceRecordsDiscovered", archives.length);
+      const lifecycleArchiveIds =
+        lifecycleTranslationIds?.listLifecycleCivicArchiveTranslationIds(
+          initiative.initiativeId,
+        ) ?? [];
+      bumpField(
+        "civic_archive",
+        "sourceRecordsDiscovered",
+        archives.length + lifecycleArchiveIds.length,
+      );
       for (const archive of archives) {
         pushCandidate("civic_archive", archive.archiveRecordId);
+      }
+      for (const archiveVersionId of lifecycleArchiveIds) {
+        pushCandidate("civic_archive", archiveVersionId);
       }
     }
   }

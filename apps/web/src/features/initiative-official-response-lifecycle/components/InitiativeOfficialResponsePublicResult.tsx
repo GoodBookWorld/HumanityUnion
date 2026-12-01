@@ -83,22 +83,19 @@ export function InitiativeOfficialResponsePublicResult({
           <p className="ior-public__meta">{t("author.officialResponse.public.previewMeta")}</p>
         ) : null}
         <section className="ior-public__section">
-          <h3>{packageTitle}</h3>
           <p className="ior-public__meta">{t("author.officialResponse.public.publishedOutcome")}</p>
           <h3>{t("author.officialResponse.sections.noOfficialResponse")}</h3>
-          {noResponseBody ? (
-            <CivicPublicTranslatedSection
-              sourceKind="official_response"
-              sourceRecordId={pkg.packageId}
-              fallbackFields={{
-                subject: packageTitle,
-                summary: noResponseBody,
-                organizationName: "",
-                responseReference: "",
-              }}
-              fieldOrder={["summary"]}
-            />
-          ) : null}
+          <CivicPublicTranslatedSection
+            sourceKind="official_response"
+            sourceRecordId={pkg.packageId}
+            fallbackFields={{
+              subject: packageTitle,
+              summary: noResponseBody ?? "",
+              organizationName: "",
+              responseReference: "",
+            }}
+            fieldOrder={noResponseBody ? ["subject", "summary"] : ["subject"]}
+          />
           {pkg.noResponseDetail?.contactedOrganizations?.length ? (
             <p className="ior-public__meta">
               {t("author.officialResponse.public.contacted", {
@@ -142,7 +139,7 @@ export function InitiativeOfficialResponsePublicResult({
                 response.institution || response.organization || "",
               responseReference: "",
             }}
-            fieldOrder={["subject", "summary", "organizationName"]}
+            fieldOrder={["subject", "summary"]}
           />
           <p className="ior-public__meta">
             {t("author.officialResponse.public.responseMeta", {

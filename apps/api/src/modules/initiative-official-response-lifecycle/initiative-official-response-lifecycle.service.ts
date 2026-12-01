@@ -17,6 +17,7 @@ import { listActiveAlliesByInitiative } from "../initiative-discussion-collabora
 import { getCommitmentById } from "../initiative-implementation-commitment/initiative-implementation-commitment.store.js";
 import { listTrackingsByInitiative } from "../initiative-implementation-tracking/initiative-implementation-tracking.store.js";
 import { publishInitiativeLifecycleStage } from "../../shared/initiative-lifecycle-stage/index.js";
+import { scheduleContentTranslationWarmAfterMutation } from "../language/content-translation-warm-enqueue.js";
 import { createReminderIfNotExists } from "../reminders/reminder.service.js";
 import { findAuthUsersByMemberIds } from "../auth/auth-user.repository.js";
 import { generateOfficialResponseDraftContent } from "./initiative-official-response-draft-builder.js";
@@ -405,6 +406,21 @@ export async function publishInitiativeOfficialResponseStage(
     });
   } catch (error) {
     console.warn(`[initiative-official-response-lifecycle] Reminder candidates skipped: ${String(error)}`);
+  }
+
+  for (const responseId of responseIds) {
+    scheduleContentTranslationWarmAfterMutation({
+      sourceKind: "official_response",
+      sourceRecordId: responseId,
+      reason: "public_mutation",
+    });
+  }
+  if (responseIds.length === 0) {
+    scheduleContentTranslationWarmAfterMutation({
+      sourceKind: "official_response",
+      sourceRecordId: packageId,
+      reason: "public_mutation",
+    });
   }
 
   return pkg;

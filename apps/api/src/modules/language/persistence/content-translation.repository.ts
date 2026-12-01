@@ -9,14 +9,14 @@ import {
   findContentTranslationMemory,
   listContentTranslationsForSourceMemory,
   markStaleTranslationsForSourceMemory,
-  reassignBlogTranslationSourceVersionMemory,
+  reassignContentTranslationSourceVersionMemory,
   upsertContentTranslationMemory,
 } from "./content-translation.memory.store.js";
 import {
   findContentTranslationMongo,
   listContentTranslationsForSourceMongo,
   markStaleTranslationsForSourceMongo,
-  reassignBlogTranslationSourceVersionMongo,
+  reassignContentTranslationSourceVersionMongo,
   upsertContentTranslationMongo,
 } from "./content-translation.mongo.repository.js";
 
@@ -81,15 +81,47 @@ export async function deleteBlogPostContentTranslations(
  * version. Translated text and approval kind stay as stored. Rows at any
  * other version are left untouched.
  */
+export async function reassignContentTranslationSourceVersion(input: {
+  readonly sourceKind: ContentTranslationSourceKind;
+  readonly sourceRecordId: string;
+  readonly fromSourceVersion: string;
+  readonly toSourceVersion: string;
+}): Promise<number> {
+  if (shouldUseMongoContentTranslations()) {
+    return reassignContentTranslationSourceVersionMongo(input);
+  }
+  return reassignContentTranslationSourceVersionMemory(input);
+}
+
+/**
+ * Same move as {@link reassignContentTranslationSourceVersion}. Memory runs
+ * before the caller continues. Mongo starts the write and does not block a
+ * synchronous domain update.
+ */
+export function reassignContentTranslationSourceVersionNow(input: {
+  readonly sourceKind: ContentTranslationSourceKind;
+  readonly sourceRecordId: string;
+  readonly fromSourceVersion: string;
+  readonly toSourceVersion: string;
+}): number {
+  if (shouldUseMongoContentTranslations()) {
+    void reassignContentTranslationSourceVersionMongo(input).catch(() => undefined);
+    return 0;
+  }
+  return reassignContentTranslationSourceVersionMemory(input);
+}
+
 export async function reassignBlogTranslationSourceVersion(input: {
   readonly postId: string;
   readonly fromSourceVersion: string;
   readonly toSourceVersion: string;
 }): Promise<number> {
-  if (shouldUseMongoContentTranslations()) {
-    return reassignBlogTranslationSourceVersionMongo(input);
-  }
-  return reassignBlogTranslationSourceVersionMemory(input);
+  return reassignContentTranslationSourceVersion({
+    sourceKind: "blog_post",
+    sourceRecordId: input.postId,
+    fromSourceVersion: input.fromSourceVersion,
+    toSourceVersion: input.toSourceVersion,
+  });
 }
 
 export async function markStaleTranslationsForSource(input: {

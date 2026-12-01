@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 
 import type {
@@ -10,6 +10,8 @@ import type {
 import { DEFAULT_PLATFORM_LANGUAGE } from "@hu/types";
 
 import { getPublicDecisionSession } from "../../decision-session/api";
+import { useHuPersistedOrdinaryFields } from "../../language/use-hu-persisted-ordinary-fields";
+import { selectDecisionSessionStructuredForDisplay } from "../decision-session-structured-display";
 
 import "./initiative-decision-session-stage-workspace.css";
 
@@ -22,8 +24,8 @@ function ListSection({ title, items }: { title: string; items: readonly string[]
     <section className="ids-public__section">
       <h3>{title}</h3>
       <ul>
-        {items.map((item) => (
-          <li key={item}>{item}</li>
+        {items.map((item, index) => (
+          <li key={`${index}:${item}`}>{item}</li>
         ))}
       </ul>
     </section>
@@ -36,8 +38,8 @@ interface InitiativeDecisionSessionPublicResultProps {
 }
 
 /**
- * Public Decision Session result — ordinary reading uses canonical projection only.
- * Do not asynchronously resolve or apply CT into visible DOM.
+ * Public Decision Session result. Localized labels are presentation only.
+ * Voting operations keep the canonical option identity on the ballot.
  */
 export function InitiativeDecisionSessionPublicResult({
   sessionId,
@@ -47,6 +49,37 @@ export function InitiativeDecisionSessionPublicResult({
 
   const [projection, setProjection] = useState<PublicDecisionSessionProjection | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const fallbackFields = useMemo(() => {
+    const structured = projection?.structuredContent;
+    return {
+      title: projection?.title ?? "",
+      purpose: projection?.purpose ?? "",
+      decisionQuestion: projection?.decisionQuestion ?? "",
+      structuredContent: structured
+        ? JSON.stringify({
+            decisionContext: structured.decisionContext,
+            objectives: structured.objectives,
+            options: structured.options,
+            supportingArguments: structured.supportingArguments,
+            risks: structured.risks,
+            dependencies: structured.dependencies,
+            requiredResources: structured.requiredResources,
+            suggestedTimeline: structured.suggestedTimeline,
+            suggestedParticipants: structured.suggestedParticipants,
+            suggestedResponsibleRoles: structured.suggestedResponsibleRoles,
+            unresolvedQuestions: structured.unresolvedQuestions,
+          })
+        : "",
+    };
+  }, [projection]);
+  const persisted = useHuPersistedOrdinaryFields({
+    sourceKind: "decision_session",
+    sourceRecordId: sessionId,
+    fallbackFields,
+    fieldOrder: ["title", "purpose", "decisionQuestion", "structuredContent"],
+  });
+  const localized =
+    persisted.owner === "hu-persisted" && persisted.presentationMode === "localized";
 
   useEffect(() => {
     let cancelled = false;
@@ -78,26 +111,40 @@ export function InitiativeDecisionSessionPublicResult({
     return <p className="ids-source-panel__empty">{t("author.decisionSession.public.loading")}</p>;
   }
 
-  const structured: DecisionSessionStructuredContent | null = projection.structuredContent;
-  const purpose = structured?.decisionContext || projection.purpose;
+  const canonicalStructured: DecisionSessionStructuredContent | null = projection.structuredContent;
+  const structured = selectDecisionSessionStructuredForDisplay({
+    localizationComplete: localized,
+    localizedStructuredJson: persisted.fields.structuredContent,
+    canonicalStructured,
+  });
+  const purpose = localized
+    ? structured?.decisionContext?.trim() || persisted.fields.purpose || projection.purpose
+    : canonicalStructured?.decisionContext || projection.purpose;
   const proseFields: Array<{ key: string; label: string; value: string }> = [
-    { key: "title", label: t("author.decisionSession.fields.title"), value: projection.title },
+    {
+      key: "title",
+      label: t("author.decisionSession.fields.title"),
+      value: localized ? persisted.fields.title || projection.title : projection.title,
+    },
     { key: "purpose", label: t("author.decisionSession.fields.context"), value: purpose },
     {
       key: "decisionQuestion",
       label: t("author.decisionSession.fields.question"),
-      value: projection.decisionQuestion,
+      value: localized
+        ? persisted.fields.decisionQuestion || projection.decisionQuestion
+        : projection.decisionQuestion,
     },
   ];
+  const contentLanguage = localized ? persisted.activeLanguage : DEFAULT_PLATFORM_LANGUAGE;
 
   return (
     <article
       className="ids-public"
       aria-label={t("author.decisionSession.public.aria")}
-      data-hu-presentation-mode="original"
-      data-hu-reading-owner="browser-native"
-      lang={DEFAULT_PLATFORM_LANGUAGE}
-      data-hu-content-lang={DEFAULT_PLATFORM_LANGUAGE}
+      data-hu-presentation-mode={persisted.presentationMode}
+      data-hu-reading-owner={persisted.owner}
+      lang={contentLanguage}
+      data-hu-content-lang={contentLanguage}
     >
       {isPreview ? (
         <p className="ids-public__meta">{t("author.decisionSession.public.previewMeta")}</p>

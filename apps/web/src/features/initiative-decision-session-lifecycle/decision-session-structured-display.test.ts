@@ -131,7 +131,9 @@ describe("Decision Session structured display selection", () => {
     assert.doesNotMatch(publicResult, /locale\s*===\s*["'](uk|ar|zh)/);
     assert.doesNotMatch(publicResult, /switch\s*\(\s*locale/);
     assert.doesNotMatch(publicResult, /resolveTranslatedContent/);
-    assert.match(publicResult, /data-hu-reading-owner="browser-native"/);
+    assert.match(publicResult, /useHuPersistedOrdinaryFields/);
+    assert.match(publicResult, /selectDecisionSessionStructuredForDisplay/);
+    assert.match(publicResult, /data-hu-reading-owner=\{persisted\.owner\}/);
     assert.match(publicResult, /DEFAULT_PLATFORM_LANGUAGE/);
     assert.doesNotMatch(publicResult, /CivicPublicTranslatedSection/);
   });

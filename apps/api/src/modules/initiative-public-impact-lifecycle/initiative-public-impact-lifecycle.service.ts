@@ -16,6 +16,7 @@ import { listCommitmentsByInitiative } from "../initiative-implementation-commit
 import { listTrackingsByInitiative } from "../initiative-implementation-tracking/initiative-implementation-tracking.store.js";
 import { getPackageByInitiativeId as getOfficialResponsePackageByInitiativeId } from "../initiative-official-response-lifecycle/initiative-official-response-package.store.js";
 import { publishInitiativeLifecycleStage } from "../../shared/initiative-lifecycle-stage/index.js";
+import { scheduleContentTranslationWarmAfterMutation } from "../language/content-translation-warm-enqueue.js";
 import { createReminderIfNotExists } from "../reminders/reminder.service.js";
 import { findAuthUsersByMemberIds } from "../auth/auth-user.repository.js";
 import { generatePublicImpactDraftContent } from "./initiative-public-impact-draft-builder.js";
@@ -405,6 +406,12 @@ export async function publishInitiativePublicImpactStage(
       console.warn(`[initiative-public-impact-lifecycle] Reminder candidates skipped: ${String(error)}`);
     }
   }
+
+  scheduleContentTranslationWarmAfterMutation({
+    sourceKind: "public_impact",
+    sourceRecordId: report.reportId,
+    reason: "public_mutation",
+  });
 
   return report;
 }

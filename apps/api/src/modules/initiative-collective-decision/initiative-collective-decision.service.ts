@@ -402,6 +402,13 @@ async function finalizeCollectiveDecisionClose(
   closedAt: string,
   actorParticipantId: string | null,
 ): Promise<InitiativeCollectiveDecision> {
+  const { loadCollectiveDecisionTranslationSource } = await import(
+    "../language/content-translation-civic-loaders.js"
+  );
+  const { preserveLoadedTranslationWhenProseMatches } = await import(
+    "../language/initiative-translation-version-continuity.js"
+  );
+  const before = await loadCollectiveDecisionTranslationSource(decision.decisionId);
   const updated = updateDecision(decision.decisionId, {
     status: "closed",
     closedAt,
@@ -410,6 +417,14 @@ async function finalizeCollectiveDecisionClose(
   if (!updated) {
     throw new Error("Collective decision not found.");
   }
+
+  const after = await loadCollectiveDecisionTranslationSource(decision.decisionId);
+  await preserveLoadedTranslationWhenProseMatches({
+    sourceKind: "collective_decision",
+    sourceRecordId: decision.decisionId,
+    before,
+    after,
+  });
 
   if (updated.decisionSessionId) {
     try {

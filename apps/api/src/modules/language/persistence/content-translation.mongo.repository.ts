@@ -78,12 +78,13 @@ export async function listContentTranslationsForSourceMongo(input: {
   return docs.map(({ _id: _ignored, ...record }) => record);
 }
 
-export async function reassignBlogTranslationSourceVersionMongo(input: {
-  readonly postId: string;
+export async function reassignContentTranslationSourceVersionMongo(input: {
+  readonly sourceKind: ContentTranslationSourceKind;
+  readonly sourceRecordId: string;
   readonly fromSourceVersion: string;
   readonly toSourceVersion: string;
 }): Promise<number> {
-  if (!input.postId || input.fromSourceVersion === input.toSourceVersion) {
+  if (!input.sourceRecordId || input.fromSourceVersion === input.toSourceVersion) {
     return 0;
   }
   await ensureMongoReady();
@@ -92,16 +93,16 @@ export async function reassignBlogTranslationSourceVersionMongo(input: {
   );
   const rows = await collection
     .find({
-      sourceKind: "blog_post",
-      sourceRecordId: input.postId,
+      sourceKind: input.sourceKind,
+      sourceRecordId: input.sourceRecordId,
       sourceVersion: input.fromSourceVersion,
     })
     .toArray();
   let reassigned = 0;
   for (const row of rows) {
     const destination = await collection.findOne({
-      sourceKind: "blog_post",
-      sourceRecordId: input.postId,
+      sourceKind: input.sourceKind,
+      sourceRecordId: input.sourceRecordId,
       sourceVersion: input.toSourceVersion,
       targetLanguage: row.targetLanguage,
     });
@@ -110,8 +111,8 @@ export async function reassignBlogTranslationSourceVersionMongo(input: {
     }
     const result = await collection.updateOne(
       {
-        sourceKind: "blog_post",
-        sourceRecordId: input.postId,
+        sourceKind: input.sourceKind,
+        sourceRecordId: input.sourceRecordId,
         sourceVersion: input.fromSourceVersion,
         targetLanguage: row.targetLanguage,
       },
@@ -120,6 +121,19 @@ export async function reassignBlogTranslationSourceVersionMongo(input: {
     reassigned += result.modifiedCount;
   }
   return reassigned;
+}
+
+export async function reassignBlogTranslationSourceVersionMongo(input: {
+  readonly postId: string;
+  readonly fromSourceVersion: string;
+  readonly toSourceVersion: string;
+}): Promise<number> {
+  return reassignContentTranslationSourceVersionMongo({
+    sourceKind: "blog_post",
+    sourceRecordId: input.postId,
+    fromSourceVersion: input.fromSourceVersion,
+    toSourceVersion: input.toSourceVersion,
+  });
 }
 
 export async function markStaleTranslationsForSourceMongo(input: {

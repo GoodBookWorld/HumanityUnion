@@ -20,6 +20,7 @@ import {
 } from "../initiative-official-response-lifecycle/initiative-official-response-package.store.js";
 import { getReportByInitiativeId as getPublicImpactReportByInitiativeId } from "../initiative-public-impact-lifecycle/initiative-public-impact-report.store.js";
 import { publishInitiativeLifecycleStage } from "../../shared/initiative-lifecycle-stage/index.js";
+import { scheduleContentTranslationWarmAfterMutation } from "../language/content-translation-warm-enqueue.js";
 import { createReminderIfNotExists } from "../reminders/reminder.service.js";
 import { findAuthUsersByMemberIds } from "../auth/auth-user.repository.js";
 import { generateCivicArchiveDraftContent } from "./initiative-civic-archive-builder.js";
@@ -400,6 +401,12 @@ export async function publishInitiativeCivicArchiveStage(
 
   // Part 19: after final Archive publication do NOT create repetitive
   // lifecycle / "keep active" reminders — lifecycle notification only.
+
+  scheduleContentTranslationWarmAfterMutation({
+    sourceKind: "civic_archive",
+    sourceRecordId: version.archiveVersionId,
+    reason: "public_mutation",
+  });
 
   return version;
 }

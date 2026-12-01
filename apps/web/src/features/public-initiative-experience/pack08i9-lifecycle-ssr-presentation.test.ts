@@ -121,6 +121,11 @@ describe("Pack 08I.9 — Lifecycle sourceKind matrix + presentation", () => {
         continue;
       }
       const src = readWeb(entry.file);
+      if (entry.kind === "decision_session") {
+        assert.match(src, /useHuPersistedOrdinaryFields/);
+        assert.match(src, /selectDecisionSessionStructuredForDisplay/);
+        continue;
+      }
       assert.match(
         src,
         /CivicPublicTranslatedSection|PublicTranslatedFields/,
