@@ -411,7 +411,7 @@ describe("STEP 15D.14.C.3.2 durable progress classification", () => {
     assert.equal(pass.continuationScheduled, false);
   });
 
-  it("M. completed Georgian-style language still discovered on boot", async () => {
+  it("M. ordinary boot does not discover completed-language historical work", async () => {
     let residualCalls = 0;
     setLocalizationReconciliationDriverDepsForTests({
       listTargetLocales: async () => ["ka"] as never,
@@ -427,9 +427,9 @@ describe("STEP 15D.14.C.3.2 durable progress classification", () => {
       noProgressBaseDelayMs: 60_000,
     });
     const boot = await resumeLocalizationReconciliationOnBoot();
-    assert.equal(boot.scheduled, 1);
+    assert.equal(boot.scheduled, 0);
     await flushMicrotasks(12);
-    assert.equal(residualCalls, 1);
+    assert.equal(residualCalls, 0);
   });
 
   it("N. provider 429/retry re-enqueue cannot reset noProgressStreak", async () => {

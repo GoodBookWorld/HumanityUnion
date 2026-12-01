@@ -26,6 +26,8 @@ import {
   scheduleLocalizationReconciliationForAutomaticLocales,
   setLocalizationReconciliationDriverDepsForTests,
   wakeLocalizationReconciliationAfterActivation,
+  wakeReadinessAfterContentTranslationPublish,
+  wakeReadinessAfterPlpPublish,
 } from "../../../src/modules/language/localization-reconciliation-driver.js";
 import {
   ensureLanguageRegistrySeeded,
@@ -444,7 +446,7 @@ describe("STEP 15D.14.C.2 durable reconciliation driver", () => {
     );
   });
 
-  it("J. restart/boot -> completed language with work is rediscovered", async () => {
+  it("J. ordinary boot does not rediscover historical corpus work", async () => {
     let residualCalls = 0;
     setLocalizationReconciliationDriverDepsForTests({
       listTargetLocales: async () => ["ka", "zh-Hant"] as never,
@@ -464,9 +466,23 @@ describe("STEP 15D.14.C.2 durable reconciliation driver", () => {
     });
 
     const boot = await resumeLocalizationReconciliationOnBoot();
-    assert.equal(boot.scheduled, 2);
+    assert.equal(boot.scheduled, 0);
     await flushMicrotasks(16);
-    // Only ka has work; zh-Hant eligibility fails before residual.
+    assert.equal(residualCalls, 0);
+    const state = peekLocalizationReconciliationDriverStateForTests();
+    assert.deepEqual(state.inFlight, []);
+
+    wakeReadinessAfterContentTranslationPublish(["ka"]);
+    wakeReadinessAfterPlpPublish("zh-Hant");
+    await flushMicrotasks(16);
+    assert.equal(residualCalls, 0);
+    assert.deepEqual(
+      peekLocalizationReconciliationDriverStateForTests().inFlight,
+      [],
+    );
+
+    scheduleLocalizationReconciliation({ locale: "ka", reason: "test" });
+    await flushMicrotasks(16);
     assert.equal(residualCalls, 1);
   });
 
@@ -659,7 +675,7 @@ describe("STEP 15D.14.C.2 durable reconciliation driver", () => {
       setLanguageRegistryForceMemoryForTests(false);
     }
 
-    // Boot recovery wired; activation does not reopen completed→running for CT backfill.
+    // Boot hook remains and does not reopen completed→running for CT backfill.
     const indexSrc = readFileSync(
       path.resolve(here, "../../../src/index.ts"),
       "utf8",

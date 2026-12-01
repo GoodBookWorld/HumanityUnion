@@ -442,7 +442,7 @@ describe("STEP 15D.14.C.3 no-progress / provider-pressure backoff", () => {
     );
   });
 
-  it("H. boot finds completed Georgian-style work -> still schedules first pass", async () => {
+  it("H. ordinary boot does not schedule a historical first pass", async () => {
     let residualCalls = 0;
     setLocalizationReconciliationDriverDepsForTests({
       listTargetLocales: async () => ["ka"] as never,
@@ -459,9 +459,9 @@ describe("STEP 15D.14.C.3 no-progress / provider-pressure backoff", () => {
     });
 
     const boot = await resumeLocalizationReconciliationOnBoot();
-    assert.equal(boot.scheduled, 1);
+    assert.equal(boot.scheduled, 0);
     await flushMicrotasks(12);
-    assert.equal(residualCalls, 1);
+    assert.equal(residualCalls, 0);
   });
 
   it("I. zero work -> idle", async () => {

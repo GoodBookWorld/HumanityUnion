@@ -320,7 +320,7 @@ describe("STEP 15D.14.F.3.7 cooldown deferral", () => {
     assert.equal(cooldownReads, 0);
   });
 
-  it("13. boot rediscovers unfinished work after the in-memory wake is gone", async () => {
+  it("13. ordinary boot does not rediscover unfinished historical work", async () => {
     let measureCalls = 0;
     setLocalizationReconciliationDriverDepsForTests({
       nowMs: () => NOW,
@@ -360,9 +360,9 @@ describe("STEP 15D.14.F.3.7 cooldown deferral", () => {
       enqueuePlp: async () => undefined,
     });
     const boot = await resumeLocalizationReconciliationOnBoot();
-    assert.equal(boot.scheduled, 1);
+    assert.equal(boot.scheduled, 0);
     await flushMicrotasks();
-    assert.ok(measureCalls >= 1);
+    assert.equal(measureCalls, 0);
   });
 
   it("16-17. INVALID work stays actionable after cooldown, and public news stays source-original", async () => {

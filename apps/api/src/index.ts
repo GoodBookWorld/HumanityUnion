@@ -33,8 +33,9 @@ async function start(): Promise<void> {
     );
   }
 
-  // Gate C.2 — durable residual reconciliation for completed/running locales
-  // with WEB_UI READY + actionable CT/PLP work (independent of activation.status).
+  // Ordinary boot does not discover the historical translation corpus.
+  // Pending Outbox events stay with the event worker. Explicit activation,
+  // terminology, and operator recovery keep their own reconciliation entry.
   const { resumeLocalizationReconciliationOnBoot } = await import(
     "./modules/language/localization-reconciliation-driver.js"
   );

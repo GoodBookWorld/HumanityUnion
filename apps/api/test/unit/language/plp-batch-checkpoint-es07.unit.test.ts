@@ -451,13 +451,13 @@ describe("ES.07 durable PLP batch progress", () => {
     assert.equal(bad.reason, "BRAND_TOKEN_PRESERVATION_FAILED");
   });
 
-  it("wakes reconciliation and can complete a running activation when readiness is READY", async () => {
+  it("refreshes readiness after PLP publication without historical recovery", async () => {
     setLocalizationReconciliationDriverDepsForTests({
       resolveLocale: async () => null,
     });
     wakeReadinessAfterPlpPublish("uk");
     const state = peekLocalizationReconciliationDriverStateForTests();
-    assert.ok(state.inFlight.includes("uk"));
+    assert.equal(state.inFlight.includes("uk"), false);
     await new Promise((resolve) => setTimeout(resolve, 30));
 
     const domains = emptyPendingDomains();

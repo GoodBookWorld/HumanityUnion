@@ -867,42 +867,24 @@ export function scheduleLocalizationReconciliationForAutomaticLocales(input: {
 }
 
 /**
- * API boot: schedule reconciliation for CT-enabled locales.
- * Does not synchronously hydrate/translate the corpus.
+ * Ordinary API boot does not discover or enqueue the historical corpus.
+ * Pending Translation Outbox events stay with the event worker.
+ * Activation, a terminology update, and the operator recovery command
+ * remain the ways to start reconciliation. An in-process continuation of
+ * one of those passes still resumes. A restart does not invent a new scan.
  */
 export async function resumeLocalizationReconciliationOnBoot(): Promise<{
   readonly scheduled: number;
 }> {
-  const list =
-    activeDeps().listTargetLocales ?? listAutomaticContentTranslationTargetLocales;
-  const locales = await list();
-  let scheduled = 0;
-  for (const locale of locales) {
-    const result = scheduleLocalizationReconciliation({
-      locale,
-      reason: "boot",
-    });
-    if (result.accepted) {
-      scheduled += 1;
-    }
-  }
-  return { scheduled };
+  return { scheduled: 0 };
 }
 
 /**
- * Activation process wake — call after WEB_UI READY / residual / completed.
- * Does not mutate activation.status.
- */
-/**
  * PLP publication is forward progress owned by the drain worker.
- * Wake the existing reconciliation pass and let activation derive READY
- * from current readiness. Does not translate and does not enqueue here.
+ * Refresh activation readiness from the publication. Do not discover or
+ * enqueue the historical content-translation corpus from this completion.
  */
 export function wakeReadinessAfterPlpPublish(locale: string): void {
-  scheduleLocalizationReconciliation({
-    locale,
-    reason: "source_mutation",
-  });
   void import("./language-localization-activation/language-activation-job.service.js").then(
     ({ syncRunningActivationAfterPlpPublish, convergeFailedActivationWhenAuthoritativeReady }) => {
       void syncRunningActivationAfterPlpPublish(locale);
@@ -911,18 +893,18 @@ export function wakeReadinessAfterPlpPublish(locale: string): void {
   );
 }
 
-/** CT publication wake. Reuses reconciliation; does not add a timer. */
+/**
+ * A completed per-record translation updates activation readiness.
+ * It does not start historical corpus recovery.
+ */
 export function wakeReadinessAfterContentTranslationPublish(locales: readonly string[]): void {
-  for (const locale of locales) {
-    scheduleLocalizationReconciliation({
-      locale,
-      reason: "source_mutation",
-    });
-    void import("./language-localization-activation/language-activation-job.service.js").then(
-      ({ convergeFailedActivationWhenAuthoritativeReady }) =>
-        convergeFailedActivationWhenAuthoritativeReady(locale),
-    );
-  }
+  void import("./language-localization-activation/language-activation-job.service.js").then(
+    ({ convergeFailedActivationWhenAuthoritativeReady }) => {
+      for (const locale of locales) {
+        void convergeFailedActivationWhenAuthoritativeReady(locale);
+      }
+    },
+  );
 }
 
 export function wakeLocalizationReconciliationAfterActivation(input: {
