@@ -1061,6 +1061,10 @@ async function publishBlogPostInternal(input: {
   };
 
   await replaceBlogPost(updated);
+  const { preserveBlogTranslationsForUnchangedProse } = await import(
+    "../language/blog-translation-version-continuity.js"
+  );
+  await preserveBlogTranslationsForUnchangedProse({ before: existing, after: updated });
 
   // Pack 14B — Author decision notification for both immediate publish and future schedule.
   if (updated.status === "published" || updated.status === "scheduled") {
