@@ -472,7 +472,7 @@ describe("STEP 15D.14.C.3.2 durable progress classification", () => {
     assert.match(changed, /sourceKind !== "public_news"/);
   });
 
-  it("Q. source/terminology wakes preserved", () => {
+  it("Q. terminology reconciliation wake stays off the public mutation path", () => {
     const changed = readFileSync(
       path.resolve(
         here,
@@ -480,7 +480,8 @@ describe("STEP 15D.14.C.3.2 durable progress classification", () => {
       ),
       "utf8",
     );
-    assert.match(changed, /source_mutation/);
+    assert.doesNotMatch(changed, /scheduleLocalizationReconciliationForAutomaticLocales/);
+    assert.match(changed, /scheduleContentTranslationWarmAfterMutation/);
     const terminology = readFileSync(
       path.resolve(
         here,
@@ -488,6 +489,7 @@ describe("STEP 15D.14.C.3.2 durable progress classification", () => {
       ),
       "utf8",
     );
+    assert.match(terminology, /scheduleLocalizationReconciliationForAutomaticLocales/);
     assert.match(terminology, /terminology_mutation/);
   });
 

@@ -541,7 +541,7 @@ describe("STEP 15D.14.C.2 durable reconciliation driver", () => {
     assert.match(driver, /Read paths must never call schedule\/run APIs/);
   });
 
-  it("M. source mutation -> lightweight wake (compatible with targeted warm)", () => {
+  it("M. public mutation warms one record and does not wake corpus reconciliation", () => {
     const changed = readFileSync(
       path.resolve(
         here,
@@ -550,9 +550,9 @@ describe("STEP 15D.14.C.2 durable reconciliation driver", () => {
       "utf8",
     );
     assert.match(changed, /scheduleContentTranslationWarmAfterMutation/);
-    assert.match(changed, /scheduleLocalizationReconciliationForAutomaticLocales/);
-    assert.match(changed, /source_mutation/);
-    assert.match(changed, /Prefer schedule over synchronous corpus work/);
+    assert.doesNotMatch(changed, /scheduleLocalizationReconciliationForAutomaticLocales/);
+    assert.doesNotMatch(changed, /localization-reconciliation-driver/);
+    assert.match(changed, /warms this record only/);
   });
 
   it("N. terminology mutation affecting localizationInputVersion -> reconciliation wake", () => {

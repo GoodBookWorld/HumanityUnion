@@ -69,13 +69,8 @@ export function notifyPublicPresentationChanged(input: {
     sourceRecordId: input.sourceRecordId,
     canonicalVersion: input.canonicalVersion,
   });
-  // Gate C.2 — lightweight wake; eligibility + residual rediscovery happen async.
-  // Prefer schedule over synchronous corpus work on the mutation path.
-  void import("./localization-reconciliation-driver.js").then(
-    ({ scheduleLocalizationReconciliationForAutomaticLocales }) => {
-      scheduleLocalizationReconciliationForAutomaticLocales({
-        reason: "source_mutation",
-      });
-    },
-  );
+  // HU-LOC-INT-02 — a public mutation warms this record only.
+  // Corpus-wide historical reconciliation is not started here. Terminology
+  // updates, language activation, and the operator reconcile command keep
+  // their own entry points.
 }
