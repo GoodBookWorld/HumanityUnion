@@ -359,6 +359,77 @@ export function selectedWebUiUpdatePreviewCanApply(
   );
 }
 
+export interface AdminContentTranslationClassification {
+  readonly current: number;
+  readonly missing: number;
+  readonly stale: number;
+  readonly invalid: number;
+  readonly failed: number;
+  readonly pending: number;
+}
+
+export interface AdminContentTranslationCheckResult {
+  readonly frozen: boolean;
+  readonly scope: {
+    readonly locales: readonly string[];
+    readonly sourceKinds: readonly string[];
+  };
+  readonly availableLocales: readonly string[];
+  readonly availableSourceKinds: readonly string[];
+  readonly countsArePartial: boolean;
+  readonly checkedRecords: number;
+  readonly discoveredRecords: number;
+  readonly classification: AdminContentTranslationClassification;
+  readonly eligibleRecoveryRecords: number;
+}
+
+export interface AdminContentTranslationUpdateResult extends AdminContentTranslationCheckResult {
+  readonly queued: number;
+  readonly deduped: number;
+  readonly enqueueFailed: number;
+  readonly completed: number;
+}
+
+export interface AdminContentTranslationRecoveryOptions {
+  readonly frozen: boolean;
+  readonly availableLocales: readonly string[];
+  readonly availableSourceKinds: readonly string[];
+}
+
+export async function fetchAdminContentTranslationOptions(): Promise<AdminContentTranslationRecoveryOptions> {
+  return apiRequest<AdminContentTranslationRecoveryOptions>(
+    `${ADMIN_LANGUAGES_PATH}/content-translations/options`,
+  );
+}
+
+export async function checkAdminContentTranslations(input: {
+  readonly locale: string;
+  readonly sourceKind: string;
+}): Promise<AdminContentTranslationCheckResult> {
+  return apiRequest<AdminContentTranslationCheckResult>(
+    `${ADMIN_LANGUAGES_PATH}/content-translations/check`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export async function updateAdminContentTranslations(input: {
+  readonly locale: string;
+  readonly sourceKind: string;
+}): Promise<AdminContentTranslationUpdateResult> {
+  return apiRequest<AdminContentTranslationUpdateResult>(
+    `${ADMIN_LANGUAGES_PATH}/content-translations/update`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    },
+  );
+}
+
 export function formatAddMissingWebUiPreviewMessage(
   preview: WebUiMessagePackAddMissingPreview,
 ): string {

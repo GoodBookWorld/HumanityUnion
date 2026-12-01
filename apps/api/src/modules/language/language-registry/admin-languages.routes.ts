@@ -35,6 +35,12 @@ import {
   getLanguageActivationAdminView,
   startOrResumeLanguageActivationJob,
 } from "../language-localization-activation/language-activation-job.service.js";
+import {
+  AdminContentTranslationRecoveryBusyError,
+  checkAdminContentTranslations,
+  getAdminContentTranslationRecoveryOptions,
+  updateAdminContentTranslations,
+} from "../admin-content-translation-recovery.js";
 
 const adminLanguagesRouter = Router();
 
@@ -58,7 +64,10 @@ function resolveErrorStatus(error: unknown): number {
   if (error instanceof LanguageRegistryNotFoundError) {
     return 404;
   }
-  if (error instanceof LanguageRegistryConflictError) {
+  if (
+    error instanceof LanguageRegistryConflictError ||
+    error instanceof AdminContentTranslationRecoveryBusyError
+  ) {
     return 409;
   }
   if (
@@ -127,6 +136,74 @@ adminLanguagesRouter.patch(
         body: req.body,
       });
       res.json(createSuccessResponse(language, "Language updated."));
+    } catch (error) {
+      handleError(res, error);
+    }
+  },
+);
+
+function readContentTranslationScope(body: unknown): {
+  locale?: string;
+  sourceKind?: string;
+} {
+  if (!body || typeof body !== "object") {
+    return {};
+  }
+  const record = body as Record<string, unknown>;
+  return {
+    locale: typeof record.locale === "string" ? record.locale : undefined,
+    sourceKind: typeof record.sourceKind === "string" ? record.sourceKind : undefined,
+  };
+}
+
+adminLanguagesRouter.get(
+  "/content-translations/options",
+  authenticationMiddleware,
+  requireAuthenticationMiddleware,
+  async (req, res) => {
+    try {
+      const options = await getAdminContentTranslationRecoveryOptions({
+        actorUserId: req.auth!.id,
+      });
+      res.json(createSuccessResponse(options, "Content translation recovery options loaded."));
+    } catch (error) {
+      handleError(res, error);
+    }
+  },
+);
+
+adminLanguagesRouter.post(
+  "/content-translations/check",
+  authenticationMiddleware,
+  requireAuthenticationMiddleware,
+  async (req, res) => {
+    try {
+      const scope = readContentTranslationScope(req.body);
+      const result = await checkAdminContentTranslations({
+        actorUserId: req.auth!.id,
+        locale: scope.locale,
+        sourceKind: scope.sourceKind,
+      });
+      res.json(createSuccessResponse(result, "Content translation check completed."));
+    } catch (error) {
+      handleError(res, error);
+    }
+  },
+);
+
+adminLanguagesRouter.post(
+  "/content-translations/update",
+  authenticationMiddleware,
+  requireAuthenticationMiddleware,
+  async (req, res) => {
+    try {
+      const scope = readContentTranslationScope(req.body);
+      const result = await updateAdminContentTranslations({
+        actorUserId: req.auth!.id,
+        locale: scope.locale,
+        sourceKind: scope.sourceKind,
+      });
+      res.json(createSuccessResponse(result, "Content translation recovery queued."));
     } catch (error) {
       handleError(res, error);
     }

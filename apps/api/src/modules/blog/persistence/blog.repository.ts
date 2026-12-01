@@ -61,6 +61,13 @@ export function resetBlogMemoryPersistenceForTests(): void {
   enableBlogMemoryPersistenceForTests();
 }
 
+export function disableBlogMemoryPersistenceForTests(): void {
+  if (process.env.NODE_TEST_ENV !== "true") {
+    throw new Error("Blog memory persistence is available only when NODE_TEST_ENV=true.");
+  }
+  blogMemoryForTests = null;
+}
+
 export function listBlogMemoryPostsForTests(): readonly BlogPost[] {
   if (process.env.NODE_TEST_ENV !== "true" || !blogMemoryForTests) {
     throw new Error("Blog memory persistence is not enabled.");

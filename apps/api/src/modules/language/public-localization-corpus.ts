@@ -388,8 +388,14 @@ export function planPresentationLocaleCoverage(input: {
 export async function discoverPublicLocalizationCorpus(input?: {
   readonly kinds?: readonly StagingWarmSourceKind[];
   readonly deps?: StagingWarmDiscoveryDeps;
+  /**
+   * Optional bound for an administrator-requested check or recovery batch.
+   * Omitted by the operator CLI, so an unbounded historical pass is unchanged.
+   */
+  readonly maxCandidates?: number;
 }): Promise<{
   readonly candidates: readonly StagingWarmCandidate[];
+  readonly candidatesDiscovered: number;
   readonly discoveryByKind: readonly StagingWarmDiscoveryKindCounts[];
   readonly discoveryHint: string | null;
   readonly discoveryStatus: PublicLocalizationDiscoveryStatus;
@@ -426,10 +432,27 @@ export async function discoverPublicLocalizationCorpus(input?: {
     discoveryStatus = discovered.candidates.length === 0 ? "FAILED" : "PARTIAL";
   }
 
+  const candidatesDiscovered = discovered.candidates.length;
+  let candidates = discovered.candidates;
+  let discoveryHint = discovered.discoveryHint;
+  const maxCandidates = input?.maxCandidates;
+  if (
+    typeof maxCandidates === "number" &&
+    Number.isFinite(maxCandidates) &&
+    maxCandidates > 0 &&
+    candidates.length > maxCandidates
+  ) {
+    candidates = candidates.slice(0, maxCandidates);
+    discoveryStatus = "PARTIAL";
+    discoveryHint =
+      "Bounded check. Counts describe the checked records only and are not corpus totals.";
+  }
+
   return {
-    candidates: discovered.candidates,
+    candidates,
+    candidatesDiscovered,
     discoveryByKind,
-    discoveryHint: discovered.discoveryHint,
+    discoveryHint,
     discoveryStatus,
   };
 }

@@ -45,10 +45,13 @@ export async function runPublicLocalizationReconciliation(input: {
   readonly kinds?: readonly StagingWarmSourceKind[];
   readonly deps?: StagingWarmDiscoveryDeps;
   readonly targetLocales?: readonly LanguageCode[];
+  /** Optional. The operator CLI omits this and still audits the discovered corpus. */
+  readonly maxCandidates?: number;
 }): Promise<PublicLocalizationReconciliationResult> {
   const discovery = await discoverPublicLocalizationCorpus({
     kinds: input.kinds,
     deps: input.deps,
+    maxCandidates: input.maxCandidates,
   });
 
   const audit = await auditPublicLocalizationCorpus({

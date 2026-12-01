@@ -178,10 +178,13 @@ export async function runPublicLocalizationResidualRetry(input: {
    * rediscoverable on the next driver continuation.
    */
   readonly maxPresentations?: number;
+  /** Optional. The operator CLI omits this and still audits the discovered corpus. */
+  readonly maxCandidates?: number;
 }): Promise<PublicLocalizationResidualRetryResult> {
   const discovery = await discoverPublicLocalizationCorpus({
     kinds: input.kinds,
     deps: input.deps,
+    maxCandidates: input.maxCandidates,
   });
 
   const preAudit = await auditPublicLocalizationCorpus({

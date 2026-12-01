@@ -16,6 +16,7 @@ import type {
 } from "@hu/types";
 
 import { ProfileSection } from "../../../components/member/ProfileSection";
+import { AdminContentTranslationsPanel } from "./AdminContentTranslationsPanel";
 import { Button } from "../../../design-system/components/Button";
 import { StatusBanner } from "../../../design-system/components/StatusBanner";
 import { ApiRequestError, formatAuthFormError } from "../../../lib/api-client";
@@ -1265,6 +1266,8 @@ export function AdminLanguagesSection({ user: _user }: AdminLanguagesSectionProp
             Refresh
           </Button>
         </div>
+
+        <AdminContentTranslationsPanel />
 
         {status ? <StatusBanner title="Languages" message={status} /> : null}
         {error ? <StatusBanner title="Languages error" message={error} /> : null}
