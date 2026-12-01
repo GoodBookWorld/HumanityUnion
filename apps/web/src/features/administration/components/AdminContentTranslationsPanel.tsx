@@ -110,9 +110,10 @@ export function AdminContentTranslationsPanel() {
     >
       <summary>Content translations</summary>
       <p className="hu-caption">
-        Check is read-only. Update queues the existing translation worker for the
-        selected language and content type. Current and approved translations stay
-        in place. Queued work is not a completed translation.
+        Check is read-only and describes the next batch of 25 records that still
+        need recovery. Update continues through that same language and content type,
+        25 records at a time, and skips records that are already current or pending.
+        Queued work is not a completed translation.
       </p>
       {loadingOptions ? <p className="hu-caption">Loading languages and content types.</p> : null}
       {optionsError ? <StatusBanner title="Content translations" message={optionsError} /> : null}
@@ -183,9 +184,11 @@ export function AdminContentTranslationsPanel() {
             <li>Eligible recovery records: {check.eligibleRecoveryRecords}</li>
           </ul>
           <p className="hu-caption">
-            Update will queue recovery for {localeLabel} and {kindLabel} inside this
-            checked batch. The selection is not expanded. Completed translations stay
-            at zero until the existing worker finishes them.
+            Update will queue recovery for {localeLabel} and {kindLabel}. Each pass
+            stays within 25 records. The selection is not expanded.
+            {check.workRemains
+              ? " Further eligible records remain after this batch."
+              : ""}
           </p>
           <Button
             type="button"
@@ -203,6 +206,8 @@ export function AdminContentTranslationsPanel() {
           <li>Already queued: {update.deduped}</li>
           <li>Enqueue failed: {update.enqueueFailed}</li>
           <li>Completed translations: {update.completed}</li>
+          <li>Passes: {update.passes}</li>
+          <li>{update.workRemains ? "Eligible records remain in this scope." : "No further eligible records in this scope."}</li>
         </ul>
       ) : null}
     </details>

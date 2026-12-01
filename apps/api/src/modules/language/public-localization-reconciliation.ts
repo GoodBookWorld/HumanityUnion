@@ -47,12 +47,19 @@ export async function runPublicLocalizationReconciliation(input: {
   readonly targetLocales?: readonly LanguageCode[];
   /** Optional. The operator CLI omits this and still audits the discovered corpus. */
   readonly maxCandidates?: number;
+  /**
+   * Optional preselected discovery. Admin recovery uses it so one pass
+   * stays on the records it already classified.
+   */
+  readonly discovery?: Awaited<ReturnType<typeof discoverPublicLocalizationCorpus>>;
 }): Promise<PublicLocalizationReconciliationResult> {
-  const discovery = await discoverPublicLocalizationCorpus({
-    kinds: input.kinds,
-    deps: input.deps,
-    maxCandidates: input.maxCandidates,
-  });
+  const discovery =
+    input.discovery ??
+    (await discoverPublicLocalizationCorpus({
+      kinds: input.kinds,
+      deps: input.deps,
+      maxCandidates: input.maxCandidates,
+    }));
 
   const audit = await auditPublicLocalizationCorpus({
     kinds: input.kinds,

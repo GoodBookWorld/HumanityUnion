@@ -118,3 +118,15 @@ Also forbidden:
 
 See also: `LANGUAGE_TRANSLATION_ARCHITECTURE_v1.0.md` § Pack 08K;
 `packages/types/src/domain/public-presentation-authority.ts`.
+
+## Localization V5 development standard
+
+Mandatory for every future change. The enforceable copy for agents is `.cursor/rules.md` under **Localization V5**. This section is the same standard, not a second system.
+
+Classify every new or modified public or participant feature as WEB_UI, Content Translation, PLP, or not applicable before implementation. Public interface strings use the existing catalog. Public dynamic content uses the existing Content Translation path: stable source identity, field registration, source loader, source-version integrity, publication and update triggers, the existing Outbox, the cache-only resolver, localized presentation, and the existing historical recovery operation.
+
+Metadata-only edits must not invalidate unchanged prose. Current and approved translations are preserved, and a version move must not overwrite a translation already stored at the destination version. All public Lifecycle text is localizable, including Decision Session. Canonical originals, identities, signatures, votes, numbers, and procedural status stay intact.
+
+Ordinary publication does not start uncontrolled historical recovery. Public reads, SSR, hydration, and locale switching do not call a provider. All current and future languages share one implementation, with LTR and RTL layout. Do not add language-specific fixes, hardcoded public strings, or a parallel pipeline. Search and SEO contracts stay as they are. Admin-only UI does not add catalog keys and does not replace existing admin translations. A public or participant feature is incomplete until this integration is verified.
+
+Discussion, Collaborative Analysis, Improvement Proposals, and Implementation Tracking still include `updatedAt` in the live source version. That limit stays until an explicit decision, because changing the hash would invalidate current rows.

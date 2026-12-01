@@ -15,18 +15,29 @@ import {
   CONTENT_TRANSLATION_RECOVERY_SOURCE_KINDS,
   type StagingWarmSourceKind,
 } from "./content-translation-staging-warm-operator-scope.js";
-import type { StagingWarmDiscoveryDeps } from "./content-translation-staging-warm-backfill.js";
+import type {
+  StagingWarmCandidate,
+  StagingWarmDiscoveryDeps,
+} from "./content-translation-staging-warm-backfill.js";
 import {
   auditPublicLocalizationCorpus,
   discoverPublicLocalizationCorpus,
   uniquePresentationsRequiringWork,
   type PublicLocalizationCorpusAudit,
 } from "./public-localization-corpus.js";
+import { resolveContentTranslationWarmOutboxDisposition } from "./content-translation-warm-enqueue.js";
 import { runPublicLocalizationReconciliation } from "./public-localization-reconciliation.js";
 import { runPublicLocalizationResidualRetry } from "./public-localization-residual-retry.js";
 import { isContentTranslationFrozen } from "./translation.config.js";
 
 export const ADMIN_CONTENT_TRANSLATION_RECOVERY_BATCH = 25;
+
+/**
+ * One authorized update continues through the selected scope in batches.
+ * Twenty passes cover 500 eligible records. A later authorized update
+ * continues at the next records that are still missing, stale, invalid, or failed.
+ */
+export const ADMIN_CONTENT_TRANSLATION_RECOVERY_PASS_LIMIT = 20;
 
 const PENDING_STATES = new Set(["QUEUED", "PROCESSING", "RETRYING", "PENDING"]);
 
@@ -63,6 +74,7 @@ export interface AdminContentTranslationCheckResult {
   readonly discoveredRecords: number;
   readonly classification: AdminContentTranslationClassification;
   readonly eligibleRecoveryRecords: number;
+  readonly workRemains: boolean;
 }
 
 export interface AdminContentTranslationUpdateResult extends AdminContentTranslationCheckResult {
@@ -70,6 +82,7 @@ export interface AdminContentTranslationUpdateResult extends AdminContentTransla
   readonly deduped: number;
   readonly enqueueFailed: number;
   readonly completed: number;
+  readonly passes: number;
 }
 
 export interface AdminContentTranslationRecoveryOptions {
@@ -182,37 +195,117 @@ async function resolveScope(input: {
   };
 }
 
-function summarize(input: {
-  readonly frozen: boolean;
-  readonly scope: ResolvedScope;
-  readonly audit: PublicLocalizationCorpusAudit | null;
+interface EligibleBatch {
+  readonly discovery: Awaited<ReturnType<typeof discoverPublicLocalizationCorpus>>;
+  readonly eligible: readonly StagingWarmCandidate[];
   readonly candidatesDiscovered: number;
+  readonly checkedRecords: number;
   readonly countsArePartial: boolean;
-}): AdminContentTranslationCheckResult {
-  const classification = emptyClassification();
-  if (input.audit) {
-    for (const item of input.audit.workItems) {
-      if (item.state === "STALE") {
-        classification.stale += 1;
-      } else if (item.state === "INVALID") {
-        classification.invalid += 1;
-      } else if (item.state === "FAILED") {
-        classification.failed += 1;
-      } else if (PENDING_STATES.has(item.state)) {
-        classification.pending += 1;
-      } else {
-        classification.missing += 1;
-      }
+  readonly workRemains: boolean;
+  readonly classification: ReturnType<typeof emptyClassification>;
+}
+
+function addAuditClassification(
+  classification: ReturnType<typeof emptyClassification>,
+  audit: PublicLocalizationCorpusAudit,
+): void {
+  for (const item of audit.workItems) {
+    if (item.state === "STALE") {
+      classification.stale += 1;
+    } else if (item.state === "INVALID") {
+      classification.invalid += 1;
+    } else if (item.state === "FAILED") {
+      classification.failed += 1;
+    } else if (PENDING_STATES.has(item.state)) {
+      classification.pending += 1;
+    } else {
+      classification.missing += 1;
     }
-    for (const row of input.audit.byLocale) {
-      classification.current += row.CURRENT_TARGET_TRANSLATION_IDENTITIES;
+  }
+  for (const row of audit.byLocale) {
+    classification.current += row.CURRENT_TARGET_TRANSLATION_IDENTITIES;
+  }
+}
+
+/**
+ * Walk the selected scope from the start and keep the next records that
+ * still need recovery. Current and already pending records do not consume
+ * the batch, so a later request continues instead of repeating them.
+ */
+async function selectNextEligibleBatch(input: {
+  readonly scope: ResolvedScope;
+  readonly deps?: StagingWarmDiscoveryDeps;
+}): Promise<EligibleBatch> {
+  const discovery = await discoverPublicLocalizationCorpus({
+    kinds: input.scope.kinds,
+    deps: input.deps,
+  });
+  const eligible: StagingWarmCandidate[] = [];
+  let checkedRecords = 0;
+  let workRemains = false;
+  const classification = emptyClassification();
+
+  for (
+    let index = 0;
+    index < discovery.candidates.length && eligible.length < ADMIN_CONTENT_TRANSLATION_RECOVERY_BATCH;
+    index += ADMIN_CONTENT_TRANSLATION_RECOVERY_BATCH
+  ) {
+    const slice = discovery.candidates.slice(
+      index,
+      index + ADMIN_CONTENT_TRANSLATION_RECOVERY_BATCH,
+    );
+    const window = {
+      ...discovery,
+      candidates: slice,
+    };
+    const audit = await auditPublicLocalizationCorpus({
+      kinds: input.scope.kinds,
+      deps: input.deps,
+      targetLocales: input.scope.locales,
+      discovery: window,
+    });
+    checkedRecords += slice.length;
+    addAuditClassification(classification, audit);
+    const needy = uniquePresentationsRequiringWork(audit.workItems);
+    for (const candidate of needy) {
+      const disposition = await resolveContentTranslationWarmOutboxDisposition({
+        sourceKind: candidate.sourceKind,
+        sourceRecordId: candidate.sourceRecordId,
+      });
+      if (disposition === "pending") {
+        continue;
+      }
+      if (eligible.length >= ADMIN_CONTENT_TRANSLATION_RECOVERY_BATCH) {
+        workRemains = true;
+        break;
+      }
+      eligible.push(candidate);
+    }
+    if (eligible.length >= ADMIN_CONTENT_TRANSLATION_RECOVERY_BATCH) {
+      if (index + ADMIN_CONTENT_TRANSLATION_RECOVERY_BATCH < discovery.candidates.length) {
+        workRemains = true;
+      }
+      break;
     }
   }
 
-  const eligibleRecoveryRecords = input.audit
-    ? uniquePresentationsRequiringWork(input.audit.workItems).length
-    : 0;
+  const partialDiscovery = discovery.discoveryStatus === "PARTIAL";
+  return {
+    discovery,
+    eligible,
+    candidatesDiscovered: discovery.candidatesDiscovered,
+    checkedRecords,
+    countsArePartial: partialDiscovery || workRemains,
+    workRemains: partialDiscovery || workRemains,
+    classification,
+  };
+}
 
+function batchResult(input: {
+  readonly frozen: boolean;
+  readonly scope: ResolvedScope;
+  readonly batch: EligibleBatch | null;
+}): AdminContentTranslationCheckResult {
   return {
     frozen: input.frozen,
     scope: {
@@ -221,11 +314,12 @@ function summarize(input: {
     },
     availableLocales: input.scope.availableLocales,
     availableSourceKinds: input.scope.availableSourceKinds,
-    countsArePartial: input.countsArePartial,
-    checkedRecords: input.audit?.candidates.length ?? 0,
-    discoveredRecords: input.candidatesDiscovered,
-    classification,
-    eligibleRecoveryRecords,
+    countsArePartial: input.batch?.countsArePartial ?? false,
+    checkedRecords: input.batch?.checkedRecords ?? 0,
+    discoveredRecords: input.batch?.candidatesDiscovered ?? 0,
+    classification: input.batch?.classification ?? emptyClassification(),
+    eligibleRecoveryRecords: input.batch?.eligible.length ?? 0,
+    workRemains: input.batch?.workRemains ?? false,
   };
 }
 
@@ -235,35 +329,10 @@ async function inspectScope(input: {
 }): Promise<AdminContentTranslationCheckResult> {
   const frozen = isContentTranslationFrozen();
   if (input.scope.locales.length === 0) {
-    return summarize({
-      frozen,
-      scope: input.scope,
-      audit: null,
-      candidatesDiscovered: 0,
-      countsArePartial: false,
-    });
+    return batchResult({ frozen, scope: input.scope, batch: null });
   }
-
-  const discovery = await discoverPublicLocalizationCorpus({
-    kinds: input.scope.kinds,
-    deps: input.deps,
-    maxCandidates: ADMIN_CONTENT_TRANSLATION_RECOVERY_BATCH,
-  });
-  const audit = await auditPublicLocalizationCorpus({
-    kinds: input.scope.kinds,
-    deps: input.deps,
-    targetLocales: input.scope.locales,
-    discovery,
-  });
-  return summarize({
-    frozen,
-    scope: input.scope,
-    audit,
-    candidatesDiscovered: discovery.candidatesDiscovered,
-    countsArePartial:
-      discovery.discoveryStatus === "PARTIAL" ||
-      discovery.candidatesDiscovered > discovery.candidates.length,
-  });
+  const batch = await selectNextEligibleBatch(input);
+  return batchResult({ frozen, scope: input.scope, batch });
 }
 
 export async function getAdminContentTranslationRecoveryOptions(input: {
@@ -299,39 +368,78 @@ export async function updateAdminContentTranslations(input: {
   const scope = await resolveScope(input);
   const release = acquireScope({ locales: scope.locales, kinds: scope.kinds });
   try {
-    const inspected = await inspectScope({ scope, deps: input.deps });
-    if (inspected.frozen || scope.locales.length === 0) {
-      return {
-        ...inspected,
-        queued: 0,
-        deduped: 0,
-        enqueueFailed: 0,
-        completed: 0,
-      };
+    let queued = 0;
+    let deduped = 0;
+    let enqueueFailed = 0;
+    let passes = 0;
+    let reported: AdminContentTranslationCheckResult | null = null;
+    let workRemains = false;
+
+    if (!isContentTranslationFrozen() && scope.locales.length > 0) {
+      while (passes < ADMIN_CONTENT_TRANSLATION_RECOVERY_PASS_LIMIT) {
+        if (isContentTranslationFrozen()) {
+          break;
+        }
+        const batch = await selectNextEligibleBatch({ scope, deps: input.deps });
+        if (passes === 0) {
+          reported = batchResult({
+            frozen: false,
+            scope,
+            batch,
+          });
+        }
+        if (batch.eligible.length === 0) {
+          workRemains = false;
+          break;
+        }
+        const scopedDiscovery = {
+          ...batch.discovery,
+          candidates: batch.eligible,
+        };
+        const reconciliation = await runPublicLocalizationReconciliation({
+          execute: true,
+          kinds: scope.kinds,
+          deps: input.deps,
+          targetLocales: scope.locales,
+          discovery: scopedDiscovery,
+        });
+        const residual = await runPublicLocalizationResidualRetry({
+          execute: true,
+          kinds: scope.kinds,
+          deps: input.deps,
+          targetLocales: scope.locales,
+          maxPresentations: ADMIN_CONTENT_TRANSLATION_RECOVERY_BATCH,
+          discovery: scopedDiscovery,
+        });
+        queued += reconciliation.presentationsScheduled + residual.presentationsScheduled;
+        deduped += reconciliation.presentationsDeduped + residual.presentationsDeduped;
+        enqueueFailed += reconciliation.presentationsFailed + residual.presentationsFailed;
+        passes += 1;
+        workRemains = batch.workRemains;
+        const progressed =
+          reconciliation.presentationsScheduled +
+            reconciliation.presentationsDeduped +
+            residual.presentationsScheduled +
+            residual.presentationsDeduped >
+          0;
+        if (!workRemains || !progressed) {
+          break;
+        }
+      }
     }
 
-    const reconciliation = await runPublicLocalizationReconciliation({
-      execute: true,
-      kinds: scope.kinds,
-      deps: input.deps,
-      targetLocales: scope.locales,
-      maxCandidates: ADMIN_CONTENT_TRANSLATION_RECOVERY_BATCH,
-    });
-    const residual = await runPublicLocalizationResidualRetry({
-      execute: true,
-      kinds: scope.kinds,
-      deps: input.deps,
-      targetLocales: scope.locales,
-      maxPresentations: ADMIN_CONTENT_TRANSLATION_RECOVERY_BATCH,
-      maxCandidates: ADMIN_CONTENT_TRANSLATION_RECOVERY_BATCH,
-    });
-
+    const inspected =
+      reported ??
+      (await inspectScope({ scope, deps: input.deps }));
     return {
       ...inspected,
-      queued: reconciliation.presentationsScheduled + residual.presentationsScheduled,
-      deduped: reconciliation.presentationsDeduped + residual.presentationsDeduped,
-      enqueueFailed: reconciliation.presentationsFailed + residual.presentationsFailed,
+      frozen: isContentTranslationFrozen(),
+      workRemains,
+      queued,
+      deduped,
+      enqueueFailed,
       completed: 0,
+      passes,
     };
   } finally {
     release();

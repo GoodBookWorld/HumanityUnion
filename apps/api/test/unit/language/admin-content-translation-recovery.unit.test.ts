@@ -400,8 +400,10 @@ describe("admin content translation recovery", () => {
       deps,
     });
     assert.equal(checked.countsArePartial, true);
+    assert.equal(checked.workRemains, true);
     assert.equal(checked.discoveredRecords, 30);
     assert.equal(checked.checkedRecords, ADMIN_CONTENT_TRANSLATION_RECOVERY_BATCH);
+    assert.equal(checked.eligibleRecoveryRecords, ADMIN_CONTENT_TRANSLATION_RECOVERY_BATCH);
     assert.equal("totals" in checked, false);
     const updated = await updateAdminContentTranslations({
       actorUserId: ACTOR,
@@ -409,18 +411,28 @@ describe("admin content translation recovery", () => {
       sourceKind: "blog_post",
       deps,
     });
-    assert.ok(updated.queued <= ADMIN_CONTENT_TRANSLATION_RECOVERY_BATCH);
     assert.equal(updated.completed, 0);
-    const inside = await listContentTranslationWarmAttempts({
+    assert.equal(updated.workRemains, false);
+    assert.ok(updated.passes >= 2);
+    assert.ok(updated.queued >= 30);
+    const first = await listContentTranslationWarmAttempts({
       sourceKind: "blog_post",
       sourceRecordId: "post-00",
     });
-    const outside = await listContentTranslationWarmAttempts({
+    const later = await listContentTranslationWarmAttempts({
       sourceKind: "blog_post",
       sourceRecordId: "post-25",
     });
-    assert.ok(inside.length >= 1);
-    assert.equal(outside.length, 0);
+    assert.ok(first.length >= 1);
+    assert.ok(later.length >= 1);
+    const again = await updateAdminContentTranslations({
+      actorUserId: ACTOR,
+      locale: "uk",
+      sourceKind: "blog_post",
+      deps,
+    });
+    assert.equal(again.queued, 0);
+    assert.equal(again.passes, 0);
   });
 
   it("refuses an overlapping update and does not start provider work while frozen", async () => {

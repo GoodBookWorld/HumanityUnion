@@ -381,6 +381,7 @@ export interface AdminContentTranslationCheckResult {
   readonly discoveredRecords: number;
   readonly classification: AdminContentTranslationClassification;
   readonly eligibleRecoveryRecords: number;
+  readonly workRemains: boolean;
 }
 
 export interface AdminContentTranslationUpdateResult extends AdminContentTranslationCheckResult {
@@ -388,6 +389,7 @@ export interface AdminContentTranslationUpdateResult extends AdminContentTransla
   readonly deduped: number;
   readonly enqueueFailed: number;
   readonly completed: number;
+  readonly passes: number;
 }
 
 export interface AdminContentTranslationRecoveryOptions {

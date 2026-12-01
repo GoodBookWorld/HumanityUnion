@@ -74,3 +74,24 @@ Do not require meaningless edits when a document is unaffected. See also `archit
 Every Bash/operator instruction must explicitly label the execution location: **CURSOR AGENT**, **LOCAL MAC TERMINAL**, **RENDER API WEB SHELL**, or **RENDER WEB WEB SHELL**.
 
 A stale live-state document must not override a normative ADR. Superseded ADR-002 (Activity-root) must not override `ADR-INITIATIVE-CANONICAL-CIVIC-ROOT-v1.0`. Repository evidence wins over stale narrative documentation. Never commit secrets or `production-admin-source.json`.
+
+## Localization V5
+
+This standard is mandatory for every future agent and human change. The repository copy is `project/architecture/core/PUBLIC_LOCALIZATION_DEVELOPER_CONTRACT_v1.0.md`. Keep that section aligned with this one. Do not create a parallel translation pipeline or another instruction system.
+
+Before implementation, classify every new or modified public or participant feature as WEB_UI, Content Translation, PLP, or not applicable.
+
+- Public interface strings use the existing localization catalog workflow.
+- New or changed public dynamic content uses the existing Content Translation infrastructure: a stable canonical source identity, translatable field registration, a source loader, source-version integrity, publication and update triggers, the existing Translation Outbox, the existing cache-only resolver, a localized public presentation, and compatibility with the existing historical recovery operation.
+- A metadata-only change must not invalidate a translation whose public prose is unchanged.
+- Existing current translations, human-approved translations, and author-approved translations stay in place. A version move never overwrites a translation that already exists at the destination version.
+- Every public textual Lifecycle stage supports localization, including Decision Session. Canonical originals, document identities, signatures, votes, numerical values, and procedural status stay intact.
+- Ordinary publication does not start an uncontrolled historical corpus recovery.
+- Public reads, SSR, hydration, and locale switching do not call a translation provider.
+- Every supported language, including languages added later, uses this same implementation. Layout supports LTR and RTL.
+- Do not add a language-specific fix, a hardcoded public string, or another translation store, worker, or provider path.
+- Search and SEO keep their existing contracts.
+- Admin-only interface text does not require new catalog keys. Existing admin translations stay as they are.
+- A public or participant feature is not complete until its localization classification and integration have been verified.
+
+Accepted source-version limits, left in place because changing the hash would invalidate current translations: Discussion, Collaborative Analysis, Improvement Proposals, and Implementation Tracking still include `updatedAt` in the live version. Do not broaden that formula without an explicit decision.

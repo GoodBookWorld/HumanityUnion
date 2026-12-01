@@ -180,12 +180,19 @@ export async function runPublicLocalizationResidualRetry(input: {
   readonly maxPresentations?: number;
   /** Optional. The operator CLI omits this and still audits the discovered corpus. */
   readonly maxCandidates?: number;
+  /**
+   * Optional preselected discovery. Admin recovery uses it so residual
+   * retry stays inside the batch just classified.
+   */
+  readonly discovery?: Awaited<ReturnType<typeof discoverPublicLocalizationCorpus>>;
 }): Promise<PublicLocalizationResidualRetryResult> {
-  const discovery = await discoverPublicLocalizationCorpus({
-    kinds: input.kinds,
-    deps: input.deps,
-    maxCandidates: input.maxCandidates,
-  });
+  const discovery =
+    input.discovery ??
+    (await discoverPublicLocalizationCorpus({
+      kinds: input.kinds,
+      deps: input.deps,
+      maxCandidates: input.maxCandidates,
+    }));
 
   const preAudit = await auditPublicLocalizationCorpus({
     kinds: input.kinds,
