@@ -1389,6 +1389,7 @@
           "proposeAnother": "Einen weiteren Teilnehmer vorschlagen",
           "proposeAnotherAria": "Einen anderen Teilnehmer vorschlagen für {title}",
           "proposeTransfer": "Übertragung vorschlagen",
+          "approvedAction": "Genehmigte Maßnahme",
           "publishedCount": "{count} Umsetzungsverpflichtung(en) veröffentlicht",
           "reproposeConfirmBody": "Die vorherige Ablehnung verbleibt im Verlauf. Der neue Teilnehmer erhält einen normalen Annahme-/Ablehnungsvorschlag.",
           "reproposeConfirmTitle": "Einen anderen Teilnehmer vorschlagen?",
@@ -2182,6 +2183,8 @@
           "loading": "Veröffentlichte Umsetzungsverfolgung wird geladen…",
           "previewMeta": "Autorenvorschau der veröffentlichten Umsetzungsverfolgung",
           "progressMeta": " · Fortschritt {progress}%",
+          "currentStage": "Aktuelle Phase",
+          "approvedAction": "Genehmigte Maßnahme",
           "publishedCount": "{count} Umsetzungsverfolgungseintrag(-e) veröffentlicht"
         },
         "alreadyPublished": "Die Umsetzungskontrolle wurde für diese Initiative bereits veröffentlicht. Nutzen Sie die öffentliche Vorschau, um sie zu überprüfen, oder fahren Sie mit den offiziellen Antworten fort.",

@@ -6,6 +6,7 @@
  */
 
 import type { ContentTranslationSourceKind, LanguageCode } from "@hu/types";
+import { findSubstantiveUntranslatedProse } from "@hu/types";
 
 import {
   CONTENT_TRANSLATION_CIVIC_TITLE_FIELDS,
@@ -178,6 +179,31 @@ export function assertCivicTitleFieldsTranslatedFromSource(input: {
       );
     }
   }
+}
+
+/**
+ * A changed title or sibling field must not persist unchanged substantive prose.
+ * Language-independent values and civic titles are exempt. Human approval does
+ * not pass through this provider validator.
+ */
+export function assertSubstantiveProseTranslated(input: {
+  readonly sourceKind: ContentTranslationSourceKind;
+  readonly sourceFields: Readonly<Record<string, string>>;
+  readonly translatedFields: Readonly<Record<string, string>>;
+}): void {
+  const gaps = findSubstantiveUntranslatedProse({
+    originalFields: input.sourceFields,
+    localizedFields: input.translatedFields,
+    exemptKeys: CONTENT_TRANSLATION_CIVIC_TITLE_FIELDS[input.sourceKind],
+  });
+  if (gaps.length === 0) {
+    return;
+  }
+  throw new ContentTranslationValidationError(
+    "SUBSTANTIVE_PROSE_UNTRANSLATED",
+    "Translation provider left substantive prose unchanged or malformed.",
+    "malformed_response",
+  );
 }
 
 /**

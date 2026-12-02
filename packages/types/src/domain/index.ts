@@ -427,7 +427,12 @@ export type {
   TranslationKind,
   TranslationProviderId,
 } from "./content-translation.js";
-export { CONTENT_TRANSLATION_WARM_REQUESTED } from "./content-translation.js";
+export {
+  CONTENT_TRANSLATION_WARM_REQUESTED,
+  findSubstantiveUntranslatedProse,
+  isLanguageIndependentSourceValue,
+} from "./content-translation.js";
+export type { SubstantiveProseGap } from "./content-translation.js";
 export type {
   PublicLocalizationCoverageStatus,
   PublicLocalizationProtectionCategory,

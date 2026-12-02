@@ -6,11 +6,16 @@ import type {
 } from "@hu/types";
 import {
   DEFAULT_PLATFORM_LANGUAGE,
+  findSubstantiveUntranslatedProse,
   isCompleteLocalizedProseBag,
   normalizeLanguageRegistryLocaleKey,
 } from "@hu/types";
 
-import { isPresentationEligibleTranslation } from "./content-translation-validity.js";
+import { CONTENT_TRANSLATION_CIVIC_TITLE_FIELDS } from "./content-translation-eligibility.js";
+import {
+  isAuthoritativeManualTranslation,
+  isPresentationEligibleTranslation,
+} from "./content-translation-validity.js";
 
 /**
  * Preserve Registry locale structure (`zh-Hant`). Do not use
@@ -276,6 +281,36 @@ export function resolveStructuredTranslatedDisplay(input: {
         }
       }
       content = fields;
+    }
+  }
+
+  if (
+    presentationMode !== "original" &&
+    textResolved.translation &&
+    !isAuthoritativeManualTranslation(textResolved.translation)
+  ) {
+    const gaps = findSubstantiveUntranslatedProse({
+      originalFields: input.originalFields,
+      localizedFields: content,
+      exemptKeys: CONTENT_TRANSLATION_CIVIC_TITLE_FIELDS[textResolved.translation.sourceKind],
+    });
+    const structuredOnly =
+      gaps.length > 0 &&
+      gaps.every(
+        (gap) =>
+          gap.path === "structuredContent" ||
+          gap.path.startsWith("structuredContent.") ||
+          gap.path.startsWith("structuredContent["),
+      );
+    if (structuredOnly && Object.prototype.hasOwnProperty.call(content, "structuredContent")) {
+      content = { ...content, structuredContent: "" };
+      isStale = true;
+    } else if (gaps.length > 0) {
+      content = input.originalFields;
+      presentationMode = "original";
+      activeLanguage = textResolved.originalLanguage;
+      isMachineTranslated = false;
+      isStale = true;
     }
   }
 

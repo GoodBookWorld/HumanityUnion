@@ -106,7 +106,9 @@ export function useHuPersistedOrdinaryFields(input: {
             ? COLLABORATIVE_ANALYSIS_BROWSER_VISIBLE_PROSE_FIELDS
             : input.sourceKind === "improvement_proposal"
               ? IMPROVEMENT_PROPOSAL_BROWSER_VISIBLE_PROSE_FIELDS
-              : fieldOrder;
+              : input.sourceKind === "decision_session"
+                ? fieldOrder.filter((key) => key !== "structuredContent")
+                : fieldOrder;
 
         const complete =
           resolved.presentationMode !== "original" &&

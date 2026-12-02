@@ -112,6 +112,8 @@ export function InitiativeDecisionSessionPublicResult({
   }
 
   const canonicalStructured: DecisionSessionStructuredContent | null = projection.structuredContent;
+  // Scalars stay on the translated bag. Empty or unusable structuredContent
+  // falls back to the canonical lists without hiding title, purpose, or question.
   const structured = selectDecisionSessionStructuredForDisplay({
     localizationComplete: localized,
     localizedStructuredJson: persisted.fields.structuredContent,

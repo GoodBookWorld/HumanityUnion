@@ -3525,6 +3525,7 @@
           "aria": "التزامات التنفيذ المنشورة",
           "previewMeta": "معاينة المؤلف لالتزامات التنفيذ المنشورة",
           "heading": "التزامات التنفيذ",
+          "approvedAction": "الإجراء المعتمد",
           "publishedCount": "{count} التزام(ات) منشورة",
           "responsible": "المسؤول: {name}",
           "priority": "الأولوية {priority}",
@@ -3629,6 +3630,8 @@
           "aria": "تتبع التنفيذ المنشور",
           "previewMeta": "معاينة المؤلف لتتبع التنفيذ المنشور",
           "heading": "تتبع التنفيذ",
+          "approvedAction": "الإجراء المعتمد",
+          "currentStage": "المرحلة الحالية",
           "publishedCount": "{count} سجل(ات) تتبع منشورة",
           "progressMeta": " · التقدم {progress}%"
         },

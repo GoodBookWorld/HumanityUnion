@@ -47,6 +47,7 @@ import {
 import {
   assertCivicTitleFieldsTranslatedFromSource,
   assertEligibleSourceFieldsFullyTranslated,
+  assertSubstantiveProseTranslated,
   assertTranslatedProseChangedFromSource,
   filterTranslatedFieldsToSourceAllowlist,
 } from "./content-translation-output-validation.js";
@@ -579,6 +580,11 @@ export async function getOrCreateContentTranslation(input: {
       sourceFields: providerFields,
       translatedFields,
     });
+    assertSubstantiveProseTranslated({
+      sourceKind: source.sourceKind,
+      sourceFields: providerFields,
+      translatedFields,
+    });
   } else {
     translatedFields = await translateContentTranslationFieldMap({
       fields: providerFields,
@@ -608,6 +614,11 @@ export async function getOrCreateContentTranslation(input: {
       sourceKind: source.sourceKind,
       sourceLanguage: source.sourceLanguage,
       targetLanguage,
+      sourceFields: providerFields,
+      translatedFields,
+    });
+    assertSubstantiveProseTranslated({
+      sourceKind: source.sourceKind,
       sourceFields: providerFields,
       translatedFields,
     });

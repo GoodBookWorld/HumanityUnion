@@ -3525,6 +3525,7 @@
           "aria": "已發布的實施承諾",
           "previewMeta": "已發布實施承諾的作者預覽",
           "heading": "實施承諾",
+          "approvedAction": "已核准行動",
           "publishedCount": "已發布 {count} 項承諾",
           "responsible": "負責人：{name}",
           "priority": "優先順序 {priority}",
@@ -3629,6 +3630,8 @@
           "aria": "已發布的實施追蹤",
           "previewMeta": "已發布實施追蹤的作者預覽",
           "heading": "實施追蹤",
+          "currentStage": "目前階段",
+          "approvedAction": "已核准行動",
           "publishedCount": "已發布 {count} 筆追蹤紀錄",
           "progressMeta": " · 進度 {progress}%"
         },

@@ -1389,6 +1389,7 @@
           "proposeAnother": "Propor Outro Participante",
           "proposeAnotherAria": "Propor outro Participante para {title}",
           "proposeTransfer": "Propor Transferência",
+          "approvedAction": "Ação aprovada",
           "publishedCount": "{count} Compromisso(s) publicado(s)",
           "reproposeConfirmBody": "A Recusa anterior permanece no histórico. O novo Participante recebe uma proposta normal de Aceitar/Recusar.",
           "reproposeConfirmTitle": "Propor outro Participante?",
@@ -2182,6 +2183,8 @@
           "loading": "Carregando o Acompanhamento da Implementação publicado…",
           "previewMeta": "Pré-visualização pelo Autor do Acompanhamento da Implementação publicado",
           "progressMeta": " · Progresso {progress}%",
+          "currentStage": "Etapa atual",
+          "approvedAction": "Ação aprovada",
           "publishedCount": "{count} Registro(s) de Acompanhamento publicado(s)"
         },
         "alreadyPublished": "O Acompanhamento de Implementação já foi publicado para esta Iniciativa. Use a Pré-visualização Pública para revê-lo ou continue para as Respostas Oficiais.",

@@ -13,11 +13,14 @@
  */
 
 import {
+  findSubstantiveUntranslatedProse,
   isCompleteLocalizedProseBag,
   normalizeLanguageRegistryLocaleKey,
   type TerminologyConcept,
   type TranslatedContentRecord,
 } from "@hu/types";
+
+import { CONTENT_TRANSLATION_CIVIC_TITLE_FIELDS } from "./content-translation-eligibility.js";
 
 import {
   buildLocalizationInputVersionFromConcepts,
@@ -439,6 +442,34 @@ export function classifyContentTranslationValidity(input: {
         localizedCoverage: false,
         workRemaining: true,
         reasons: ["untranslated_source_equivalent"],
+      };
+    }
+  }
+
+  if (
+    identityCurrent &&
+    input.originalFields &&
+    !isAuthoritativeManualTranslation(row) &&
+    structurallyComplete !== false
+  ) {
+    const gaps = findSubstantiveUntranslatedProse({
+      originalFields: input.originalFields,
+      localizedFields,
+      exemptKeys: CONTENT_TRANSLATION_CIVIC_TITLE_FIELDS[row.sourceKind],
+    });
+    if (gaps.length > 0) {
+      return {
+        identityCurrent: true,
+        structurallyComplete,
+        presentationEligible: false,
+        reconciliationState: "INVALID",
+        localizedCoverage: false,
+        workRemaining: true,
+        reasons: [
+          gaps.some((gap) => gap.reason === "malformed")
+            ? "structured_content_malformed"
+            : "substantive_prose_untranslated",
+        ],
       };
     }
   }

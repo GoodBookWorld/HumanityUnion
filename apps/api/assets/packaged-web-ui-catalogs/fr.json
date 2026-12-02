@@ -1389,6 +1389,7 @@
           "proposeAnother": "Proposer un autre Participant",
           "proposeAnotherAria": "Proposer un autre Participant pour {title}",
           "proposeTransfer": "Proposer un transfert",
+          "approvedAction": "Action approuvée",
           "publishedCount": "{count} Engagement(s) publié(s)",
           "reproposeConfirmBody": "Le refus précédent reste dans l'historique. Le nouveau Participant reçoit une proposition normale d'acceptation/refus.",
           "reproposeConfirmTitle": "Proposer un autre Participant ?",
@@ -2182,6 +2183,8 @@
           "loading": "Chargement du Suivi de la mise en œuvre publié…",
           "previewMeta": "Aperçu par l'auteur du Suivi de la mise en œuvre publié",
           "progressMeta": " · Progrès {progress}%",
+          "currentStage": "Étape actuelle",
+          "approvedAction": "Action approuvée",
           "publishedCount": "{count} Enregistrement(s) de suivi publié(s)"
         },
         "alreadyPublished": "Le suivi de la mise en œuvre a déjà été publié pour cette Initiative. Utilisez l'aperçu public pour l'examiner ou passez aux réponses officielles.",

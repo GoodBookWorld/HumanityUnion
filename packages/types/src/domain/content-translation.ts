@@ -193,3 +193,199 @@ export interface ContentTranslationWarmRequestedCommand {
    */
   readonly sourceVersion?: string;
 }
+
+/**
+ * A source-equivalent value that is not substantive prose.
+ * Short tokens, identifiers, numbers, URLs, acronyms, and short proper names
+ * may stay unchanged. Multi-word sentences and longer prose may not.
+ */
+export function isLanguageIndependentSourceValue(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return true;
+  }
+  if (/^(https?:\/\/|mailto:)/i.test(trimmed)) {
+    return true;
+  }
+  if (/^[0-9a-f]{8}-[0-9a-f-]{13,}$/i.test(trimmed)) {
+    return true;
+  }
+  if (/^[\d\s.,:%+\-/]+$/.test(trimmed)) {
+    return true;
+  }
+  const words = trimmed.split(/\s+/).filter(Boolean);
+  if (/[.!?]/.test(trimmed) && words.length >= 2) {
+    return false;
+  }
+  if (words.length >= 5) {
+    return false;
+  }
+  if (words.length >= 2 && trimmed.length > 48) {
+    return false;
+  }
+  if (/^[A-Za-z0-9_.:/@#-]{1,64}$/.test(trimmed)) {
+    return true;
+  }
+  if (
+    words.length <= 4 &&
+    words.every(
+      (word) =>
+        /^[\p{Lu}][\p{L}\p{M}'’.-]{0,40}$/u.test(word) ||
+        /^[A-Z0-9][A-Z0-9&.-]{0,16}$/.test(word),
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export type SubstantiveProseGap = {
+  readonly path: string;
+  readonly reason: "untranslated" | "malformed";
+};
+
+function pushGap(
+  gaps: SubstantiveProseGap[],
+  path: string,
+  reason: SubstantiveProseGap["reason"],
+): void {
+  gaps.push({ path, reason });
+}
+
+function sameJsonStructure(source: unknown, translated: unknown, path: string, gaps: SubstantiveProseGap[]): void {
+  if (typeof source === "string") {
+    if (typeof translated !== "string") {
+      pushGap(gaps, path, "malformed");
+      return;
+    }
+    if (
+      source.trim().length > 0 &&
+      source.trim() === translated.trim() &&
+      !isLanguageIndependentSourceValue(source)
+    ) {
+      pushGap(gaps, path, "untranslated");
+    }
+    return;
+  }
+  if (typeof source === "number" || typeof source === "boolean" || source == null) {
+    if (source !== translated) {
+      pushGap(gaps, path, "malformed");
+    }
+    return;
+  }
+  if (Array.isArray(source)) {
+    if (!Array.isArray(translated) || translated.length !== source.length) {
+      pushGap(gaps, path, "malformed");
+      return;
+    }
+    source.forEach((item, index) => {
+      sameJsonStructure(item, translated[index], `${path}[${index}]`, gaps);
+    });
+    return;
+  }
+  if (source && typeof source === "object") {
+    if (!translated || typeof translated !== "object" || Array.isArray(translated)) {
+      pushGap(gaps, path, "malformed");
+      return;
+    }
+    const translatedRecord = translated as Record<string, unknown>;
+    for (const [key, value] of Object.entries(source)) {
+      sameJsonStructure(value, translatedRecord[key], `${path}.${key}`, gaps);
+    }
+  }
+}
+
+function gapForStringField(path: string, source: string, translated: string): SubstantiveProseGap | null {
+  const sourceTrimmed = source.trim();
+  const translatedTrimmed = translated.trim();
+  if (!sourceTrimmed || sourceTrimmed !== translatedTrimmed) {
+    return null;
+  }
+  const structured = sourceTrimmed.startsWith("{") || sourceTrimmed.startsWith("[");
+  if (!structured) {
+    return isLanguageIndependentSourceValue(sourceTrimmed)
+      ? null
+      : { path, reason: "untranslated" };
+  }
+  let sourceJson: unknown;
+  let translatedJson: unknown;
+  try {
+    sourceJson = JSON.parse(sourceTrimmed) as unknown;
+  } catch {
+    return isLanguageIndependentSourceValue(sourceTrimmed)
+      ? null
+      : { path, reason: "untranslated" };
+  }
+  try {
+    translatedJson = JSON.parse(translatedTrimmed) as unknown;
+  } catch {
+    return { path, reason: "malformed" };
+  }
+  const nested: SubstantiveProseGap[] = [];
+  sameJsonStructure(sourceJson, translatedJson, path, nested);
+  return nested[0] ?? null;
+}
+
+/**
+ * Machine-translation gaps where a changed field must not conceal unchanged
+ * substantive prose. Civic title keys may be exempt. Language-independent
+ * values are not gaps.
+ */
+export function findSubstantiveUntranslatedProse(input: {
+  readonly originalFields: Readonly<Record<string, string>>;
+  readonly localizedFields: Readonly<Record<string, string>>;
+  readonly exemptKeys?: readonly string[];
+}): readonly SubstantiveProseGap[] {
+  const exempt = new Set(input.exemptKeys ?? []);
+  const gaps: SubstantiveProseGap[] = [];
+  for (const [key, sourceValue] of Object.entries(input.originalFields)) {
+    if (exempt.has(key) || typeof sourceValue !== "string" || !sourceValue.trim()) {
+      continue;
+    }
+    const localized = input.localizedFields[key];
+    if (typeof localized !== "string") {
+      continue;
+    }
+    const structured = sourceValue.trim().startsWith("{") || sourceValue.trim().startsWith("[");
+    if (structured && sourceValue.trim() === localized.trim()) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(sourceValue) as unknown;
+      } catch {
+        parsed = null;
+      }
+      if (parsed && typeof parsed === "object") {
+        const nested: SubstantiveProseGap[] = [];
+        sameJsonStructure(parsed, parsed, key, nested);
+        gaps.push(...nested);
+        continue;
+      }
+    }
+    if (structured && sourceValue.trim() !== localized.trim()) {
+      let sourceJson: unknown;
+      try {
+        sourceJson = JSON.parse(sourceValue) as unknown;
+      } catch {
+        const plain = gapForStringField(key, sourceValue, localized);
+        if (plain) {
+          gaps.push(plain);
+        }
+        continue;
+      }
+      let translatedJson: unknown;
+      try {
+        translatedJson = JSON.parse(localized) as unknown;
+      } catch {
+        gaps.push({ path: key, reason: "malformed" });
+        continue;
+      }
+      sameJsonStructure(sourceJson, translatedJson, key, gaps);
+      continue;
+    }
+    const plain = gapForStringField(key, sourceValue, localized);
+    if (plain) {
+      gaps.push(plain);
+    }
+  }
+  return gaps;
+}

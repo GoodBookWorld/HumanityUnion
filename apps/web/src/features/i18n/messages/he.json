@@ -1389,6 +1389,7 @@
           "proposeAnother": "הצע מִשׁתַתֵף נוסף",
           "proposeAnotherAria": "הצע מִשׁתַתֵף אחר עבור {title}",
           "proposeTransfer": "הצע העברה",
+          "approvedAction": "פעולה מאושרת",
           "publishedCount": "{count} התחייבות/ות פורסמו",
           "reproposeConfirmBody": "הדחייה הקודמת נשמרת בהיסטוריה. המִשׁתַתֵף החדש מקבל הצעת אישור/דחייה רגילה.",
           "reproposeConfirmTitle": "להציע מִשׁתַתֵף אחר?",
@@ -2182,6 +2183,8 @@
           "loading": "טוען מעקב אחר יישום שפורסם…",
           "previewMeta": "תצוגה מקדימה למחבר של מעקב אחר יישום שפורסם",
           "progressMeta": " · התקדמות {progress}%",
+          "currentStage": "שלב נוכחי",
+          "approvedAction": "פעולה מאושרת",
           "publishedCount": "{count} רשומות מעקב פורסמו"
         },
         "alreadyPublished": "מעקב יישום כבר פורסם עבור יוזמה זו. השתמש בתצוגה מקדימה ציבורית כדי לבדוק אותו, או המשך לתגובות רשמיות.",

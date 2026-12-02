@@ -3525,6 +3525,7 @@
           "aria": "Published Implementation Commitments",
           "previewMeta": "Author Preview of published Implementation Commitments",
           "heading": "Implementation Commitments",
+          "approvedAction": "Approved action",
           "publishedCount": "{count} Commitment(s) published",
           "responsible": "Responsible: {name}",
           "priority": "Priority {priority}",
@@ -3629,6 +3630,8 @@
           "aria": "Published Implementation Tracking",
           "previewMeta": "Author Preview of published Implementation Tracking",
           "heading": "Implementation Tracking",
+          "currentStage": "Current stage",
+          "approvedAction": "Approved action",
           "publishedCount": "{count} Tracking Record(s) published",
           "progressMeta": " · Progress {progress}%"
         },
