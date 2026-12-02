@@ -33,6 +33,10 @@ import { InitiativeCollectiveDecisionBallotWidget } from "./InitiativeCollective
 import "./initiative-collective-decision-stage-workspace.css";
 import "../../public-initiative-experience/public-initiative-experience.css";
 
+function readableVersion(version: number | null | undefined): version is number {
+  return typeof version === "number" && Number.isInteger(version) && version >= 1;
+}
+
 function ListSection({ title, items }: { title: string; items: readonly string[] | undefined }) {
   if (!items || items.length === 0) {
     return null;
@@ -380,21 +384,19 @@ export function InitiativeCollectiveDecisionPublicResult({
         <section className="icd-public__section">
           <h3>{t("author.collectiveDecision.sections.traceability")}</h3>
           <p>
-            {(projection.traceability.decisionSessionId
+            {(readableVersion(projection.traceability.decisionSessionVersion)
               ? t("author.collectiveDecision.public.traceabilityFromSession", {
-                  sessionId: projection.traceability.decisionSessionId,
-                  sessionVersion: projection.traceability.decisionSessionVersion ?? "",
+                  sessionVersion: projection.traceability.decisionSessionVersion,
                 })
               : t("author.collectiveDecision.public.traceabilityFromUpstream")) +
-              (projection.traceability.petitionId
+              (readableVersion(projection.traceability.petitionVersion)
                 ? t("author.collectiveDecision.public.traceabilityPetitionClause", {
-                    petitionId: projection.traceability.petitionId,
+                    petitionVersion: projection.traceability.petitionVersion,
                   })
                 : "") +
-              (projection.traceability.revisionId
+              (readableVersion(projection.traceability.revisionVersion)
                 ? t("author.collectiveDecision.public.traceabilityRevisionClause", {
-                    revisionId: projection.traceability.revisionId,
-                    revisionVersion: projection.traceability.revisionVersion ?? "",
+                    revisionVersion: projection.traceability.revisionVersion,
                   })
                 : "") +
               t("author.collectiveDecision.public.traceabilitySignatures", {
