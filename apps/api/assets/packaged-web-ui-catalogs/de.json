@@ -1497,9 +1497,9 @@
           "loading": "Veröffentlichte Entscheidungssitzung wird geladen…",
           "previewMeta": "Autorenvorschau der veröffentlichten Entscheidungssitzung",
           "publishedMeta": "Veröffentlicht {date} · Verantwortlicher {steward}",
-          "revisionClause": ", Revision {revisionId} (v{revisionVersion})",
+          "revisionClause": ", Revision v{revisionVersion}",
           "supportingPetitionSummary": "{title} — Teilnehmer {participants}, Mitglieder {members}, Besucher {visitors}.",
-          "traceabilityFromPetition": "Hervorgegangen aus Petition {petitionId} (v{petitionVersion}){revisionClause}. Unterschriftenstatistiken bei Veröffentlichung — Teilnehmer {participants}, Mitglieder {members}, Besucher {visitors}.",
+          "traceabilityFromPetition": "Hervorgegangen aus Petition v{petitionVersion}{revisionClause}. Unterschriftenstatistiken bei Veröffentlichung — Teilnehmer {participants}, Mitglieder {members}, Besucher {visitors}.",
           "votingBelongsNotice": "Die Entscheidungssitzung ist informativ. Die Abstimmung gehört zur Kollektiven Entscheidung."
         },
         "sections": {

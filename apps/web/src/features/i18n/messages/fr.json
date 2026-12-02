@@ -1497,9 +1497,9 @@
           "loading": "Chargement de la Séance de Décision publiée…",
           "previewMeta": "Aperçu par l'auteur de la Séance de Décision publiée",
           "publishedMeta": "Publié {date} · Responsable {steward}",
-          "revisionClause": ", Révision {revisionId} (v{revisionVersion})",
+          "revisionClause": ", Révision v{revisionVersion}",
           "supportingPetitionSummary": "{title} — Participants {participants}, Membres {members}, Visiteurs {visitors}.",
-          "traceabilityFromPetition": "Produit à partir de la Pétition {petitionId} (v{petitionVersion}){revisionClause}. Statistiques des signatures lors de la publication — Participants {participants}, Membres {members}, Visiteurs {visitors}.",
+          "traceabilityFromPetition": "Produit à partir de la Pétition v{petitionVersion}{revisionClause}. Statistiques des signatures lors de la publication — Participants {participants}, Membres {members}, Visiteurs {visitors}.",
           "votingBelongsNotice": "La Séance de Décision est informative. Le vote appartient à la Décision Collective."
         },
         "sections": {

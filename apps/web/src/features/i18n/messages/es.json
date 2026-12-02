@@ -1497,9 +1497,9 @@
           "loading": "Cargando Sesión de Decisión publicada...",
           "previewMeta": "Vista previa del autor de la Sesión de Decisión publicada",
           "publishedMeta": "Publicado {date} · Administrador {steward}",
-          "revisionClause": ", Revisión {revisionId} (v{revisionVersion})",
+          "revisionClause": ", Revisión v{revisionVersion}",
           "supportingPetitionSummary": "{title} — Participantes {participants}, Miembros {members}, Visitantes {visitors}.",
-          "traceabilityFromPetition": "Producido a partir de la Petición {petitionId} (v{petitionVersion}){revisionClause}. Estadísticas de firmas en el momento de la publicación — Participantes {participants}, Miembros {members}, Visitantes {visitors}.",
+          "traceabilityFromPetition": "Producido a partir de la Petición v{petitionVersion}{revisionClause}. Estadísticas de firmas en el momento de la publicación — Participantes {participants}, Miembros {members}, Visitantes {visitors}.",
           "votingBelongsNotice": "La Sesión de Decisión es informativa. La votación pertenece a la Decisión Colectiva."
         },
         "sections": {

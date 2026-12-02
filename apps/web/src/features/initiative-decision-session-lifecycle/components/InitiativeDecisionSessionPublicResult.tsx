@@ -10,7 +10,9 @@ import type {
 import { DEFAULT_PLATFORM_LANGUAGE } from "@hu/types";
 
 import { getPublicDecisionSession } from "../../decision-session/api";
+import { useControlledLifecyclePreferredTermsLocale } from "../../language/components/useControlledLifecyclePreferredTermsLocale";
 import { useHuPersistedOrdinaryFields } from "../../language/use-hu-persisted-ordinary-fields";
+import { formatDecisionSessionPublishedDate } from "../format-decision-session-published-date";
 import { selectDecisionSessionStructuredForDisplay } from "../decision-session-structured-display";
 
 import "./initiative-decision-session-stage-workspace.css";
@@ -46,6 +48,7 @@ export function InitiativeDecisionSessionPublicResult({
   isPreview = false,
 }: InitiativeDecisionSessionPublicResultProps) {
   const t = useTranslations("initiativeExperience");
+  const locale = useControlledLifecyclePreferredTermsLocale();
 
   const [projection, setProjection] = useState<PublicDecisionSessionProjection | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -166,7 +169,8 @@ export function InitiativeDecisionSessionPublicResult({
         })}
         <p className="ids-public__meta">
           {t("author.decisionSession.public.publishedMeta", {
-            date: projection.publishedAt,
+            date:
+              formatDecisionSessionPublishedDate(projection.publishedAt, locale) ?? "—",
             steward: projection.stewardDisplayName,
           })}
         </p>
@@ -201,14 +205,14 @@ export function InitiativeDecisionSessionPublicResult({
           <h3>{t("author.decisionSession.sections.traceability")}</h3>
           <p>
             {t("author.decisionSession.public.traceabilityFromPetition", {
-              petitionId: projection.traceability.petitionId,
               petitionVersion: projection.traceability.petitionVersion,
-              revisionClause: projection.traceability.revisionId
-                ? t("author.decisionSession.public.revisionClause", {
-                    revisionId: projection.traceability.revisionId,
-                    revisionVersion: projection.traceability.revisionVersion,
-                  })
-                : "",
+              revisionClause:
+                Number.isInteger(projection.traceability.revisionVersion) &&
+                projection.traceability.revisionVersion >= 1
+                  ? t("author.decisionSession.public.revisionClause", {
+                      revisionVersion: projection.traceability.revisionVersion,
+                    })
+                  : "",
               participants: projection.traceability.participantSignatures,
               members: projection.traceability.memberSignatures,
               visitors: projection.traceability.visitorSignals,

@@ -1497,9 +1497,9 @@
           "loading": "טוען ישיבת קבלת החלטות מפורסמת...",
           "previewMeta": "תצוגה מקדימה של המחבר עבור ישיבת קבלת החלטות מפורסמת",
           "publishedMeta": "פורסם {date} · נאמן {steward}",
-          "revisionClause": ", גירסה חדשה {revisionId} (v{revisionVersion})",
+          "revisionClause": ", גירסה חדשה v{revisionVersion}",
           "supportingPetitionSummary": "{title} — מִשׁתַתֵפִים {participants}, חֲבֵרִים {members}, מבקרים {visitors}.",
-          "traceabilityFromPetition": "הופק מתוך משתתף {petitionId} (v{petitionVersion}){revisionClause}. סטטיסטיקות חתימות בעת הפרסום — מִשׁתַתֵפִים {participants}, חֲבֵרִים {members}, מבקרים {visitors}.",
+          "traceabilityFromPetition": "הופק מתוך משתתף v{petitionVersion}{revisionClause}. סטטיסטיקות חתימות בעת הפרסום — מִשׁתַתֵפִים {participants}, חֲבֵרִים {members}, מבקרים {visitors}.",
           "votingBelongsNotice": "ישיבת קבלת החלטות היא לימודית. ההצבעה שייכת להחלטה קולקטיבית."
         },
         "sections": {

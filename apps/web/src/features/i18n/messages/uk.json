@@ -3317,8 +3317,8 @@
           "previewMeta": "Авторський перегляд опублікованої сесії рішень",
           "publishedMeta": "Опубліковано {date} · Стюард {steward}",
           "votingBelongsNotice": "Сесія рішень має інформаційний характер. Голосування належить до колективного рішення.",
-          "traceabilityFromPetition": "Створено з петиції {petitionId} (v{petitionVersion}){revisionClause}. Статистика підписів на момент публікації — Учасники {participants}, Члени {members}, Відвідувачі {visitors}.",
-          "revisionClause": ", Редакція {revisionId} (v{revisionVersion})",
+          "traceabilityFromPetition": "Створено з петиції v{petitionVersion}{revisionClause}. Статистика підписів на момент публікації — Учасники {participants}, Члени {members}, Відвідувачі {visitors}.",
+          "revisionClause": ", Редакція v{revisionVersion}",
           "supportingPetitionSummary": "{title} — Учасники {participants}, Члени {members}, Відвідувачі {visitors}."
         },
         "sourceSnapshot": {

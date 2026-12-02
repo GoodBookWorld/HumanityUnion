@@ -3317,8 +3317,8 @@
           "previewMeta": "已發布決策會議的作者預覽",
           "publishedMeta": "發布於 {date} · 管理人 {steward}",
           "votingBelongsNotice": "決策會議僅供資訊參考。投票屬於集體決策。",
-          "traceabilityFromPetition": "來自請願 {petitionId}（v{petitionVersion}）{revisionClause}。發布時的簽名統計 — 參與者 {participants}、成員 {members}、訪客 {visitors}。",
-          "revisionClause": "、修訂 {revisionId}（v{revisionVersion}）",
+          "traceabilityFromPetition": "來自請願 v{petitionVersion}{revisionClause}。發布時的簽名統計 — 參與者 {participants}、成員 {members}、訪客 {visitors}。",
+          "revisionClause": "、修訂 v{revisionVersion}",
           "supportingPetitionSummary": "{title} — 參與者 {participants}、成員 {members}、訪客 {visitors}。"
         },
         "sourceSnapshot": {

@@ -205,6 +205,14 @@ interface EligibleBatch {
   readonly classification: ReturnType<typeof emptyClassification>;
 }
 
+/**
+ * HU-LOC-ADMIN-01 — these counters follow stored translation state only.
+ * An existing invalid row is counted as invalid before the warm outbox is
+ * read, so a pending or failed ContentTranslationWarmRequested attempt does
+ * not increase Pending or Failed. Eligible recovery separately hides a source
+ * while its latest attempt is pending. Eligible 0 with an unchanged invalid
+ * count is not evidence that those rows became valid.
+ */
 function addAuditClassification(
   classification: ReturnType<typeof emptyClassification>,
   audit: PublicLocalizationCorpusAudit,
@@ -272,6 +280,8 @@ async function selectNextEligibleBatch(input: {
         sourceKind: candidate.sourceKind,
         sourceRecordId: candidate.sourceRecordId,
       });
+      // HU-LOC-ADMIN-01 — pending outbox attempts are omitted here, while the
+      // invalid counter above still includes their stored rows.
       if (disposition === "pending") {
         continue;
       }

@@ -1497,9 +1497,9 @@
           "loading": "გამოქვეყნებული გადაწყვეტილების მიღების სესიის ჩატვირთვა…",
           "previewMeta": "გამოქვეყნებული გადაწყვეტილების მიღების სესიის ავტორის წინასწარი გადახედვა",
           "publishedMeta": "გამოქვეყნდა {date} · სტუარდი {steward}",
-          "revisionClause": ", რევიზია {revisionId} (v{revisionVersion})",
+          "revisionClause": ", რევიზია v{revisionVersion}",
           "supportingPetitionSummary": "{title} — მონაწილეები {participants}, წევრები {members}, ვიზიტორები {visitors}.",
-          "traceabilityFromPetition": "წარმოებულია მონაცილე {petitionId} (v{petitionVersion}){revisionClause}-დან. ხელმოწერების სტატისტიკა გამოქვეყნებისას — მონაწილეები {participants}, წევრები {members}, ვიზიტორები {visitors}.",
+          "traceabilityFromPetition": "წარმოებულია მონაცილე v{petitionVersion}{revisionClause}-დან. ხელმოწერების სტატისტიკა გამოქვეყნებისას — მონაწილეები {participants}, წევრები {members}, ვიზიტორები {visitors}.",
           "votingBelongsNotice": "გადაწყვეტილების მიღების სესია არის საინფორმაციო ხასიათის. ხმის მიცემა ეკუთვნის კოლექტიური გადაწყვეტილება-ს."
         },
         "sections": {
