@@ -582,6 +582,8 @@ export async function getOrCreateContentTranslation(input: {
     });
     assertSubstantiveProseTranslated({
       sourceKind: source.sourceKind,
+      sourceLanguage: source.sourceLanguage,
+      targetLanguage,
       sourceFields: providerFields,
       translatedFields,
     });
@@ -619,6 +621,8 @@ export async function getOrCreateContentTranslation(input: {
     });
     assertSubstantiveProseTranslated({
       sourceKind: source.sourceKind,
+      sourceLanguage: source.sourceLanguage,
+      targetLanguage,
       sourceFields: providerFields,
       translatedFields,
     });

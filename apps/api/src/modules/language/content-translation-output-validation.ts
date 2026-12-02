@@ -11,6 +11,7 @@ import { findSubstantiveUntranslatedProse } from "@hu/types";
 import {
   CONTENT_TRANSLATION_CIVIC_TITLE_FIELDS,
   CONTENT_TRANSLATION_FIELD_ALLOWLIST,
+  isRedundantTargetLanguage,
 } from "./content-translation-eligibility.js";
 import { ContentTranslationValidationError } from "./content-translation-failure-metadata.js";
 import {
@@ -188,9 +189,21 @@ export function assertCivicTitleFieldsTranslatedFromSource(input: {
  */
 export function assertSubstantiveProseTranslated(input: {
   readonly sourceKind: ContentTranslationSourceKind;
+  readonly sourceLanguage?: LanguageCode;
+  readonly targetLanguage?: LanguageCode;
   readonly sourceFields: Readonly<Record<string, string>>;
   readonly translatedFields: Readonly<Record<string, string>>;
 }): void {
+  if (
+    input.sourceLanguage &&
+    input.targetLanguage &&
+    isRedundantTargetLanguage({
+      sourceLanguage: input.sourceLanguage,
+      targetLanguage: input.targetLanguage,
+    })
+  ) {
+    return;
+  }
   const gaps = findSubstantiveUntranslatedProse({
     originalFields: input.sourceFields,
     localizedFields: input.translatedFields,

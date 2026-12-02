@@ -221,10 +221,12 @@ export function resolveTranslatedDisplay(
  * Structured-field variant — same freshness / preference rules.
  * `content` is the field map shown to the reader.
  *
- * Permanent invariant: a CURRENT translation that omits any non-empty
- * original eligible field must not present as localized (partial merge
- * caused uk-vs-ar/zh-Hant Supporting Arguments asymmetry). Incomplete
- * bags fall back to canonical original with isStale=true.
+ * A missing eligible field still cannot be presented as a complete
+ * translation. An incomplete substantive field keeps its canonical value
+ * while sibling translated fields stay visible. Decision Session
+ * structuredContent is cleared so the existing selector uses the
+ * canonical lists. Identical same-language reading never reaches this
+ * gap fill because the preferred locale already resolves to original.
  */
 export function resolveStructuredTranslatedDisplay(input: {
   readonly originalFields: Record<string, string>;
@@ -294,23 +296,36 @@ export function resolveStructuredTranslatedDisplay(input: {
       localizedFields: content,
       exemptKeys: CONTENT_TRANSLATION_CIVIC_TITLE_FIELDS[textResolved.translation.sourceKind],
     });
-    const structuredOnly =
-      gaps.length > 0 &&
-      gaps.every(
-        (gap) =>
-          gap.path === "structuredContent" ||
-          gap.path.startsWith("structuredContent.") ||
-          gap.path.startsWith("structuredContent["),
+    if (gaps.length > 0) {
+      const next = { ...content };
+      const gapFields = new Set(
+        gaps.map((gap) => gap.path.split(/[.\[]/)[0] ?? gap.path),
       );
-    if (structuredOnly && Object.prototype.hasOwnProperty.call(content, "structuredContent")) {
-      content = { ...content, structuredContent: "" };
+      if (
+        gapFields.has("structuredContent") &&
+        Object.prototype.hasOwnProperty.call(next, "structuredContent")
+      ) {
+        next.structuredContent = "";
+      }
+      for (const key of gapFields) {
+        if (key === "structuredContent") {
+          continue;
+        }
+        const canonical = input.originalFields[key];
+        if (typeof canonical === "string") {
+          next[key] = canonical;
+        }
+      }
+      const anyDistinct = Object.entries(next).some(
+        ([key, value]) => value !== (input.originalFields[key] ?? ""),
+      );
+      content = anyDistinct ? next : input.originalFields;
       isStale = true;
-    } else if (gaps.length > 0) {
-      content = input.originalFields;
-      presentationMode = "original";
-      activeLanguage = textResolved.originalLanguage;
-      isMachineTranslated = false;
-      isStale = true;
+      if (!anyDistinct) {
+        presentationMode = "original";
+        activeLanguage = textResolved.originalLanguage;
+        isMachineTranslated = false;
+      }
     }
   }
 

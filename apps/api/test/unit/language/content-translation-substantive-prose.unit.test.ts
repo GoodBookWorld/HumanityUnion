@@ -12,6 +12,7 @@ import type { TranslatedContentRecord } from "@hu/types";
 import { findSubstantiveUntranslatedProse, isLanguageIndependentSourceValue } from "@hu/types";
 
 import { assertSubstantiveProseTranslated } from "../../../src/modules/language/content-translation-output-validation.js";
+import { buildContentTranslationSourceVersion } from "../../../src/modules/language/content-translation-version.js";
 import { ContentTranslationValidationError } from "../../../src/modules/language/content-translation-failure-metadata.js";
 import { classifyContentTranslationValidity } from "../../../src/modules/language/content-translation-validity.js";
 import {
@@ -29,14 +30,16 @@ function row(input: {
   readonly sourceKind: TranslatedContentRecord["sourceKind"];
   readonly fields: Record<string, string>;
   readonly translationKind?: TranslatedContentRecord["translationKind"];
+  readonly sourceLanguage?: TranslatedContentRecord["sourceLanguage"];
+  readonly targetLanguage?: TranslatedContentRecord["targetLanguage"];
 }): TranslatedContentRecord {
   return {
     translationId: "t-uk",
     sourceKind: input.sourceKind,
     sourceRecordId: "record-1",
     sourceVersion: "v1",
-    sourceLanguage: "en",
-    targetLanguage: "uk",
+    sourceLanguage: input.sourceLanguage ?? "en",
+    targetLanguage: input.targetLanguage ?? "uk",
     translatedContent: input.fields,
     translationProvider: "gemini",
     translationKind: input.translationKind ?? "machine",
@@ -77,9 +80,10 @@ describe("substantive prose validity", () => {
       preferredReadingLanguage: "uk",
       translations: [row({ sourceKind: "initiative", fields: translated })],
     });
-    assert.equal(resolved.presentationMode, "original");
+    assert.equal(resolved.presentationMode, "preferred_translation");
+    assert.equal(resolved.content.title, "Шкільний перехід");
     assert.equal(resolved.content.description, DESCRIPTION);
-    assert.equal(resolved.content.title, "School crossing");
+    assert.equal(resolved.isStale, true);
   });
 
   it("accepts a translated description with an unchanged proper-name title", () => {
@@ -92,6 +96,64 @@ describe("substantive prose validity", () => {
     });
     assert.equal(classification.reconciliationState, "READY");
     assert.equal(classification.workRemaining, false);
+  });
+
+  it("accepts identical prose when the record language is the target locale", () => {
+    const original = {
+      title: "Шкільний перехід",
+      description: "Району потрібен безпечний перехід біля школи, щоб діти могли туди дійти.",
+      structuredContent: JSON.stringify({
+        decisionContext: "Родини просили безпечніший шлях до школи.",
+        objectives: ["Залишити наявний перехід відкритим"],
+      }),
+    };
+    const classification = classifyContentTranslationValidity({
+      translation: row({
+        sourceKind: "decision_session",
+        sourceLanguage: "uk",
+        targetLanguage: "uk",
+        fields: original,
+      }),
+      liveSourceVersion: "v1",
+      originalFields: original,
+    });
+    assert.equal(classification.reconciliationState, "NOT_APPLICABLE");
+    assert.equal(classification.workRemaining, false);
+
+    const planned = planPresentationLocaleCoverage({
+      sourceKind: "decision_session",
+      sourceRecordId: "record-1",
+      sourceLanguage: "uk",
+      sourceVersion: "v1",
+      presentation: original,
+      targetLanguage: "uk",
+      originalFields: original,
+      translationRows: [],
+    });
+    assert.equal(planned.state, "CURRENT");
+    assert.equal(planned.workItem, null);
+
+    assert.doesNotThrow(() =>
+      assertSubstantiveProseTranslated({
+        sourceKind: "decision_session",
+        sourceLanguage: "uk",
+        targetLanguage: "uk",
+        sourceFields: original,
+        translatedFields: original,
+      }),
+    );
+
+    const version = buildContentTranslationSourceVersion({
+      fields: { title: original.title, description: original.description },
+      versionStamp: "stamp",
+    });
+    assert.equal(
+      version,
+      buildContentTranslationSourceVersion({
+        fields: { title: original.title, description: original.description },
+        versionStamp: "stamp",
+      }),
+    );
   });
 
   it("preserves an author-approved row whose description matches the source", () => {
