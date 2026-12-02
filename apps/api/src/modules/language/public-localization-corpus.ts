@@ -231,6 +231,8 @@ export function planPresentationLocaleCoverage(input: {
   readonly state: PublicLocalizationTargetTranslationState;
   readonly workItem: PublicLocalizationWorkItem | null;
   readonly fallbackPaths: readonly string[];
+  /** Present only for an INVALID stored translation. Reason codes, not prose. */
+  readonly invalidityReasons?: readonly string[];
 } {
   const autoNodes = collectAutoTranslatableNodes(input.presentation);
   const protectedNodes = 0;
@@ -299,6 +301,7 @@ export function planPresentationLocaleCoverage(input: {
           fallbackPaths: autoNodes.map((node) => node.path),
         },
         fallbackPaths: autoNodes.map((node) => node.path),
+        invalidityReasons: validity.reasons,
       };
     }
     if (validity.reconciliationState === "STALE") {
@@ -460,11 +463,21 @@ export async function discoverPublicLocalizationCorpus(input?: {
 /**
  * Audit coverage for the shared corpus. Read-only — no provider / outbox writes.
  */
+export interface PublicLocalizationIdentityObservation {
+  readonly sourceKind: string;
+  readonly sourceRecordId: string;
+  readonly targetLanguage: string;
+  readonly state: string;
+  readonly invalidityReasons: readonly string[];
+}
+
 export async function auditPublicLocalizationCorpus(input?: {
   readonly kinds?: readonly StagingWarmSourceKind[];
   readonly deps?: StagingWarmDiscoveryDeps;
   readonly targetLocales?: readonly LanguageCode[];
   readonly discovery?: Awaited<ReturnType<typeof discoverPublicLocalizationCorpus>>;
+  /** Read-only diagnostic tap. Does not change coverage counts or work items. */
+  readonly onIdentity?: (row: PublicLocalizationIdentityObservation) => void;
 }): Promise<PublicLocalizationCorpusAudit> {
   const discovery =
     input?.discovery ??
@@ -557,6 +570,13 @@ export async function auditPublicLocalizationCorpus(input?: {
           missingOrStaleNodeCount: 0,
           fallbackPaths: [],
         });
+        input?.onIdentity?.({
+          sourceKind: candidate.sourceKind,
+          sourceRecordId: candidate.sourceRecordId,
+          targetLanguage: locale,
+          state: "MISSING",
+          invalidityReasons: [],
+        });
       }
       continue;
     }
@@ -605,6 +625,14 @@ export async function auditPublicLocalizationCorpus(input?: {
       }
 
       const localeRow = byLocaleMap.get(locale)!;
+
+      input?.onIdentity?.({
+        sourceKind: candidate.sourceKind,
+        sourceRecordId: candidate.sourceRecordId,
+        targetLanguage: locale,
+        state: planned.workItem?.state ?? "CURRENT",
+        invalidityReasons: planned.invalidityReasons ?? [],
+      });
 
       if (planned.workItem) {
         workRequired += 1;

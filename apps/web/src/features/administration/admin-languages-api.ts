@@ -368,6 +368,65 @@ export interface AdminContentTranslationClassification {
   readonly pending: number;
 }
 
+export interface AdminContentTranslationCountRow {
+  readonly current: number;
+  readonly missing: number;
+  readonly stale: number;
+  readonly invalid: number;
+  readonly failed: number;
+  readonly pending: number;
+}
+
+export interface AdminContentTranslationCoverage extends AdminContentTranslationCountRow {
+  readonly checkedSources: number;
+  readonly discoveredSources: number;
+  readonly identityCount: number;
+  readonly coveragePercent: number | null;
+  readonly countsArePartial: boolean;
+  readonly bySourceKind: readonly ({
+    readonly sourceKind: string;
+  } & AdminContentTranslationCountRow)[];
+  readonly byLocale: readonly ({
+    readonly locale: string;
+  } & AdminContentTranslationCountRow)[];
+  readonly invalidityReasonCodes: readonly {
+    readonly code: string;
+    readonly count: number;
+  }[];
+}
+
+export interface AdminContentTranslationAttemptDiagnostic {
+  readonly sourceKind: string;
+  readonly status: "published" | "failed" | "pending" | "none";
+  readonly attemptAt: string | null;
+  readonly targetLocales: readonly string[] | null;
+  readonly scopeRelation: "selected" | "outside" | "unspecified";
+  readonly failureReasonCode: string | null;
+  readonly pendingAgeMs: number | null;
+  readonly pacingDeferral: "deferred" | "unavailable";
+}
+
+export interface AdminContentTranslationExecution {
+  readonly published: number;
+  readonly failed: number;
+  readonly pending: number;
+  readonly noAttempt: number;
+  readonly outsideScope: number;
+  readonly unspecifiedScope: number;
+  readonly pacingDeferred: number;
+  readonly attempts: readonly AdminContentTranslationAttemptDiagnostic[];
+}
+
+export interface AdminContentTranslationEligibility {
+  readonly eligibleSources: number;
+  readonly excludedPendingSources: number;
+  readonly workRemains: boolean;
+  readonly countsArePartial: boolean;
+  readonly checkedSources: number;
+  readonly discoveredSources: number;
+  readonly frozen: boolean;
+}
+
 export interface AdminContentTranslationCheckResult {
   readonly frozen: boolean;
   readonly scope: {
@@ -382,6 +441,9 @@ export interface AdminContentTranslationCheckResult {
   readonly classification: AdminContentTranslationClassification;
   readonly eligibleRecoveryRecords: number;
   readonly workRemains: boolean;
+  readonly coverage: AdminContentTranslationCoverage;
+  readonly execution: AdminContentTranslationExecution;
+  readonly eligibility: AdminContentTranslationEligibility;
 }
 
 export interface AdminContentTranslationUpdateResult extends AdminContentTranslationCheckResult {

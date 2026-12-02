@@ -60,10 +60,10 @@ describe("Admin Languages actions layout", () => {
 
   it("9. active Resume posts activation; Refresh status does not", () => {
     const section = read("features/administration/components/AdminLanguagesSection.tsx");
-    assert.match(section, /explicitResume/);
-    assert.match(section, /void handleActivateLocalization\(row\)/);
+    assert.match(section, /helpLabel="Resume"/);
+    assert.match(section, /onActivate=\{\(\) => void handleActivateLocalization\(selectedRow\)\}/);
     assert.match(section, /status === "waiting_for_data"/);
-    assert.match(section, /\? "Resume"/);
+    assert.match(section, /onRefresh=\{\(\) => void handleRefreshActivation\(selectedRow\)\}/);
     assert.doesNotMatch(section, /Resume \/ Refresh/);
   });
 
@@ -87,6 +87,52 @@ describe("Admin Languages actions layout", () => {
     assert.match(api, /method: "PUT"/);
     assert.doesNotMatch(section, /locale === ["']ka["']|locale === ["']he["']/);
     assert.doesNotMatch(api, /GEMINI_API_KEY|generateContent|content_translations/);
+  });
+
+  it("12. every languages action has help and catalog stays outside readiness", () => {
+    const section = read("features/administration/components/AdminLanguagesSection.tsx");
+    const panel = read("features/administration/components/AdminContentTranslationsPanel.tsx");
+    const css = read("features/administration/components/admin-languages.css");
+    const help = read("features/administration/components/AdminHelpTip.tsx");
+    for (const label of [
+      "Add Language",
+      "Refresh",
+      "Create language",
+      "Save changes",
+      "Cancel",
+      "Edit",
+      "Readiness",
+      "Activate Localization",
+      "Resume",
+      "Refresh status",
+      "Check catalog pack",
+      "Add missing translations",
+      "Preview selected translations",
+      "Update selected translations",
+      "Download public catalog",
+      "Download full catalog",
+      "Download published catalog",
+      "Import catalog",
+    ]) {
+      assert.match(section, new RegExp(`"${label}"`));
+    }
+    assert.match(section, /"Enable"/);
+    assert.match(section, /"Disable"/);
+    assert.match(panel, /helpLabel="Check content translations"/);
+    assert.match(panel, /helpLabel="Update content translations"/);
+    assert.match(panel, /25 sources/);
+    assert.match(panel, /20 passes/);
+    assert.match(section, /This replaces the locale's catalog/);
+    assert.match(section, /Catalog management/);
+    assert.doesNotMatch(section, /detailsOpen \? \(\s*<WebUiPackWorkflow/);
+    assert.match(css, /grid-template-columns: repeat\(auto-fit, minmax\(14rem, 1fr\)\)/);
+    assert.match(css, /padding-inline-start/);
+    assert.match(css, /admin-help:hover/);
+    assert.match(css, /admin-help:focus-within/);
+    assert.match(css, /admin-help--open/);
+    assert.match(help, /aria-label=\{`Help: \$\{label\}`\}/);
+    assert.match(help, /event.key === "Escape"/);
+    assert.match(help, /type="button"/);
   });
 
   it("alias field placeholder is example text, not a stored Georgian alias list", () => {

@@ -23,7 +23,9 @@ import {
   updateAdminContentTranslations,
 } from "../../../src/modules/language/admin-content-translation-recovery.js";
 import {
+  enqueueContentTranslationWarmRequested,
   listContentTranslationWarmAttempts,
+  markContentTranslationWarmMemoryFailedForTests,
   resetContentTranslationWarmMemoryForTests,
   setContentTranslationWarmForceMemoryForTests,
 } from "../../../src/modules/language/content-translation-warm-enqueue.js";
@@ -404,6 +406,10 @@ describe("admin content translation recovery", () => {
     assert.equal(checked.discoveredRecords, 30);
     assert.equal(checked.checkedRecords, ADMIN_CONTENT_TRANSLATION_RECOVERY_BATCH);
     assert.equal(checked.eligibleRecoveryRecords, ADMIN_CONTENT_TRANSLATION_RECOVERY_BATCH);
+    assert.equal(checked.coverage.countsArePartial, true);
+    assert.equal(checked.coverage.checkedSources, ADMIN_CONTENT_TRANSLATION_RECOVERY_BATCH);
+    assert.equal(checked.coverage.discoveredSources, 30);
+    assert.equal(checked.eligibility.eligibleSources, ADMIN_CONTENT_TRANSLATION_RECOVERY_BATCH);
     assert.equal("totals" in checked, false);
     const updated = await updateAdminContentTranslations({
       actorUserId: ACTOR,
@@ -533,6 +539,120 @@ describe("admin content translation recovery", () => {
     const heavy = read("src/scripts/reconcile-public-localization-heavy.ts");
     assert.match(heavy, /ALLOW_STAGING_PUBLIC_LOCALIZATION_RECONCILIATION/);
     assert.match(heavy, /production/);
+
+    const source = await loadTranslatableSource({
+      sourceKind: "blog_post",
+      sourceRecordId: "published-blog",
+    });
+    assert.ok(source);
+    await upsertContentTranslation({
+      translationId: "invalid-pending",
+      sourceKind: "blog_post",
+      sourceRecordId: "published-blog",
+      sourceVersion: source.sourceVersion,
+      sourceLanguage: "en",
+      targetLanguage: "uk",
+      translatedContent: { title: "T", excerpt: "T", content: "T" },
+      translationProvider: "deterministic",
+      translationKind: "machine",
+      createdAt: "2026-06-02T00:00:00.000Z",
+      updatedAt: "2026-06-02T00:00:00.000Z",
+      stale: false,
+      freshness: "current",
+    });
+    await enqueueContentTranslationWarmRequested({
+      sourceKind: "blog_post",
+      sourceRecordId: "published-blog",
+      reason: "operator_backfill",
+      targetLocales: ["uk"],
+      requestedAt: "2026-06-03T00:00:00.000Z",
+    });
+    const pendingInvalid = await checkAdminContentTranslations({
+      actorUserId: ACTOR,
+      locale: "uk",
+      sourceKind: "blog_post",
+      deps: publishedBlogList(),
+    });
+    assert.equal(pendingInvalid.classification.invalid, 1);
+    assert.equal(pendingInvalid.classification.pending, 0);
+    assert.equal(pendingInvalid.execution.pending, 1);
+    assert.equal(pendingInvalid.eligibility.excludedPendingSources, 1);
+    assert.equal(pendingInvalid.eligibleRecoveryRecords, 0);
+    assert.equal(pendingInvalid.coverage.identityCount, 1);
+    assert.ok(pendingInvalid.coverage.invalidityReasonCodes.some((row) => row.code === "deterministic_placeholder"));
+    assert.equal(pendingInvalid.execution.attempts[0]?.pendingAgeMs != null, true);
+    assert.equal(JSON.stringify(pendingInvalid).includes("lastError"), false);
+
+    resetContentTranslationWarmMemoryForTests();
+    const failedEnqueue = await enqueueContentTranslationWarmRequested({
+      sourceKind: "blog_post",
+      sourceRecordId: "published-blog",
+      reason: "operator_backfill",
+      targetLocales: ["uk"],
+    });
+    markContentTranslationWarmMemoryFailedForTests(
+      failedEnqueue.eventId ?? "",
+      "terminal warm failure",
+    );
+    const failedInvalid = await checkAdminContentTranslations({
+      actorUserId: ACTOR,
+      locale: "uk",
+      sourceKind: "blog_post",
+      deps: publishedBlogList(),
+    });
+    assert.equal(failedInvalid.classification.invalid, 1);
+    assert.equal(failedInvalid.classification.failed, 0);
+    assert.equal(failedInvalid.execution.failed, 1);
+    assert.equal(failedInvalid.eligibleRecoveryRecords, 1);
+    assert.equal(JSON.stringify(failedInvalid).includes("terminal warm failure"), false);
+    assert.equal(JSON.stringify(failedInvalid).includes("lastError"), false);
+
+    resetContentTranslationMemoryStoreForTests();
+    resetContentTranslationWarmMemoryForTests();
+    await enqueueContentTranslationWarmRequested({
+      sourceKind: "blog_post",
+      sourceRecordId: "published-blog",
+      reason: "operator_backfill",
+      targetLocales: ["ar"],
+    });
+    const outside = await checkAdminContentTranslations({
+      actorUserId: ACTOR,
+      locale: "uk",
+      sourceKind: "blog_post",
+      deps: publishedBlogList(),
+    });
+    assert.equal(outside.checkedRecords, 1);
+    assert.equal(outside.classification.pending, 1);
+    assert.equal(outside.classification.missing, 0);
+    assert.equal(outside.coverage.identityCount, 1);
+    assert.equal(outside.execution.outsideScope, 1);
+    assert.equal(outside.execution.pending, 0);
+    assert.equal(outside.eligibility.excludedPendingSources, 1);
+    assert.equal(outside.eligibleRecoveryRecords, 0);
+
+    resetContentTranslationWarmMemoryForTests();
+    const both = await checkAdminContentTranslations({
+      actorUserId: ACTOR,
+      locale: "all",
+      sourceKind: "blog_post",
+      deps: publishedBlogList(),
+    });
+    assert.equal(both.checkedRecords, 1);
+    assert.equal(both.classification.missing, 2);
+    assert.equal(both.coverage.identityCount, 2);
+    assert.equal(both.execution.noAttempt, 1);
+    assert.equal(both.eligibility.eligibleSources, 1);
+
+    const empty = await checkAdminContentTranslations({
+      actorUserId: ACTOR,
+      locale: "uk",
+      sourceKind: "initiative",
+      deps: { listInitiatives: () => [] },
+    });
+    assert.equal(empty.coverage.coveragePercent, null);
+    assert.deepEqual(empty.coverage.invalidityReasonCodes, []);
+    assert.equal(empty.execution.noAttempt, 0);
+    assert.equal(empty.execution.attempts.length, 0);
     const web = readFileSync(
       resolve(apiRoot, "../web/src/features/administration/admin-languages-api.ts"),
       "utf8",

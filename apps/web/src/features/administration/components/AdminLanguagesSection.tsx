@@ -17,7 +17,7 @@ import type {
 
 import { ProfileSection } from "../../../components/member/ProfileSection";
 import { AdminContentTranslationsPanel } from "./AdminContentTranslationsPanel";
-import { Button } from "../../../design-system/components/Button";
+import { AdminActionButton, AdminHelpTip } from "./AdminHelpTip";
 import { StatusBanner } from "../../../design-system/components/StatusBanner";
 import { ApiRequestError, formatAuthFormError } from "../../../lib/api-client";
 import {
@@ -276,10 +276,18 @@ function WebUiPackWorkflow({ locale }: { readonly locale: string }) {
         setNote("Catalog file must include a messages object.");
         return;
       }
+      const importStatus = publishOnImport ? "published" : "draft";
+      const confirmed = window.confirm(
+        `Import catalog for ${locale}.\n\nThis replaces the locale's catalog.\nThe import will be saved as ${importStatus}.\nA published catalog is used at runtime. A draft catalog is not.\nThe English source file is not changed.`,
+      );
+      if (!confirmed) {
+        setNote("Catalog import cancelled.");
+        return;
+      }
       const expectedRevision = await resolveAdminWebUiMessagePackExpectedRevision(locale);
       const result = await importAdminWebUiMessagePack(locale, {
         messages: body.messages as WebUiMessageTree,
-        status: publishOnImport ? "published" : "draft",
+        status: importStatus,
         sourceNote: typeof body.sourceNote === "string" ? body.sourceNote : null,
         expectedRevision,
       });
@@ -429,18 +437,26 @@ function WebUiPackWorkflow({ locale }: { readonly locale: string }) {
 
   return (
     <div className="admin-languages__pack-actions">
-      <div>Catalog pack</div>
-      <Button type="button" variant="secondary" disabled={busy} onClick={() => void checkPack()}>
-        Check catalog pack
-      </Button>
-      <Button
-        type="button"
-        variant="secondary"
-        disabled={busy}
-        onClick={() => void addMissingFromPackaged()}
-      >
-        Add missing translations
-      </Button>
+      <div className="admin-languages__action-group">
+        <AdminActionButton
+          helpLabel="Check catalog pack"
+          help="Compare the packaged catalog with the published pack. Nothing is written."
+          variant="secondary"
+          disabled={busy}
+          onClick={() => void checkPack()}
+        >
+          Check catalog pack
+        </AdminActionButton>
+        <AdminActionButton
+          helpLabel="Add missing translations"
+          help="Add packaged keys that the published pack does not have. Existing published values stay unchanged."
+          variant="secondary"
+          disabled={busy}
+          onClick={() => void addMissingFromPackaged()}
+        >
+          Add missing translations
+        </AdminActionButton>
+      </div>
       <label>
         Selected translation keys
         <textarea
@@ -466,32 +482,58 @@ function WebUiPackWorkflow({ locale }: { readonly locale: string }) {
           }}
         />
         {t("verifiedAgainstCurrentEnglishSource")}
+        <AdminHelpTip
+          label="Verified against the current English source"
+          text="Required before a language-neutral packaged value can replace the published value."
+        />
       </label>
-      <Button
-        type="button"
-        variant="secondary"
-        disabled={busy}
-        onClick={() => void previewSelectedTranslations()}
-      >
-        Preview selected translations
-      </Button>
-      <Button
-        type="button"
-        variant="secondary"
-        disabled={busy || !selectedPreview || !selectedWebUiUpdatePreviewCanApply(selectedPreview)}
-        onClick={() => void confirmSelectedTranslations()}
-      >
-        Update selected translations
-      </Button>
-      <Button type="button" variant="secondary" disabled={busy} onClick={() => void download("public")}>
-        Download public catalog
-      </Button>
-      <Button type="button" variant="secondary" disabled={busy} onClick={() => void download("full")}>
-        Download full catalog
-      </Button>
-      <Button type="button" variant="secondary" disabled={busy} onClick={() => void downloadPublished()}>
-        {t("downloadPublishedCatalog")}
-      </Button>
+      <div className="admin-languages__action-group">
+        <AdminActionButton
+          helpLabel="Preview selected translations"
+          help="Show the published value and the packaged value for the listed keys. Nothing is written."
+          variant="secondary"
+          disabled={busy}
+          onClick={() => void previewSelectedTranslations()}
+        >
+          Preview selected translations
+        </AdminActionButton>
+        <AdminActionButton
+          helpLabel="Update selected translations"
+          help="Replace only the previewed published values. This does not add missing keys and does not call a provider."
+          variant="secondary"
+          disabled={busy || !selectedPreview || !selectedWebUiUpdatePreviewCanApply(selectedPreview)}
+          onClick={() => void confirmSelectedTranslations()}
+        >
+          Update selected translations
+        </AdminActionButton>
+        <AdminActionButton
+          helpLabel="Download public catalog"
+          help="Download the public English preparation for this locale. It is not the published pack."
+          variant="secondary"
+          disabled={busy}
+          onClick={() => void download("public")}
+        >
+          Download public catalog
+        </AdminActionButton>
+        <AdminActionButton
+          helpLabel="Download full catalog"
+          help="Download the full English preparation, including administrator and author text."
+          variant="secondary"
+          disabled={busy}
+          onClick={() => void download("full")}
+        >
+          Download full catalog
+        </AdminActionButton>
+        <AdminActionButton
+          helpLabel="Download published catalog"
+          help="Download the pack currently used at runtime. A missing published pack is reported and nothing is created."
+          variant="secondary"
+          disabled={busy}
+          onClick={() => void downloadPublished()}
+        >
+          {t("downloadPublishedCatalog")}
+        </AdminActionButton>
+      </div>
       <label className="admin-languages__form-check">
         <input
           type="checkbox"
@@ -500,9 +542,17 @@ function WebUiPackWorkflow({ locale }: { readonly locale: string }) {
           onChange={(event) => setPublishOnImport(event.target.checked)}
         />
         Publish on import
+        <AdminHelpTip
+          label="Publish on import"
+          text="A published pack is served to readers. A draft pack is stored only. Import replaces this locale's catalog either way."
+        />
       </label>
-      <label>
+      <label className="admin-languages__choice">
         Import catalog
+        <AdminHelpTip
+          label="Import catalog"
+          text="Replace this locale's pack with the file. It stays draft unless Publish on import is checked. The English source file is not changed."
+        />
         <input
           type="file"
           accept="application/json,.json"
@@ -891,6 +941,182 @@ function LanguageReadinessDetails({
   );
 }
 
+function LanguageOperationSections({
+  row,
+  saving,
+  togglingId,
+  activatingId,
+  readiness,
+  activation,
+  detailsOpen,
+  onEdit,
+  onReadiness,
+  onActivate,
+  onRefresh,
+  onToggle,
+}: {
+  readonly row: LanguageRegistryAdmin;
+  readonly saving: boolean;
+  readonly togglingId: string | null;
+  readonly activatingId: string | null;
+  readonly readiness: LanguageLocalizationReadinessReport | "loading" | "error" | undefined;
+  readonly activation: LanguageActivationAdminView | "loading" | "error" | undefined;
+  readonly detailsOpen: boolean;
+  readonly onEdit: () => void;
+  readonly onReadiness: () => void;
+  readonly onActivate: () => void;
+  readonly onRefresh: () => void;
+  readonly onToggle: () => void;
+}) {
+  const english = isEnglishLocale(row.locale);
+  const busy = togglingId === row.languageId || activatingId === row.languageId;
+  const activationView = activation && typeof activation === "object" ? activation : null;
+  const readinessReport = readiness && typeof readiness === "object" ? readiness : null;
+  const canActivate =
+    row.enabled &&
+    !english &&
+    activationView?.job?.domains.webUi.preparationPhase !== "provider_cooldown" &&
+    activationView?.job?.domains.webUi.preparationPhase !== "structure_retry" &&
+    activationView?.job?.domains.webUi.preparationPhase !== "structure_blocked";
+  const progress = activationView
+    ? localizationProgressFromActivation(activationView)
+    : readinessReport
+      ? localizationProgressFromReadiness(readinessReport)
+      : null;
+  const detailReport = activationView?.readiness ?? readinessReport;
+  const resume =
+    activationView?.job?.status === "waiting_for_data" ||
+    activationView?.job?.status === "running" ||
+    activationView?.job?.status === "queued";
+
+  return (
+    <div className="admin-languages__sections">
+      <section className="admin-languages__group admin-languages__group--settings">
+        <h2 className="admin-languages__group-title">Language settings</h2>
+        <div className="admin-languages__action-group">
+          <AdminActionButton
+            helpLabel="Edit"
+            help="Open registry settings for this language."
+            variant="secondary"
+            disabled={saving || busy}
+            onClick={onEdit}
+          >
+            Edit
+          </AdminActionButton>
+          <AdminActionButton
+            helpLabel={row.enabled ? "Disable" : "Enable"}
+            help={
+              row.enabled
+                ? "Remove this language from reader availability. English cannot be disabled."
+                : "Make this language available. If Search is already on, this can queue discovery work."
+            }
+            variant={row.enabled ? "danger" : "secondary"}
+            disabled={saving || busy || (english && row.enabled)}
+            aria-label={
+              english && row.enabled
+                ? "English cannot be disabled"
+                : row.enabled
+                  ? `Disable ${row.locale}`
+                  : `Enable ${row.locale}`
+            }
+            onClick={onToggle}
+          >
+            {togglingId === row.languageId ? "…" : row.enabled ? "Disable" : "Enable"}
+          </AdminActionButton>
+        </div>
+      </section>
+
+      <section className="admin-languages__group admin-languages__group--diagnostics">
+        <h2 className="admin-languages__group-title">Diagnostics and readiness</h2>
+        <p className="hu-caption">
+          Localization progress is activation status for this language. It is not the
+          Content translations check.
+        </p>
+        <div className="admin-languages__action-group">
+          <AdminActionButton
+            helpLabel="Readiness"
+            help="Measure catalog, vocabulary, and content coverage for this language. This does not start translation or change Search or SEO."
+            variant="tertiary"
+            disabled={saving || busy || readiness === "loading"}
+            aria-pressed={detailsOpen}
+            onClick={onReadiness}
+          >
+            Readiness
+          </AdminActionButton>
+          {activationView?.job ? (
+            <AdminActionButton
+              helpLabel="Refresh status"
+              help="Read the current activation job and coverage. This does not queue work."
+              variant="tertiary"
+              disabled={saving || busy || resume}
+              onClick={onRefresh}
+            >
+              Refresh status
+            </AdminActionButton>
+          ) : null}
+        </div>
+        {detailsOpen && activationView ? (
+          <div className="hu-caption">
+            {formatOwnerPreparationProgress(activationView).map((line) => (
+              <div key={`owner-${line}`}>{line}</div>
+            ))}
+            {activationView.job?.status === "waiting_for_data" ||
+            activationView.job?.status === "failed"
+              ? formatActivationWaitingGaps(activationView).map((line) => (
+                  <div key={line}>{line}</div>
+                ))
+              : null}
+          </div>
+        ) : null}
+        {detailsOpen && detailReport ? (
+          <LanguageReadinessDetails
+            report={detailReport}
+            job={activationView?.job}
+            phaseLabel={progress?.phaseLabel}
+          />
+        ) : null}
+      </section>
+
+      <section className="admin-languages__group admin-languages__group--catalog">
+        <h2 className="admin-languages__group-title">Catalog management</h2>
+        <p className="hu-caption">
+          A packaged catalog is the catalog shipped with this build. A preparation
+          download is the English template for this locale. A draft pack is stored and
+          is not served. A published pack is the catalog readers receive.
+        </p>
+        <WebUiPackWorkflow locale={row.locale} />
+      </section>
+
+      <section className="admin-languages__group admin-languages__group--activation">
+        <h2 className="admin-languages__group-title">Language activation</h2>
+        <div className="admin-languages__action-group">
+          <AdminActionButton
+            helpLabel="Activate Localization"
+            help="Queue localization for this language. Queued work is not finished translation and can later incur provider cost."
+            variant="primary"
+            disabled={saving || busy || !canActivate}
+            aria-label={`Activate localization for ${row.locale}`}
+            onClick={onActivate}
+          >
+            {activatingId === row.languageId ? "…" : "Activate Localization"}
+          </AdminActionButton>
+          {activationView?.job ? (
+            <AdminActionButton
+              helpLabel="Resume"
+              help="Continue the existing activation job. This does not mean the previous work finished."
+              variant="tertiary"
+              disabled={saving || busy || !resume}
+              onClick={onActivate}
+            >
+              Resume
+            </AdminActionButton>
+          ) : null}
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export function AdminLanguagesSection({ user: _user }: AdminLanguagesSectionProps) {
   const [items, setItems] = useState<LanguageRegistryAdmin[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1258,14 +1484,29 @@ export function AdminLanguagesSection({ user: _user }: AdminLanguagesSectionProp
           ). Search and SEO remain separate switches.
         </p>
 
-        <div className="admin-languages__toolbar">
-          <Button type="button" variant="primary" onClick={openCreate} disabled={saving}>
-            Add Language
-          </Button>
-          <Button type="button" variant="secondary" onClick={() => void load()} disabled={loading}>
-            Refresh
-          </Button>
-        </div>
+        <section className="admin-languages__group admin-languages__group--settings">
+          <h2 className="admin-languages__group-title">Language settings</h2>
+          <div className="admin-languages__action-group">
+            <AdminActionButton
+              helpLabel="Add Language"
+              help="Create a registry language. It is not available to readers until it is enabled."
+              variant="primary"
+              onClick={openCreate}
+              disabled={saving}
+            >
+              Add Language
+            </AdminActionButton>
+            <AdminActionButton
+              helpLabel="Refresh"
+              help="Reload the language registry. This does not check translations or start work."
+              variant="secondary"
+              onClick={() => void load()}
+              disabled={loading}
+            >
+              Refresh
+            </AdminActionButton>
+          </div>
+        </section>
 
         <AdminContentTranslationsPanel />
 
@@ -1384,6 +1625,10 @@ export function AdminLanguagesSection({ user: _user }: AdminLanguagesSectionProp
                   }
                 />
                 Enabled
+                <AdminHelpTip
+                  label="Enabled"
+                  text="Allows this language to be used. It does not mean translation is finished."
+                />
               </label>
               <label className="admin-languages__form-check">
                 <input
@@ -1398,6 +1643,10 @@ export function AdminLanguagesSection({ user: _user }: AdminLanguagesSectionProp
                   }
                 />
                 Content translation enabled
+                <AdminHelpTip
+                  label="Content translation enabled"
+                  text="Allows content translation for this language. It does not measure coverage."
+                />
               </label>
               <label className="admin-languages__form-check">
                 <input
@@ -1409,6 +1658,10 @@ export function AdminLanguagesSection({ user: _user }: AdminLanguagesSectionProp
                   }
                 />
                 Search
+                <AdminHelpTip
+                  label="Search"
+                  text="Allows search in this language. Turning it on can queue discovery work. It does not mean translation is finished."
+                />
               </label>
               <label className="admin-languages__form-check">
                 <input
@@ -1420,6 +1673,10 @@ export function AdminLanguagesSection({ user: _user }: AdminLanguagesSectionProp
                   }
                 />
                 SEO indexing
+                <AdminHelpTip
+                  label="SEO indexing"
+                  text="Allows search-engine indexing. It does not mean translation is finished."
+                />
               </label>
               <label className="admin-languages__form-check">
                 <input
@@ -1434,6 +1691,10 @@ export function AdminLanguagesSection({ user: _user }: AdminLanguagesSectionProp
                   }
                 />
                 Persisted reading enabled
+                <AdminHelpTip
+                  label="Persisted reading enabled"
+                  text="Allows a saved reading language. It does not mean the catalog or content coverage is complete."
+                />
               </label>
             </div>
             {!editingId ? (
@@ -1446,13 +1707,29 @@ export function AdminLanguagesSection({ user: _user }: AdminLanguagesSectionProp
                 English cannot be disabled and must keep English as fallback.
               </p>
             ) : null}
-            <div className="admin-languages__form-actions">
-              <Button type="button" variant="primary" disabled={saving} onClick={() => void handleSave()}>
+            <div className="admin-languages__form-actions admin-languages__action-group">
+              <AdminActionButton
+                helpLabel={editingId ? "Save changes" : "Create language"}
+                help={
+                  editingId
+                    ? "Save registry settings for this language. Turning Search on can queue discovery work. It does not publish a catalog."
+                    : "Save this new language. Locale cannot be changed afterward."
+                }
+                variant="primary"
+                disabled={saving}
+                onClick={() => void handleSave()}
+              >
                 {saving ? "Saving…" : editingId ? "Save changes" : "Create language"}
-              </Button>
-              <Button type="button" variant="tertiary" disabled={saving} onClick={closeForm}>
+              </AdminActionButton>
+              <AdminActionButton
+                helpLabel="Cancel"
+                help="Close the form without saving."
+                variant="tertiary"
+                disabled={saving}
+                onClick={closeForm}
+              >
                 Cancel
-              </Button>
+              </AdminActionButton>
             </div>
           </div>
         ) : null}
@@ -1487,6 +1764,7 @@ export function AdminLanguagesSection({ user: _user }: AdminLanguagesSectionProp
             </div>
 
             {selectedRow ? (
+              <>
               <div className="admin-languages__table-wrap">
                 <table className="admin-initiatives-table admin-languages-table">
                   <thead>
@@ -1503,28 +1781,15 @@ export function AdminLanguagesSection({ user: _user }: AdminLanguagesSectionProp
                       <th>Persisted reading</th>
                       <th>Localization</th>
                       <th>Fallback</th>
-                      <th className="admin-languages__actions-col">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {(() => {
                       const row = selectedRow;
-                      const english = isEnglishLocale(row.locale);
-                      const busy =
-                        togglingId === row.languageId || activatingId === row.languageId;
                       const readiness = readinessById[row.languageId];
                       const activation = activationById[row.languageId];
                       const activationView =
                         activation && typeof activation === "object" ? activation : null;
-                      const canActivate =
-                        row.enabled &&
-                        !english &&
-                        activationView?.job?.domains.webUi.preparationPhase !==
-                          "provider_cooldown" &&
-                        activationView?.job?.domains.webUi.preparationPhase !==
-                          "structure_retry" &&
-                        activationView?.job?.domains.webUi.preparationPhase !==
-                          "structure_blocked";
                       const readinessReport =
                         readiness && typeof readiness === "object" ? readiness : null;
                       const progress = activationView
@@ -1533,7 +1798,6 @@ export function AdminLanguagesSection({ user: _user }: AdminLanguagesSectionProp
                           ? localizationProgressFromReadiness(readinessReport)
                           : null;
                       const detailsOpen = detailsOpenById[row.languageId] === true;
-                      const detailReport = activationView?.readiness ?? readinessReport;
                       return (
                         <tr key={row.languageId}>
                           <td>{row.englishName}</td>
@@ -1569,119 +1833,10 @@ export function AdminLanguagesSection({ user: _user }: AdminLanguagesSectionProp
                               ) : (
                                 <span className="hu-caption">Unavailable</span>
                               )}
-                              {detailsOpen && activationView ? (
-                                <>
-                                  {formatOwnerPreparationProgress(activationView).map(
-                                    (line) => (
-                                      <div key={`owner-${line}`}>{line}</div>
-                                    ),
-                                  )}
-                                  {activationView.job?.status === "waiting_for_data" ||
-                                  activationView.job?.status === "failed"
-                                    ? formatActivationWaitingGaps(activationView).map(
-                                        (line) => <div key={line}>{line}</div>,
-                                      )
-                                    : null}
-                                </>
-                              ) : null}
-                              {detailsOpen && detailReport ? (
-                                <LanguageReadinessDetails
-                                  report={detailReport}
-                                  job={activationView?.job}
-                                  phaseLabel={progress?.phaseLabel}
-                                />
-                              ) : null}
-                              {detailsOpen ? (
-                                <WebUiPackWorkflow locale={row.locale} />
-                              ) : null}
                             </div>
                           </td>
                           <td>
                             <code>{row.fallbackLocale}</code>
-                          </td>
-                          <td className="admin-languages__actions-col">
-                            <div className="admin-languages__row-actions">
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                disabled={saving || busy}
-                                onClick={() => openEdit(row)}
-                              >
-                                Edit
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="tertiary"
-                                disabled={saving || busy || readiness === "loading"}
-                                aria-pressed={detailsOpen}
-                                onClick={() => {
-                                  void handleCheckReadiness(row);
-                                }}
-                              >
-                                Readiness
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="primary"
-                                disabled={saving || busy || !canActivate}
-                                aria-label={`Activate localization for ${row.locale}`}
-                                onClick={() => {
-                                  void handleActivateLocalization(row);
-                                }}
-                              >
-                                {activatingId === row.languageId
-                                  ? "…"
-                                  : "Activate Localization"}
-                              </Button>
-                              {activation &&
-                              typeof activation === "object" &&
-                              activation.job ? (
-                                <Button
-                                  type="button"
-                                  variant="tertiary"
-                                  disabled={saving || busy}
-                                  onClick={() => {
-                                    const status = activation.job?.status;
-                                    const explicitResume =
-                                      status === "waiting_for_data" ||
-                                      status === "running" ||
-                                      status === "queued";
-                                    if (explicitResume) {
-                                      void handleActivateLocalization(row);
-                                      return;
-                                    }
-                                    void handleRefreshActivation(row);
-                                  }}
-                                >
-                                  {activation.job.status === "waiting_for_data" ||
-                                  activation.job.status === "running" ||
-                                  activation.job.status === "queued"
-                                    ? "Resume"
-                                    : "Refresh status"}
-                                </Button>
-                              ) : null}
-                              <Button
-                                type="button"
-                                variant="tertiary"
-                                disabled={saving || busy || (english && row.enabled)}
-                                aria-label={
-                                  english && row.enabled
-                                    ? "English cannot be disabled"
-                                    : row.enabled
-                                      ? `Disable ${row.locale}`
-                                      : `Enable ${row.locale}`
-                                }
-                                onClick={() => {
-                                  void handleToggleEnabled(row);
-                                }}
-                              >
-                                {togglingId === row.languageId
-                                  ? "…"
-                                  : row.enabled
-                                    ? "Disable"
-                                    : "Enable"}
-                              </Button>
-                            </div>
                           </td>
                         </tr>
                       );
@@ -1689,6 +1844,21 @@ export function AdminLanguagesSection({ user: _user }: AdminLanguagesSectionProp
                   </tbody>
                 </table>
               </div>
+              <LanguageOperationSections
+                row={selectedRow}
+                saving={saving}
+                togglingId={togglingId}
+                activatingId={activatingId}
+                readiness={readinessById[selectedRow.languageId]}
+                activation={activationById[selectedRow.languageId]}
+                detailsOpen={detailsOpenById[selectedRow.languageId] === true}
+                onEdit={() => openEdit(selectedRow)}
+                onReadiness={() => void handleCheckReadiness(selectedRow)}
+                onActivate={() => void handleActivateLocalization(selectedRow)}
+                onRefresh={() => void handleRefreshActivation(selectedRow)}
+                onToggle={() => void handleToggleEnabled(selectedRow)}
+              />
+              </>
             ) : (
               <p className="hu-caption">No language selected.</p>
             )}

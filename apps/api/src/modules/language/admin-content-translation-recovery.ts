@@ -25,7 +25,12 @@ import {
   uniquePresentationsRequiringWork,
   type PublicLocalizationCorpusAudit,
 } from "./public-localization-corpus.js";
-import { resolveContentTranslationWarmOutboxDisposition } from "./content-translation-warm-enqueue.js";
+import {
+  isSemanticResidualDeferReason,
+  SEMANTIC_RESIDUAL_DEFER_RETRY_HINT,
+} from "./content-translation-failure-metadata.js";
+import { listContentTranslationWarmAttempts } from "./content-translation-warm-enqueue.js";
+import type { PublicLocalizationIdentityObservation } from "./public-localization-corpus.js";
 import { runPublicLocalizationReconciliation } from "./public-localization-reconciliation.js";
 import { runPublicLocalizationResidualRetry } from "./public-localization-residual-retry.js";
 import { isContentTranslationFrozen } from "./translation.config.js";
@@ -64,6 +69,72 @@ export interface AdminContentTranslationScope {
   readonly sourceKinds: readonly string[];
 }
 
+export interface AdminContentTranslationCountRow {
+  readonly current: number;
+  readonly missing: number;
+  readonly stale: number;
+  readonly invalid: number;
+  readonly failed: number;
+  readonly pending: number;
+}
+
+export interface AdminContentTranslationCoverage extends AdminContentTranslationCountRow {
+  /** Source presentations walked by this check. Same unit as checkedRecords. */
+  readonly checkedSources: number;
+  /** Source presentations discovered for the scope. */
+  readonly discoveredSources: number;
+  /** Source/locale identities. Not the same unit as checkedSources. */
+  readonly identityCount: number;
+  /** Share of checked identities that are current. Null when no identity was checked. */
+  readonly coveragePercent: number | null;
+  readonly countsArePartial: boolean;
+  readonly bySourceKind: readonly ({
+    readonly sourceKind: string;
+  } & AdminContentTranslationCountRow)[];
+  readonly byLocale: readonly ({
+    readonly locale: string;
+  } & AdminContentTranslationCountRow)[];
+  readonly invalidityReasonCodes: readonly {
+    readonly code: string;
+    readonly count: number;
+  }[];
+}
+
+export interface AdminContentTranslationAttemptDiagnostic {
+  readonly sourceKind: string;
+  readonly status: "published" | "failed" | "pending" | "none";
+  readonly attemptAt: string | null;
+  readonly targetLocales: readonly string[] | null;
+  readonly scopeRelation: "selected" | "outside" | "unspecified";
+  readonly failureReasonCode: string | null;
+  readonly pendingAgeMs: number | null;
+  readonly pacingDeferral: "deferred" | "unavailable";
+}
+
+export interface AdminContentTranslationExecution {
+  /** One latest attempt per checked source. Not multiplied by target locale. */
+  readonly published: number;
+  readonly failed: number;
+  readonly pending: number;
+  readonly noAttempt: number;
+  readonly outsideScope: number;
+  readonly unspecifiedScope: number;
+  readonly pacingDeferred: number;
+  readonly attempts: readonly AdminContentTranslationAttemptDiagnostic[];
+}
+
+export interface AdminContentTranslationEligibility {
+  /** Unique source records that can be queued. Not translation identities. */
+  readonly eligibleSources: number;
+  /** Sources omitted because the latest source-level attempt is pending. */
+  readonly excludedPendingSources: number;
+  readonly workRemains: boolean;
+  readonly countsArePartial: boolean;
+  readonly checkedSources: number;
+  readonly discoveredSources: number;
+  readonly frozen: boolean;
+}
+
 export interface AdminContentTranslationCheckResult {
   readonly frozen: boolean;
   readonly scope: AdminContentTranslationScope;
@@ -75,6 +146,9 @@ export interface AdminContentTranslationCheckResult {
   readonly classification: AdminContentTranslationClassification;
   readonly eligibleRecoveryRecords: number;
   readonly workRemains: boolean;
+  readonly coverage: AdminContentTranslationCoverage;
+  readonly execution: AdminContentTranslationExecution;
+  readonly eligibility: AdminContentTranslationEligibility;
 }
 
 export interface AdminContentTranslationUpdateResult extends AdminContentTranslationCheckResult {
@@ -203,6 +277,9 @@ interface EligibleBatch {
   readonly countsArePartial: boolean;
   readonly workRemains: boolean;
   readonly classification: ReturnType<typeof emptyClassification>;
+  readonly identities: readonly PublicLocalizationIdentityObservation[];
+  readonly attempts: readonly AdminContentTranslationAttemptDiagnostic[];
+  readonly excludedPendingSources: number;
 }
 
 /**
@@ -240,6 +317,154 @@ function addAuditClassification(
  * still need recovery. Current and already pending records do not consume
  * the batch, so a later request continues instead of repeating them.
  */
+function emptyCountRow(): AdminContentTranslationCountRow {
+  return { current: 0, missing: 0, stale: 0, invalid: 0, failed: 0, pending: 0 };
+}
+
+function coverageBucket(state: string): keyof AdminContentTranslationCountRow {
+  if (state === "STALE") {
+    return "stale";
+  }
+  if (state === "INVALID") {
+    return "invalid";
+  }
+  if (state === "FAILED") {
+    return "failed";
+  }
+  if (PENDING_STATES.has(state)) {
+    return "pending";
+  }
+  if (state === "CURRENT") {
+    return "current";
+  }
+  return "missing";
+}
+
+function addCount(row: {
+  current: number;
+  missing: number;
+  stale: number;
+  invalid: number;
+  failed: number;
+  pending: number;
+}, state: string): void {
+  const bucket = coverageBucket(state);
+  row[bucket] += 1;
+}
+
+function safeFailureReasonCode(input: {
+  readonly failureReasonCode: string | null | undefined;
+  readonly reason: string | null;
+}): string | null {
+  const candidate = input.failureReasonCode?.trim() || input.reason?.trim() || "";
+  if (!/^[A-Za-z0-9_]+$/.test(candidate) || candidate.length > 80) {
+    return null;
+  }
+  return candidate;
+}
+
+function scopeRelation(
+  targetLocales: readonly string[] | null,
+  selected: readonly string[],
+): "selected" | "outside" | "unspecified" {
+  if (!targetLocales || targetLocales.length === 0) {
+    return "unspecified";
+  }
+  return targetLocales.some((locale) => selected.includes(locale)) ? "selected" : "outside";
+}
+
+function buildCoverage(input: {
+  readonly identities: readonly PublicLocalizationIdentityObservation[];
+  readonly checkedSources: number;
+  readonly discoveredSources: number;
+  readonly countsArePartial: boolean;
+}): AdminContentTranslationCoverage {
+  const totals = emptyCountRow();
+  const byKind = new Map<string, AdminContentTranslationCountRow>();
+  const byLocale = new Map<string, AdminContentTranslationCountRow>();
+  const reasons = new Map<string, number>();
+  for (const identity of input.identities) {
+    addCount(totals, identity.state);
+    const kind = byKind.get(identity.sourceKind) ?? emptyCountRow();
+    addCount(kind, identity.state);
+    byKind.set(identity.sourceKind, kind);
+    const locale = byLocale.get(identity.targetLanguage) ?? emptyCountRow();
+    addCount(locale, identity.state);
+    byLocale.set(identity.targetLanguage, locale);
+    if (identity.state === "INVALID") {
+      const codes = identity.invalidityReasons.length > 0 ? identity.invalidityReasons : [];
+      for (const code of codes) {
+        if (/^[A-Za-z0-9_]+$/.test(code)) {
+          reasons.set(code, (reasons.get(code) ?? 0) + 1);
+        }
+      }
+    }
+  }
+  const identityCount =
+    totals.current + totals.missing + totals.stale + totals.invalid + totals.failed + totals.pending;
+  return {
+    ...totals,
+    checkedSources: input.checkedSources,
+    discoveredSources: input.discoveredSources,
+    identityCount,
+    coveragePercent:
+      identityCount === 0 ? null : Math.round((totals.current / identityCount) * 1000) / 10,
+    countsArePartial: input.countsArePartial,
+    bySourceKind: [...byKind.entries()]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([sourceKind, counts]) => ({ sourceKind, ...counts })),
+    byLocale: [...byLocale.entries()]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([locale, counts]) => ({ locale, ...counts })),
+    invalidityReasonCodes: [...reasons.entries()]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([code, count]) => ({ code, count })),
+  };
+}
+
+function buildExecution(
+  attempts: readonly AdminContentTranslationAttemptDiagnostic[],
+): AdminContentTranslationExecution {
+  let published = 0;
+  let failed = 0;
+  let pending = 0;
+  let noAttempt = 0;
+  let outsideScope = 0;
+  let unspecifiedScope = 0;
+  let pacingDeferred = 0;
+  for (const attempt of attempts) {
+    if (attempt.scopeRelation === "outside") {
+      outsideScope += 1;
+      continue;
+    }
+    if (attempt.scopeRelation === "unspecified" && attempt.status !== "none") {
+      unspecifiedScope += 1;
+    }
+    if (attempt.status === "published") {
+      published += 1;
+    } else if (attempt.status === "failed") {
+      failed += 1;
+    } else if (attempt.status === "pending") {
+      pending += 1;
+    } else {
+      noAttempt += 1;
+    }
+    if (attempt.pacingDeferral === "deferred") {
+      pacingDeferred += 1;
+    }
+  }
+  return {
+    published,
+    failed,
+    pending,
+    noAttempt,
+    outsideScope,
+    unspecifiedScope,
+    pacingDeferred,
+    attempts,
+  };
+}
+
 async function selectNextEligibleBatch(input: {
   readonly scope: ResolvedScope;
   readonly deps?: StagingWarmDiscoveryDeps;
@@ -251,7 +476,11 @@ async function selectNextEligibleBatch(input: {
   const eligible: StagingWarmCandidate[] = [];
   let checkedRecords = 0;
   let workRemains = false;
+  let excludedPendingSources = 0;
   const classification = emptyClassification();
+  const identities: PublicLocalizationIdentityObservation[] = [];
+  const attempts: AdminContentTranslationAttemptDiagnostic[] = [];
+  const attemptBySource = new Map<string, "pending" | "failed" | "published" | "none">();
 
   for (
     let index = 0;
@@ -271,17 +500,54 @@ async function selectNextEligibleBatch(input: {
       deps: input.deps,
       targetLocales: input.scope.locales,
       discovery: window,
+      onIdentity: (row) => {
+        identities.push(row);
+      },
     });
     checkedRecords += slice.length;
     addAuditClassification(classification, audit);
-    const needy = uniquePresentationsRequiringWork(audit.workItems);
-    for (const candidate of needy) {
-      const disposition = await resolveContentTranslationWarmOutboxDisposition({
+    for (const candidate of slice) {
+      const listed = await listContentTranslationWarmAttempts({
         sourceKind: candidate.sourceKind,
         sourceRecordId: candidate.sourceRecordId,
       });
-      // HU-LOC-ADMIN-01 — pending outbox attempts are omitted here, while the
-      // invalid counter above still includes their stored rows.
+      const latest = listed.length > 0 ? listed[listed.length - 1]! : null;
+      const status = !latest
+        ? "none"
+        : latest.status === "pending" || latest.status === "failed" || latest.status === "published"
+          ? latest.status
+          : "none";
+      attemptBySource.set(`${candidate.sourceKind}::${candidate.sourceRecordId}`, status);
+      const relation = scopeRelation(latest?.targetLocales ?? null, input.scope.locales);
+      const reasonCode = safeFailureReasonCode({
+        failureReasonCode: latest?.failureMetadata?.failureReasonCode,
+        reason: latest?.reason ?? null,
+      });
+      const pendingAgeMs =
+        status === "pending" && latest?.requestedAt && !Number.isNaN(Date.parse(latest.requestedAt))
+          ? Math.max(0, Date.now() - Date.parse(latest.requestedAt))
+          : null;
+      const pacingDeferral =
+        (reasonCode && isSemanticResidualDeferReason(reasonCode)) ||
+        latest?.architectureRetryBasis === SEMANTIC_RESIDUAL_DEFER_RETRY_HINT
+          ? "deferred"
+          : "unavailable";
+      attempts.push({
+        sourceKind: candidate.sourceKind,
+        status,
+        attemptAt: latest && status !== "none" ? latest.attemptAt || null : null,
+        targetLocales: latest?.targetLocales ? [...latest.targetLocales] : null,
+        scopeRelation: latest ? relation : "unspecified",
+        failureReasonCode: status === "failed" ? reasonCode : null,
+        pendingAgeMs,
+        pacingDeferral: status === "none" ? "unavailable" : pacingDeferral,
+      });
+    }
+    const needy = uniquePresentationsRequiringWork(audit.workItems);
+    for (const candidate of needy) {
+      const disposition =
+        attemptBySource.get(`${candidate.sourceKind}::${candidate.sourceRecordId}`) ?? "none";
+      // Pending source-level attempts stay ineligible. Invalid coverage is unchanged.
       if (disposition === "pending") {
         continue;
       }
@@ -290,6 +556,11 @@ async function selectNextEligibleBatch(input: {
         break;
       }
       eligible.push(candidate);
+    }
+    for (const candidate of slice) {
+      if (attemptBySource.get(`${candidate.sourceKind}::${candidate.sourceRecordId}`) === "pending") {
+        excludedPendingSources += 1;
+      }
     }
     if (eligible.length >= ADMIN_CONTENT_TRANSLATION_RECOVERY_BATCH) {
       if (index + ADMIN_CONTENT_TRANSLATION_RECOVERY_BATCH < discovery.candidates.length) {
@@ -302,6 +573,9 @@ async function selectNextEligibleBatch(input: {
   const partialDiscovery = discovery.discoveryStatus === "PARTIAL";
   return {
     discovery,
+    identities,
+    attempts,
+    excludedPendingSources,
     eligible,
     candidatesDiscovered: discovery.candidatesDiscovered,
     checkedRecords,
@@ -330,6 +604,22 @@ function batchResult(input: {
     classification: input.batch?.classification ?? emptyClassification(),
     eligibleRecoveryRecords: input.batch?.eligible.length ?? 0,
     workRemains: input.batch?.workRemains ?? false,
+    coverage: buildCoverage({
+      identities: input.batch?.identities ?? [],
+      checkedSources: input.batch?.checkedRecords ?? 0,
+      discoveredSources: input.batch?.candidatesDiscovered ?? 0,
+      countsArePartial: input.batch?.countsArePartial ?? false,
+    }),
+    execution: buildExecution(input.batch?.attempts ?? []),
+    eligibility: {
+      eligibleSources: input.batch?.eligible.length ?? 0,
+      excludedPendingSources: input.batch?.excludedPendingSources ?? 0,
+      workRemains: input.batch?.workRemains ?? false,
+      countsArePartial: input.batch?.countsArePartial ?? false,
+      checkedSources: input.batch?.checkedRecords ?? 0,
+      discoveredSources: input.batch?.candidatesDiscovered ?? 0,
+      frozen: input.frozen,
+    },
   };
 }
 
