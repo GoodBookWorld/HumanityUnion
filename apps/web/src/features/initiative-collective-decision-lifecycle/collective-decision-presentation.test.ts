@@ -9,7 +9,12 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { CIVIC_TRANSLATION_FIELD_META } from "../language/civic-translation-field-meta";
-import { formatLifecycleDateTime, formatOfficialResponseReceivedAt } from "../language/format-lifecycle-date-time";
+import {
+  formatLifecycleDateTime,
+  formatOfficialResponseReceivedAt,
+  formatPublicRecordDate,
+} from "../language/format-lifecycle-date-time";
+import { publicRecordCodeLabel } from "../language/public-record-code-label";
 import {
   OMIT_FROM_PUBLIC_TRANSLATED_FIELDS,
   PUBLIC_FIELD_LABEL_KEYS,
@@ -66,8 +71,11 @@ describe("Lifecycle public presentation", () => {
       const omitted = new Set(OMIT_FROM_PUBLIC_TRANSLATED_FIELDS[kind] ?? []);
       assert.ok(labels, kind);
       for (const field of meta.fieldOrder) {
-        if (omitted.has(field) && field === "structuredContent") {
-          assert.equal(labels?.[field], undefined, `${kind}.${field}`);
+        if (kind === "collective_decision" && field === "structuredContent") {
+          assert.equal(labels?.[field], undefined);
+          continue;
+        }
+        if (omitted.has(field) && labels?.[field] === undefined) {
           continue;
         }
         assert.equal(typeof labels?.[field], "string", `${kind}.${field}`);
@@ -78,6 +86,11 @@ describe("Lifecycle public presentation", () => {
       "transparencyNote",
       "structuredContent",
     ]);
+    assert.deepEqual(OMIT_FROM_PUBLIC_TRANSLATED_FIELDS.decision_session, ["structuredContent"]);
+    assert.deepEqual(OMIT_FROM_PUBLIC_TRANSLATED_FIELDS.implementation_tracking, [
+      "executionHistory",
+    ]);
+    assert.deepEqual(OMIT_FROM_PUBLIC_TRANSLATED_FIELDS.public_impact, ["evidence"]);
   });
 
   it("covers every outcome variant and the transparency explanation", () => {
@@ -169,7 +182,7 @@ describe("Lifecycle public presentation", () => {
     for (const locale of locales) {
       const web = readCatalog("apps/web/src/features/i18n/messages", locale);
       const api = readCatalog("apps/api/assets/packaged-web-ui-catalogs", locale);
-      assert.equal(web.size, 6909, locale);
+      assert.equal(web.size, 7001, locale);
       assert.equal(api.size, web.size, locale);
       for (const [key, value] of web) {
         assert.equal(api.get(key), value, `${locale} ${key}`);
@@ -195,5 +208,62 @@ describe("Lifecycle public presentation", () => {
         assert.equal(typeof english.get(`initiativeExperience.${key}`), "string", key);
       }
     }
+    for (const key of [
+      "initiativeExperience.publicChrome.decisionSection",
+      "initiativeExperience.publicChrome.steward",
+      "initiativeExperience.publicChrome.statusActive",
+      "initiativeExperience.publicChrome.outcomeApproved",
+      "initiativeExperience.publicChrome.verifiedCohort",
+    ]) {
+      assert.equal(typeof english.get(key), "string", key);
+      assert.notEqual(english.get(key), readCatalog("apps/web/src/features/i18n/messages", "uk").get(key));
+      assert.notEqual(english.get(key), readCatalog("apps/web/src/features/i18n/messages", "ar").get(key));
+      assert.notEqual(english.get(key), readCatalog("apps/web/src/features/i18n/messages", "he").get(key));
+    }
+  });
+
+  it("renders standalone public pages through WEB_UI instead of raw JSON", () => {
+    const pages = [
+      "apps/web/src/app/collective-decisions/public/[decisionId]/page.tsx",
+      "apps/web/src/app/decision-sessions/public/[sessionId]/page.tsx",
+      "apps/web/src/app/implementation-tracking/public/[trackingId]/page.tsx",
+      "apps/web/src/app/public-impact/[impactId]/page.tsx",
+    ];
+    for (const page of pages) {
+      const source = readFileSync(path.join(repoRoot, page), "utf8");
+      assert.doesNotMatch(source, /stableJsonForDisplay/);
+      assert.match(source, /getTranslations\("initiativeExperience"\)/);
+      assert.match(source, /author\.proposal\.statusLabel/);
+    }
+    const session = readFileSync(
+      path.join(repoRoot, "apps/web/src/app/decision-sessions/public/[sessionId]/page.tsx"),
+      "utf8",
+    );
+    assert.match(session, /DecisionSessionStructuredSections/);
+    assert.doesNotMatch(session, /structuredContent:/);
+    const tracking = readFileSync(
+      path.join(repoRoot, "apps/web/src/app/implementation-tracking/public/[trackingId]/page.tsx"),
+      "utf8",
+    );
+    assert.match(tracking, /executionHistory/);
+    assert.doesNotMatch(tracking, /executionHistory:/);
+    const impact = readFileSync(
+      path.join(repoRoot, "apps/web/src/app/public-impact/[impactId]/page.tsx"),
+      "utf8",
+    );
+    assert.match(impact, /impact\.evidence/);
+    assert.doesNotMatch(impact, /evidence:/);
+    const identity = (key: string) => key;
+    assert.equal(publicRecordCodeLabel(identity, "closed"), "author.collectiveDecision.statuses.closed");
+    assert.equal(publicRecordCodeLabel(identity, "Closed"), "author.collectiveDecision.statuses.closed");
+    assert.equal(publicRecordCodeLabel(identity, "CommunityPoll"), "publicChrome.communityPoll");
+    assert.equal(publicRecordCodeLabel(identity, "custom-stage"), "custom-stage");
+    const dated = "2026-08-19T00:26:41.984Z";
+    assert.match(formatPublicRecordDate("en", dated) ?? "", /00:26/);
+    assert.equal(
+      formatPublicRecordDate("en", "2026-08-19"),
+      formatLifecycleDateTime("en", "2026-08-19", { includeTime: false }),
+    );
+    assert.equal(formatPublicRecordDate("en", null), null);
   });
 });

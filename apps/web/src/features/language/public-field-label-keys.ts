@@ -100,4 +100,7 @@ export const PUBLIC_FIELD_LABEL_KEYS: Partial<Record<string, Readonly<Record<str
  */
 export const OMIT_FROM_PUBLIC_TRANSLATED_FIELDS: Partial<Record<string, readonly string[]>> = {
   collective_decision: ["outcomeSummary", "transparencyNote", "structuredContent"],
+  decision_session: ["structuredContent"],
+  implementation_tracking: ["executionHistory"],
+  public_impact: ["evidence"],
 };

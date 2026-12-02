@@ -35,6 +35,15 @@ export function formatLifecycleDateTime(
   return `${day}, ${hours}:${minutes} UTC`;
 }
 
+/** Public record timestamps keep a clock time only when the stored value has one. */
+export function formatPublicRecordDate(
+  locale: string,
+  value: string | null | undefined,
+): string | null {
+  const includeTime = typeof value === "string" && value.includes("T");
+  return formatLifecycleDateTime(locale, value, { includeTime });
+}
+
 /** Official Response receivedAt keeps a clock time only when the stored value has one. */
 export function formatOfficialResponseReceivedAt(
   locale: string,

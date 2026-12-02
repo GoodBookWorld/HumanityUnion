@@ -14,7 +14,8 @@ import { MembershipPlatformStatisticsSection } from "../../../../features/member
 import { listPublicInitiativeImplementationCommitmentsForDecision } from "../../../../features/initiative-implementation-commitment/api";
 import { getPetitionByCollectiveDecisionId } from "../../../../features/petition/api";
 import { CivicPublicTranslatedSection } from "../../../../features/language";
-import { formatLifecycleDateTime } from "../../../../features/language/format-lifecycle-date-time";
+import { formatPublicRecordDate } from "../../../../features/language/format-lifecycle-date-time";
+import { publicRecordCodeLabel } from "../../../../features/language/public-record-code-label";
 import { CollectiveDecisionStructuredSections } from "../../../../features/initiative-collective-decision-lifecycle/components/CollectiveDecisionStructuredSections";
 import {
   CollectiveDecisionSystemMessages,
@@ -34,34 +35,14 @@ interface PublicCollectiveDecisionPageProps {
   }>;
 }
 
-function formatTemplate(template: string): string {
-  if (template === "CommunityPoll") {
-    return "Community Poll";
-  }
-
-  return template;
-}
-
-function formatDate(value: string | null | undefined): string {
-  if (!value) {
-    return "Not completed";
-  }
-
-  return new Date(value).toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
-}
-
-function formatOutcome(outcome: string): string {
-  return outcome.replace(/_/g, " ");
-}
-
 export default async function PublicCollectiveDecisionPage({
   params,
 }: PublicCollectiveDecisionPageProps) {
   const { decisionId } = await params;
+  const t = await getTranslations("initiativeExperience");
+  const locale = await getLocale();
+  const present = (value: string | null | undefined) =>
+    formatPublicRecordDate(locale, value) ?? "—";
   const initiativeDecision = await getPublicInitiativeCollectiveDecision(decisionId);
 
   if (initiativeDecision) {
@@ -83,8 +64,6 @@ export default async function PublicCollectiveDecisionPage({
       implementationCommitments = [];
     }
 
-    const t = await getTranslations("initiativeExperience");
-    const locale = await getLocale();
     const outcomeCode: CollectiveDecisionSystemOutcomeCode =
       initiativeDecision.outcome?.outcome ?? "unavailable";
     const outcomeFinal =
@@ -99,11 +78,15 @@ export default async function PublicCollectiveDecisionPage({
     return (
       <main className="public-collective-decision-page">
         <header className="public-collective-decision-page__header">
-          <h1 className="public-collective-decision-page__title">{initiativeDecision.question}</h1>
-          <p className="public-collective-decision-page__subtitle">Public collective decision</p>
+          <h1 className="public-collective-decision-page__title" dir="auto">
+            {initiativeDecision.question}
+          </h1>
+          <p className="public-collective-decision-page__subtitle">
+            {t("publicChrome.collectiveDecisionSubtitle")}
+          </p>
         </header>
 
-        <ProfileSection title="Decision">
+        <ProfileSection title={t("publicChrome.decisionSection")}>
           <CivicPublicTranslatedSection
             sourceKind="collective_decision"
             sourceRecordId={initiativeDecision.decisionId}
@@ -141,86 +124,113 @@ export default async function PublicCollectiveDecisionPage({
               votingOutcomeSummary: t("author.collectiveDecision.public.votingOutcomeSummaryLabel"),
             }}
           />
-          <ProfileField label="Status" value={initiativeDecision.status} />
-          <ProfileField label="Participation scope" value={initiativeDecision.participationScope} />
-          <ProfileField label="Steward" value={initiativeDecision.stewardDisplayName} />
-          {initiativeDecision.openedAt ? (
-            <ProfileField label="Opened" value={formatDate(initiativeDecision.openedAt)} />
-          ) : null}
           <ProfileField
-            label="Closes"
-            value={formatLifecycleDateTime(locale, initiativeDecision.closesAt) ?? "—"}
+            label={t("author.proposal.statusLabel")}
+            value={publicRecordCodeLabel(t, initiativeDecision.status)}
           />
+          <ProfileField
+            label={t("manage.fields.participationScope")}
+            value={publicRecordCodeLabel(t, initiativeDecision.participationScope)}
+          />
+          <ProfileField label={t("publicChrome.steward")} value={initiativeDecision.stewardDisplayName} />
+          {initiativeDecision.openedAt ? (
+            <ProfileField
+              label={t("author.collectiveDecision.statuses.opened")}
+              value={present(initiativeDecision.openedAt)}
+            />
+          ) : null}
+          <ProfileField label={t("publicChrome.closes")} value={present(initiativeDecision.closesAt)} />
           {initiativeDecision.closedAt ? (
             <ProfileField
-              label="Closed"
-              value={formatLifecycleDateTime(locale, initiativeDecision.closedAt) ?? "—"}
+              label={t("author.collectiveDecision.statuses.closed")}
+              value={present(initiativeDecision.closedAt)}
             />
           ) : null}
           {initiativeDecision.cancelledAt ? (
-            <ProfileField label="Cancelled" value={formatDate(initiativeDecision.cancelledAt)} />
+            <ProfileField
+              label={t("author.collectiveDecision.statuses.cancelled")}
+              value={present(initiativeDecision.cancelledAt)}
+            />
           ) : null}
         </ProfileSection>
 
         {initiativeDecision.outcome ? (
           <>
-            <ProfileSection title="Result Counts">
+            <ProfileSection title={t("publicChrome.resultCounts")}>
               <ul className="public-collective-decision-page__stats">
-                <li>Support: {initiativeDecision.statistics.supportCount}</li>
-                <li>Do Not Support: {initiativeDecision.statistics.doNotSupportCount}</li>
-                <li>Abstain: {initiativeDecision.statistics.abstainCount}</li>
-                <li>Total votes: {initiativeDecision.statistics.totalVotesCast}</li>
+                <li>
+                  {t("author.collectiveDecision.public.supportCount", {
+                    count: initiativeDecision.statistics.supportCount,
+                  })}
+                </li>
+                <li>
+                  {t("author.collectiveDecision.public.doNotSupportCount", {
+                    count: initiativeDecision.statistics.doNotSupportCount,
+                  })}
+                </li>
+                <li>
+                  {t("author.collectiveDecision.public.abstainCount", {
+                    count: initiativeDecision.statistics.abstainCount,
+                  })}
+                </li>
+                <li>
+                  {t("author.collectiveDecision.public.totalVotesCount", {
+                    count: initiativeDecision.statistics.totalVotesCast,
+                  })}
+                </li>
               </ul>
             </ProfileSection>
 
-            <ProfileSection title="Verified / Unverified Breakdown">
+            <ProfileSection title={t("publicChrome.verifiedUnverified")}>
               <ProfileField
-                label="Verified votes"
+                label={t("publicChrome.verifiedVotes")}
                 value={String(initiativeDecision.statistics.verifiedVotesCast)}
               />
               <ProfileField
-                label="Unverified votes"
+                label={t("publicChrome.unverifiedVotes")}
                 value={String(initiativeDecision.statistics.unverifiedVotesCast)}
               />
               <ul className="public-collective-decision-page__stats">
                 <li>
-                  Verified — Support: {initiativeDecision.outcome.verifiedStatistics.support}, Do
-                  Not Support: {initiativeDecision.outcome.verifiedStatistics.doNotSupport},
-                  Abstain: {initiativeDecision.outcome.verifiedStatistics.abstain}
+                  {t("publicChrome.verifiedCohort", {
+                    support: initiativeDecision.outcome.verifiedStatistics.support,
+                    doNotSupport: initiativeDecision.outcome.verifiedStatistics.doNotSupport,
+                    abstain: initiativeDecision.outcome.verifiedStatistics.abstain,
+                  })}
                 </li>
                 <li>
-                  Unverified — Support: {initiativeDecision.outcome.unverifiedStatistics.support},
-                  Do Not Support: {initiativeDecision.outcome.unverifiedStatistics.doNotSupport},
-                  Abstain: {initiativeDecision.outcome.unverifiedStatistics.abstain}
+                  {t("publicChrome.unverifiedCohort", {
+                    support: initiativeDecision.outcome.unverifiedStatistics.support,
+                    doNotSupport: initiativeDecision.outcome.unverifiedStatistics.doNotSupport,
+                    abstain: initiativeDecision.outcome.unverifiedStatistics.abstain,
+                  })}
                 </li>
               </ul>
             </ProfileSection>
 
-            <ProfileSection title="Membership Participation Transparency">
-              <MembershipPlatformStatisticsSection title="Participation composition" />
+            <ProfileSection title={t("publicChrome.membershipTransparency")}>
+              <MembershipPlatformStatisticsSection />
             </ProfileSection>
 
-            <ProfileSection title="Outcome">
+            <ProfileSection title={t("publicChrome.outcome")}>
               <ProfileField
-                label="Outcome"
-                value={formatOutcome(initiativeDecision.outcome.outcome)}
+                label={t("publicChrome.outcome")}
+                value={publicRecordCodeLabel(t, initiativeDecision.outcome.outcome)}
               />
               <ProfileField
-                label="Participation confidence"
-                value={initiativeDecision.participationConfidenceLevel}
+                label={t("publicChrome.participationConfidence")}
+                value={publicRecordCodeLabel(t, initiativeDecision.participationConfidenceLevel)}
               />
             </ProfileSection>
           </>
         ) : (
-          <ProfileSection title="Results">
-            <p className="public-collective-decision-page__empty">
-              Results are not yet available for this collective decision.
-            </p>
+          <ProfileSection title={t("author.collectiveDecision.public.results")}>
+            <p className="public-collective-decision-page__empty">{t("publicChrome.resultsNotYet")}</p>
           </ProfileSection>
         )}
 
         {implementationCommitments.length > 0 ? (
-          <ProfileSection title="Implementation Commitments">
+          <ProfileSection title={t("stages.commitment")}>
             <ul className="public-collective-decision-page__stats">
               {implementationCommitments.map((commitment) => (
                 <li key={commitment.commitmentId}>
@@ -230,7 +240,7 @@ export default async function PublicCollectiveDecisionPage({
                     {commitment.title}
                   </Link>
                   <p>
-                    {commitment.status}
+                    {publicRecordCodeLabel(t, commitment.status)}
                     {commitment.organization ? ` · ${commitment.organization}` : ""} ·{" "}
                     {commitment.authorDisplayName}
                   </p>
@@ -242,30 +252,30 @@ export default async function PublicCollectiveDecisionPage({
         ) : null}
 
         {civicActionPackage ? (
-          <ProfileSection title="Civic Action Package">
-            <p>CAP generated from this decision result.</p>
+          <ProfileSection title={t("publicChrome.civicActionPackage")}>
+            <p>{t("publicChrome.capGenerated")}</p>
             <Link
               href={`/civic-action-packages/public/${encodeURIComponent(civicActionPackage.capId)}`}
             >
-              Open Civic Action Package →
+              {t("publicChrome.openCap")}
             </Link>
           </ProfileSection>
         ) : null}
 
         {officialResponses.length > 0 ? (
-          <ProfileSection title="Official Responses">
+          <ProfileSection title={t("stages.official_response")}>
             <OfficialResponsesPublicSection responses={officialResponses} />
           </ProfileSection>
         ) : null}
 
-        <nav className="public-collective-decision-page__related" aria-label="Platform integration">
+        <nav className="public-collective-decision-page__related" aria-label={t("publicChrome.platformIntegration")}>
           <Link href={`/initiatives/public/${encodeURIComponent(initiativeDecision.initiativeId)}`}>
-            View Public Initiative
+            {t("publicChrome.viewInitiative")}
           </Link>
         </nav>
 
         <p className="public-collective-decision-page__back">
-          <Link href="/">Back to Home</Link>
+          <Link href="/">{t("common.backToHome")}</Link>
         </p>
 
         <CivicIntegrationPanel entityType="collective-decision" entityId={decisionId} />
@@ -284,10 +294,10 @@ export default async function PublicCollectiveDecisionPage({
   if (!decision) {
     return (
       <main className="public-collective-decision-page">
-        <h1>Public Collective Decision</h1>
-        <p>Public collective decision is not available.</p>
+        <h1>{t("publicChrome.unavailableCollectiveDecision")}</h1>
+        <p>{t("publicChrome.unavailableCollectiveDecisionBody")}</p>
         <p className="public-collective-decision-page__back">
-          <Link href="/">Back to Home</Link>
+          <Link href="/">{t("common.backToHome")}</Link>
         </p>
       </main>
     );
@@ -317,111 +327,142 @@ export default async function PublicCollectiveDecisionPage({
   return (
     <main className="public-collective-decision-page">
       <header className="public-collective-decision-page__header">
-        <h1 className="public-collective-decision-page__title">{decision.decisionSubject.title}</h1>
-        <p className="public-collective-decision-page__subtitle">Public collective decision</p>
+        <h1 className="public-collective-decision-page__title" dir="auto">
+          {decision.decisionSubject.title}
+        </h1>
+        <p className="public-collective-decision-page__subtitle">
+          {t("publicChrome.collectiveDecisionSubtitle")}
+        </p>
       </header>
 
-      <ProfileSection title="Decision Summary">
-        <ProfileField label="Summary" value={decision.decisionSummary} />
-        <ProfileField label="Status" value={decision.status} />
-        <ProfileField label="Decision Template" value={formatTemplate(decision.decisionTemplate)} />
-        <ProfileField label="Completed" value={formatDate(decision.completedAt)} />
+      <ProfileSection title={t("author.collectiveDecision.fields.summary")}>
+        <ProfileField label={t("lifecycleRecordFields.summary")} value={decision.decisionSummary} />
+        <ProfileField
+          label={t("author.proposal.statusLabel")}
+          value={publicRecordCodeLabel(t, decision.status)}
+        />
+        <ProfileField
+          label={t("publicChrome.decisionTemplate")}
+          value={publicRecordCodeLabel(t, decision.decisionTemplate)}
+        />
+        <ProfileField label={t("states.completed")} value={present(decision.completedAt)} />
       </ProfileSection>
 
-      <ProfileSection title="Decision Subject">
-        <ProfileField label="Subject Type" value={decision.decisionSubject.subjectType} />
-        <ProfileField label="Subject Title" value={decision.decisionSubject.title} />
+      <ProfileSection title={t("publicChrome.decisionSubject")}>
+        <ProfileField
+          label={t("publicChrome.subjectType")}
+          value={publicRecordCodeLabel(t, decision.decisionSubject.subjectType)}
+        />
+        <ProfileField label={t("publicChrome.subjectTitle")} value={decision.decisionSubject.title} />
       </ProfileSection>
 
-      <ProfileSection title="Final Result">
+      <ProfileSection title={t("publicChrome.finalResult")}>
         {decision.decisionResult ? (
           <>
             <ProfileField
-              label="Winning Option"
-              value={decision.decisionResult.winningOptionLabel ?? "None"}
+              label={t("publicChrome.winningOption")}
+              value={decision.decisionResult.winningOptionLabel ?? t("publicChrome.none")}
             />
             <ProfileField
-              label="Participation Rate"
-              value={`${decision.decisionResult.participationRate}%`}
+              label={t("publicChrome.participationRate")}
+              value={t("publicChrome.percent", { value: decision.decisionResult.participationRate })}
             />
             <ProfileField
-              label="Quorum Status"
-              value={decision.decisionResult.quorumSatisfied ? "Satisfied" : "Not satisfied"}
+              label={t("publicChrome.quorumStatus")}
+              value={
+                decision.decisionResult.quorumSatisfied
+                  ? t("publicChrome.quorumSatisfied")
+                  : t("publicChrome.quorumNotSatisfied")
+              }
             />
             <ul className="public-collective-decision-page__stats">
               {decision.decisionResult.optionResults.map((result) => (
                 <li key={result.label}>
-                  {result.label}: {result.count} ({result.percentage}%)
+                  {t("publicChrome.optionResult", {
+                    label: result.label,
+                    count: result.count,
+                    percent: result.percentage,
+                  })}
                 </li>
               ))}
             </ul>
           </>
         ) : (
           <p className="public-collective-decision-page__empty">
-            Final result is not yet available.
+            {t("publicChrome.finalResultUnavailable")}
           </p>
         )}
       </ProfileSection>
 
-      <ProfileSection title="Participation Statistics">
+      <ProfileSection title={t("publicChrome.participationStatistics")}>
         <ProfileField
-          label="Eligible Participants"
+          label={t("publicChrome.eligibleParticipants")}
           value={String(decision.participationStatistics.eligibleParticipantCount)}
         />
         <ProfileField
-          label="Submitted Decisions"
+          label={t("publicChrome.submittedDecisions")}
           value={String(decision.participationStatistics.submittedDecisionCount)}
         />
         <ProfileField
-          label="Participation Rate"
-          value={`${decision.participationStatistics.participationRate}%`}
+          label={t("publicChrome.participationRate")}
+          value={t("publicChrome.percent", {
+            value: decision.participationStatistics.participationRate,
+          })}
         />
         <ProfileField
-          label="Completion Rate"
-          value={`${decision.participationStatistics.completionRate}%`}
+          label={t("publicChrome.completionRate")}
+          value={t("publicChrome.percent", {
+            value: decision.participationStatistics.completionRate,
+          })}
         />
       </ProfileSection>
 
-      <ProfileSection title="Outcome">
+      <ProfileSection title={t("publicChrome.outcome")}>
         {decision.outcome ? (
           <>
-            <ProfileField label="Outcome" value={decision.outcome.outcomeType} />
             <ProfileField
-              label="Next Lifecycle Stage"
-              value={decision.outcome.nextLifecycleStage}
+              label={t("publicChrome.outcome")}
+              value={publicRecordCodeLabel(t, decision.outcome.outcomeType)}
             />
-            <ProfileField label="Explanation" value={decision.outcome.explanation} />
+            <ProfileField
+              label={t("publicChrome.nextStage")}
+              value={publicRecordCodeLabel(t, decision.outcome.nextLifecycleStage)}
+            />
+            <ProfileField label={t("publicChrome.explanation")} value={decision.outcome.explanation} />
           </>
         ) : (
-          <p className="public-collective-decision-page__empty">Outcome is not yet available.</p>
+          <p className="public-collective-decision-page__empty">{t("publicChrome.outcomeNotYet")}</p>
         )}
       </ProfileSection>
 
       {decision.decisionSubject.subjectType === "Initiative" ||
       linkedAnalysisId ||
       linkedPetitionId ? (
-        <nav className="public-collective-decision-page__related" aria-label="Platform integration">
+        <nav
+          className="public-collective-decision-page__related"
+          aria-label={t("publicChrome.platformIntegration")}
+        >
           {decision.decisionSubject.subjectType === "Initiative" ? (
             <Link
               href={`/initiatives/public/${encodeURIComponent(decision.decisionSubject.subjectId)}`}
             >
-              View Public Initiative
+              {t("publicChrome.viewInitiative")}
             </Link>
           ) : null}
           {linkedAnalysisId ? (
             <Link href={`/collaborative-analysis/public/${encodeURIComponent(linkedAnalysisId)}`}>
-              View Public Collaborative Analysis
+              {t("publicChrome.viewAnalysis")}
             </Link>
           ) : null}
           {linkedPetitionId && decision.decisionSubject.subjectType === "Initiative" ? (
             <Link
               href={`/initiatives/public/${encodeURIComponent(decision.decisionSubject.subjectId)}#petition`}
             >
-              View Public Petition
+              {t("publicChrome.viewPetition")}
             </Link>
           ) : linkedPetitionId ? (
             <Link href={`/petitions/public/${encodeURIComponent(linkedPetitionId)}`}>
-              View Public Petition
+              {t("publicChrome.viewPetition")}
             </Link>
           ) : null}
         </nav>
@@ -430,7 +471,7 @@ export default async function PublicCollectiveDecisionPage({
       <CivicIntegrationPanel entityType="collective-decision" entityId={decisionId} />
 
       <p className="public-collective-decision-page__back">
-        <Link href="/">Back to Home</Link>
+        <Link href="/">{t("common.backToHome")}</Link>
       </p>
     </main>
   );
