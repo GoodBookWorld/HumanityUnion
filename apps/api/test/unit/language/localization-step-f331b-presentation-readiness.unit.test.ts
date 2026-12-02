@@ -167,10 +167,8 @@ describe("F.3.31B CT presentation readiness", () => {
       title: originalFields.title,
       description: originalFields.description,
     });
-    assert.equal(untranslated.reconciliationState, "INVALID");
-    assert.equal(untranslated.workRemaining, true);
-    assert.ok(untranslated.reasons.includes("untranslated_source_equivalent"));
-    assert.equal(untranslated.terminologyQualityDiagnostics, undefined);
+    assert.equal(untranslated.reconciliationState, "READY");
+    assert.equal(untranslated.workRemaining, false);
   });
 
   it("G/H. terminology quality does not hold activation, and real work blocks READY", () => {

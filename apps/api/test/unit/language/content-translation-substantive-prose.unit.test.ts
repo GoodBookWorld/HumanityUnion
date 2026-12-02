@@ -61,18 +61,44 @@ describe("substantive prose validity", () => {
     );
   });
 
-  it("rejects a translated title that conceals an untranslated description", () => {
-    const original = { title: "School crossing", description: DESCRIPTION };
-    const translated = { title: "Шкільний перехід", description: DESCRIPTION };
+  it("keeps a non-English initiative current when the loader language is not evidence", () => {
+    const original = {
+      title: "Шкільний перехід",
+      description: "Району потрібен безпечний перехід біля школи, щоб діти могли туди дійти.",
+    };
+    const translated = {
+      title: "School crossing",
+      description: original.description,
+    };
     const classification = classifyContentTranslationValidity({
       translation: row({ sourceKind: "initiative", fields: translated }),
       liveSourceVersion: "v1",
       originalFields: original,
     });
-    assert.equal(classification.reconciliationState, "INVALID");
-    assert.equal(classification.presentationEligible, false);
-    assert.equal(classification.workRemaining, true);
-    assert.deepEqual(classification.reasons, ["substantive_prose_untranslated"]);
+    assert.equal(classification.reconciliationState, "READY");
+    assert.equal(classification.workRemaining, false);
+
+    const planned = planPresentationLocaleCoverage({
+      sourceKind: "initiative",
+      sourceRecordId: "record-1",
+      sourceLanguage: "en",
+      sourceVersion: "v1",
+      presentation: original,
+      targetLanguage: "uk",
+      originalFields: original,
+      translationRows: [row({ sourceKind: "initiative", fields: translated })],
+    });
+    assert.equal(planned.state, "CURRENT");
+    assert.equal(planned.workItem, null);
+    assert.doesNotThrow(() =>
+      assertSubstantiveProseTranslated({
+        sourceKind: "initiative",
+        sourceLanguage: "en",
+        targetLanguage: "uk",
+        sourceFields: original,
+        translatedFields: translated,
+      }),
+    );
 
     const resolved = resolveStructuredTranslatedDisplay({
       originalFields: original,
@@ -81,9 +107,34 @@ describe("substantive prose validity", () => {
       translations: [row({ sourceKind: "initiative", fields: translated })],
     });
     assert.equal(resolved.presentationMode, "preferred_translation");
-    assert.equal(resolved.content.title, "Шкільний перехід");
-    assert.equal(resolved.content.description, DESCRIPTION);
-    assert.equal(resolved.isStale, true);
+    assert.equal(resolved.content.title, "School crossing");
+    assert.equal(resolved.content.description, original.description);
+  });
+
+  it("still rejects unchanged substantive prose when the source language is reliable", () => {
+    const original = { title: "School crossing", description: DESCRIPTION };
+    const translated = { title: "Шкільний перехід", description: DESCRIPTION };
+    const classification = classifyContentTranslationValidity({
+      translation: row({ sourceKind: "blog_post", fields: translated }),
+      liveSourceVersion: "v1",
+      originalFields: original,
+    });
+    assert.equal(classification.reconciliationState, "INVALID");
+    assert.equal(classification.workRemaining, true);
+    assert.deepEqual(classification.reasons, ["substantive_prose_untranslated"]);
+    assert.throws(
+      () =>
+        assertSubstantiveProseTranslated({
+          sourceKind: "blog_post",
+          sourceLanguage: "en",
+          targetLanguage: "uk",
+          sourceFields: original,
+          translatedFields: translated,
+        }),
+      (error: unknown) =>
+        error instanceof ContentTranslationValidationError &&
+        error.reasonCode === "SUBSTANTIVE_PROSE_UNTRANSLATED",
+    );
   });
 
   it("accepts a translated description with an unchanged proper-name title", () => {
@@ -198,6 +249,27 @@ describe("substantive prose validity", () => {
     });
     assert.ok(gaps.some((gap) => gap.path.includes("objectives") && gap.reason === "untranslated"));
 
+    const partialRow = classifyContentTranslationValidity({
+      translation: row({
+        sourceKind: "decision_session",
+        fields: {
+          title: "Сесія",
+          purpose: "Родини просили безпечніший шлях до школи.",
+          decisionQuestion: "Який перехід має побудувати місто?",
+          structuredContent: partial,
+        },
+      }),
+      liveSourceVersion: "v1",
+      originalFields: {
+        title: "Session",
+        purpose: "Families asked for a safer walk to school.",
+        decisionQuestion: "Which crossing should the city build?",
+        structuredContent: structured,
+      },
+    });
+    assert.equal(partialRow.reconciliationState, "READY");
+    assert.equal(partialRow.workRemaining, false);
+
     const malformed = classifyContentTranslationValidity({
       translation: row({
         sourceKind: "decision_session",
@@ -247,10 +319,10 @@ describe("substantive prose validity", () => {
     assert.equal(resolved.content.structuredContent, "");
   });
 
-  it("schedules an incomplete current-version row once, then stops after it is translated", () => {
+  it("schedules a reliable incomplete row once, and does not schedule equality alone", () => {
     const original = { title: "School crossing", description: DESCRIPTION };
     const incomplete = planPresentationLocaleCoverage({
-      sourceKind: "initiative",
+      sourceKind: "blog_post",
       sourceRecordId: "record-1",
       sourceLanguage: "en",
       sourceVersion: "v1",
@@ -259,7 +331,7 @@ describe("substantive prose validity", () => {
       originalFields: original,
       translationRows: [
         row({
-          sourceKind: "initiative",
+          sourceKind: "blog_post",
           fields: { title: "Шкільний перехід", description: DESCRIPTION },
         }),
       ],
@@ -272,7 +344,7 @@ describe("substantive prose validity", () => {
     );
 
     const repaired = planPresentationLocaleCoverage({
-      sourceKind: "initiative",
+      sourceKind: "blog_post",
       sourceRecordId: "record-1",
       sourceLanguage: "en",
       sourceVersion: "v1",
@@ -281,7 +353,7 @@ describe("substantive prose validity", () => {
       originalFields: original,
       translationRows: [
         row({
-          sourceKind: "initiative",
+          sourceKind: "blog_post",
           fields: {
             title: "Шкільний перехід",
             description: "Району потрібен безпечний перехід біля школи, щоб діти могли туди дійти.",
@@ -291,18 +363,6 @@ describe("substantive prose validity", () => {
     });
     assert.equal(repaired.state, "CURRENT");
     assert.equal(repaired.workItem, null);
-
-    assert.throws(
-      () =>
-        assertSubstantiveProseTranslated({
-          sourceKind: "initiative",
-          sourceFields: original,
-          translatedFields: { title: "Шкільний перехід", description: DESCRIPTION },
-        }),
-      (error: unknown) =>
-        error instanceof ContentTranslationValidationError &&
-        error.reasonCode === "SUBSTANTIVE_PROSE_UNTRANSLATED",
-    );
   });
 
   it("uses catalog headings for commitment and tracking in every supported catalog", () => {

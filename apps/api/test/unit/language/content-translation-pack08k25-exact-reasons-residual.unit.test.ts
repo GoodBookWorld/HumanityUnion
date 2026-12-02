@@ -181,23 +181,24 @@ describe("Pack 08K.2.5 — exact reasons + true residual selection", () => {
     resetTranslationProviderForTests();
   });
 
-  it("A. UNCHANGED_SOURCE_PROSE survives validator → CT_FAIL_META_V1 → diagnostic", async () => {
+  it("A. identical initiative prose is not an equality failure", async () => {
     const initiative = sampleInitiative("unchanged-prose");
     createInitiative(initiative);
     createdInitiativeIds.push(initiative.initiativeId);
 
-    const { meta } = await warmAndCaptureMeta({
-      initiative,
-      targetLocale: "uk",
-      script: () => ({
+    setTranslationProviderForTests(
+      new ScriptedStructuredTranslationProvider(() => ({
         title: initiative.title,
         description: initiative.description,
-      }),
+      })),
+    );
+    const enqueued = await enqueueContentTranslationWarmRequested({
+      sourceKind: "initiative",
+      sourceRecordId: initiative.initiativeId,
+      reason: "operator_residual_retry",
+      targetLocales: ["uk"],
     });
-    assert.equal(meta.failureReasonCode, "UNCHANGED_SOURCE_PROSE");
-    assert.notEqual(meta.failureReasonCode, "VALIDATION_FAILED");
-    assert.equal(meta.failureClass, "VALIDATION_FAILED");
-
+    await processContentTranslationWarmRequested(enqueued.command);
     const explained = await explainResidualsOnly({
       identitiesForTests: [
         {
@@ -207,25 +208,30 @@ describe("Pack 08K.2.5 — exact reasons + true residual selection", () => {
         },
       ],
     });
-    assert.equal(explained.residuals[0]?.failureReasonCode, "UNCHANGED_SOURCE_PROSE");
-    assert.equal(explained.RETRY_READY_IDENTITIES, 0);
+    assert.equal(
+      explained.residuals.some((row) => row.failureReasonCode === "UNCHANGED_SOURCE_PROSE"),
+      false,
+    );
   });
 
-  it("B. UNCHANGED_CIVIC_TITLE survives end-to-end", async () => {
+  it("B. an unchanged initiative title with a translated description is stored", async () => {
     const initiative = sampleInitiative("civic-title");
     createInitiative(initiative);
     createdInitiativeIds.push(initiative.initiativeId);
 
-    const { meta } = await warmAndCaptureMeta({
-      initiative,
-      targetLocale: "uk",
-      script: () => ({
+    setTranslationProviderForTests(
+      new ScriptedStructuredTranslationProvider(() => ({
         title: initiative.title,
         description: "Учасники відновлюють місцеву річку з доказовими кроками.",
-      }),
+      })),
+    );
+    const enqueued = await enqueueContentTranslationWarmRequested({
+      sourceKind: "initiative",
+      sourceRecordId: initiative.initiativeId,
+      reason: "operator_residual_retry",
+      targetLocales: ["uk"],
     });
-    assert.equal(meta.failureReasonCode, "UNCHANGED_CIVIC_TITLE");
-
+    await processContentTranslationWarmRequested(enqueued.command);
     const explained = await explainResidualsOnly({
       identitiesForTests: [
         {
@@ -235,7 +241,10 @@ describe("Pack 08K.2.5 — exact reasons + true residual selection", () => {
         },
       ],
     });
-    assert.equal(explained.residuals[0]?.failureReasonCode, "UNCHANGED_CIVIC_TITLE");
+    assert.equal(
+      explained.residuals.some((row) => row.failureReasonCode === "UNCHANGED_CIVIC_TITLE"),
+      false,
+    );
   });
 
   it("C. empty provider payload is MISSING_REQUIRED_PATH end-to-end", async () => {
@@ -503,12 +512,9 @@ describe("Pack 08K.2.5 — exact reasons + true residual selection", () => {
     const { meta } = await warmAndCaptureMeta({
       initiative,
       targetLocale: "uk",
-      script: () => ({
-        title: initiative.title,
-        description: initiative.description,
-      }),
+      script: () => ({}),
     });
-    assert.equal(meta.failureReasonCode, "UNCHANGED_SOURCE_PROSE");
+    assert.equal(meta.failureReasonCode, "MISSING_REQUIRED_PATH");
     const explained = await explainResidualsOnly({
       identitiesForTests: [
         {
@@ -670,11 +676,11 @@ describe("Pack 08K.2.5 — exact reasons + true residual selection", () => {
     assert.throws(
       () =>
         assertTranslatedProseChangedFromSource({
-          sourceKind: "discussion_comment",
+          sourceKind: "blog_post",
           sourceLanguage: "en",
           targetLanguage: "uk",
-          sourceFields: { body: "Hello" },
-          translatedFields: { body: "Hello" },
+          sourceFields: { title: "Hello", content: "A city learns to listen." },
+          translatedFields: { title: "Hello", content: "A city learns to listen." },
         }),
       (error: unknown) =>
         error instanceof ContentTranslationValidationError &&

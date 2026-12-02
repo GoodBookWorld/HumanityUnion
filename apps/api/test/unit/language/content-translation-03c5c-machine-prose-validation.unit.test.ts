@@ -293,18 +293,14 @@ describe("Localization Closure 03C.5C — CA machine prose before reassembly", (
   });
 
   it("J. non-CA sourceKind civic/prose validators remain unchanged", () => {
-    assert.throws(
-      () =>
-        assertTranslatedProseChangedFromSource({
-          sourceKind: "initiative",
-          sourceLanguage: "en",
-          targetLanguage: "uk",
-          sourceFields: { title: "Hello", description: "World" },
-          translatedFields: { title: "Hello", description: "World" },
-        }),
-      (error: unknown) =>
-        error instanceof ContentTranslationValidationError &&
-        error.reasonCode === "UNCHANGED_SOURCE_PROSE",
+    assert.doesNotThrow(() =>
+      assertTranslatedProseChangedFromSource({
+        sourceKind: "initiative",
+        sourceLanguage: "en",
+        targetLanguage: "uk",
+        sourceFields: { title: "Hello", description: "World" },
+        translatedFields: { title: "Hello", description: "World" },
+      }),
     );
 
     assert.doesNotThrow(() =>
@@ -317,18 +313,14 @@ describe("Localization Closure 03C.5C — CA machine prose before reassembly", (
       }),
     );
 
-    assert.throws(
-      () =>
-        assertCivicTitleFieldsTranslatedFromSource({
-          sourceKind: "initiative",
-          sourceLanguage: "en",
-          targetLanguage: "uk",
-          sourceFields: { title: "Hello" },
-          translatedFields: { title: "Hello" },
-        }),
-      (error: unknown) =>
-        error instanceof ContentTranslationValidationError &&
-        error.reasonCode === "UNCHANGED_CIVIC_TITLE",
+    assert.doesNotThrow(() =>
+      assertCivicTitleFieldsTranslatedFromSource({
+        sourceKind: "initiative",
+        sourceLanguage: "en",
+        targetLanguage: "uk",
+        sourceFields: { title: "Hello" },
+        translatedFields: { title: "Hello" },
+      }),
     );
 
     assert.doesNotThrow(() =>

@@ -100,8 +100,8 @@ describe("human-confirmed invariant discussion comments", () => {
         humanRow(target, { translationKind: "machine", translationProvider: "gemini" }),
         target.sourceBody,
       );
-      assert.equal(machine.reconciliationState, "INVALID");
-      assert.deepEqual(machine.reasons, ["untranslated_source_equivalent"]);
+      assert.equal(machine.reconciliationState, "READY");
+      assert.equal(machine.workRemaining, false);
     }
   });
 
@@ -208,25 +208,19 @@ describe("human-confirmed invariant discussion comments", () => {
       }),
       TARGET_A.sourceBody,
     );
-    assert.equal(germanMachine.reconciliationState, "INVALID");
-    assert.deepEqual(germanMachine.reasons, ["untranslated_source_equivalent"]);
+    assert.equal(germanMachine.reconciliationState, "READY");
+    assert.equal(germanMachine.workRemaining, false);
   });
 
-  it("still rejects a machine echo before persistence", () => {
-    assert.throws(
-      () =>
-        assertTranslatedProseChangedFromSource({
-          sourceKind: "discussion_comment",
-          sourceLanguage: "en",
-          targetLanguage: "fr",
-          sourceFields: { body: TARGET_A.sourceBody },
-          translatedFields: { body: TARGET_A.sourceBody },
-        }),
-      (error: unknown) => {
-        assert.ok(error instanceof ContentTranslationValidationError);
-        assert.equal(error.reasonCode, "UNCHANGED_SOURCE_PROSE");
-        return true;
-      },
+  it("does not reject a discussion-comment machine echo before persistence", () => {
+    assert.doesNotThrow(() =>
+      assertTranslatedProseChangedFromSource({
+        sourceKind: "discussion_comment",
+        sourceLanguage: "en",
+        targetLanguage: "fr",
+        sourceFields: { body: TARGET_A.sourceBody },
+        translatedFields: { body: TARGET_A.sourceBody },
+      }),
     );
   });
 

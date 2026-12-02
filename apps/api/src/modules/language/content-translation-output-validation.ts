@@ -11,6 +11,7 @@ import { findSubstantiveUntranslatedProse } from "@hu/types";
 import {
   CONTENT_TRANSLATION_CIVIC_TITLE_FIELDS,
   CONTENT_TRANSLATION_FIELD_ALLOWLIST,
+  hasReliableContentSourceLanguage,
   isRedundantTargetLanguage,
 } from "./content-translation-eligibility.js";
 import { ContentTranslationValidationError } from "./content-translation-failure-metadata.js";
@@ -105,7 +106,7 @@ export function assertTranslatedProseChangedFromSource(input: {
     return translatedValue !== sourceValue;
   });
 
-  if (!anyChanged) {
+  if (!anyChanged && hasReliableContentSourceLanguage(input.sourceKind)) {
     throw new ContentTranslationValidationError(
       "UNCHANGED_SOURCE_PROSE",
       "Translation provider returned unchanged source text for all eligible fields.",
@@ -167,6 +168,9 @@ export function assertCivicTitleFieldsTranslatedFromSource(input: {
       );
     }
     if (translatedValue === sourceValue.trim()) {
+      if (!hasReliableContentSourceLanguage(input.sourceKind)) {
+        continue;
+      }
       const anotherEligibleFieldChanged = eligibleKeys.some(
         (other) => other !== key && changedKeys.has(other),
       );
@@ -209,7 +213,10 @@ export function assertSubstantiveProseTranslated(input: {
     localizedFields: input.translatedFields,
     exemptKeys: CONTENT_TRANSLATION_CIVIC_TITLE_FIELDS[input.sourceKind],
   });
-  if (gaps.length === 0) {
+  const actionableGaps = hasReliableContentSourceLanguage(input.sourceKind)
+    ? gaps
+    : gaps.filter((gap) => gap.reason === "malformed");
+  if (actionableGaps.length === 0) {
     return;
   }
   throw new ContentTranslationValidationError(

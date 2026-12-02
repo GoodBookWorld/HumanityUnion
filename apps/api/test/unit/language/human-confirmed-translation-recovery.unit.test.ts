@@ -393,21 +393,15 @@ describe("German human-confirmed discussion-comment recovery", () => {
     assert.equal(isExactHumanConfirmedTranslation(stored.get(translationKey(TARGET_B))!, TARGET_B), true);
   });
 
-  it("still rejects machine unchanged prose", () => {
-    assert.throws(
-      () =>
-        assertTranslatedProseChangedFromSource({
-          sourceKind: "discussion_comment",
-          sourceLanguage: "en",
-          targetLanguage: "de",
-          sourceFields: { body: TARGET_A.sourceBody },
-          translatedFields: { body: TARGET_A.translatedBody },
-        }),
-      (error: unknown) => {
-        assert.ok(error instanceof ContentTranslationValidationError);
-        assert.equal(error.reasonCode, "UNCHANGED_SOURCE_PROSE");
-        return true;
-      },
+  it("does not reject a discussion-comment machine echo from the English loader default", () => {
+    assert.doesNotThrow(() =>
+      assertTranslatedProseChangedFromSource({
+        sourceKind: "discussion_comment",
+        sourceLanguage: "en",
+        targetLanguage: "de",
+        sourceFields: { body: TARGET_A.sourceBody },
+        translatedFields: { body: TARGET_A.translatedBody },
+      }),
     );
     const machine = classifyContentTranslationValidity({
       translation: humanRow(TARGET_A, {
@@ -417,8 +411,8 @@ describe("German human-confirmed discussion-comment recovery", () => {
       liveSourceVersion: TARGET_A.sourceVersion,
       originalFields: { body: TARGET_A.sourceBody },
     });
-    assert.equal(machine.reconciliationState, "INVALID");
-    assert.deepEqual(machine.reasons, ["untranslated_source_equivalent"]);
+    assert.equal(machine.reconciliationState, "READY");
+    assert.equal(machine.workRemaining, false);
   });
 
   it("refuses arguments, the wrong database, and an unfinalized release SHA", () => {

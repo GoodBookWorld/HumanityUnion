@@ -20,7 +20,10 @@ import {
   type TranslatedContentRecord,
 } from "@hu/types";
 
-import { CONTENT_TRANSLATION_CIVIC_TITLE_FIELDS } from "./content-translation-eligibility.js";
+import {
+  CONTENT_TRANSLATION_CIVIC_TITLE_FIELDS,
+  hasReliableContentSourceLanguage,
+} from "./content-translation-eligibility.js";
 
 import {
   buildLocalizationInputVersionFromConcepts,
@@ -428,6 +431,7 @@ export function classifyContentTranslationValidity(input: {
   if (
     identityCurrent &&
     input.originalFields &&
+    hasReliableContentSourceLanguage(row.sourceKind) &&
     isUntranslatedSourceEquivalent({
       originalFields: input.originalFields,
       localizedFields,
@@ -457,7 +461,10 @@ export function classifyContentTranslationValidity(input: {
       localizedFields,
       exemptKeys: CONTENT_TRANSLATION_CIVIC_TITLE_FIELDS[row.sourceKind],
     });
-    if (gaps.length > 0) {
+    const actionableGaps = hasReliableContentSourceLanguage(row.sourceKind)
+      ? gaps
+      : gaps.filter((gap) => gap.reason === "malformed");
+    if (actionableGaps.length > 0) {
       return {
         identityCurrent: true,
         structurallyComplete,
@@ -466,7 +473,7 @@ export function classifyContentTranslationValidity(input: {
         localizedCoverage: false,
         workRemaining: true,
         reasons: [
-          gaps.some((gap) => gap.reason === "malformed")
+          actionableGaps.some((gap) => gap.reason === "malformed")
             ? "structured_content_malformed"
             : "substantive_prose_untranslated",
         ],

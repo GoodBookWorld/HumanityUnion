@@ -355,11 +355,11 @@ describe("Pack 08K.2.1 — residual retry preflight", () => {
     assert.throws(
       () =>
         assertTranslatedProseChangedFromSource({
-          sourceKind: "discussion_comment",
+          sourceKind: "blog_post",
           sourceLanguage: "en",
           targetLanguage: "uk",
-          sourceFields: { body: "Hello" },
-          translatedFields: { body: "Hello" },
+          sourceFields: { title: "Hello", content: "A city learns to listen." },
+          translatedFields: { title: "Hello", content: "A city learns to listen." },
         }),
       (error: unknown) =>
         error instanceof ContentTranslationValidationError &&

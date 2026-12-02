@@ -248,11 +248,11 @@ describe("Production Completion Pack 02G Task 07E.1 — civic title must-differ"
     assert.throws(
       () =>
         assertTranslatedProseChangedFromSource({
-          sourceKind: "initiative",
+          sourceKind: "blog_post",
           sourceLanguage: "en",
           targetLanguage: "uk",
-          sourceFields: { title: "A", description: "B" },
-          translatedFields: { title: "A", description: "B" },
+          sourceFields: { title: "A", content: "B is a full sentence here." },
+          translatedFields: { title: "A", content: "B is a full sentence here." },
         }),
       (error: unknown) => {
         assert.ok(error instanceof TranslationProviderError);
@@ -297,24 +297,18 @@ describe("Production Completion Pack 02G Task 07E.1 — civic title must-differ"
       }),
     );
 
-    assert.throws(
-      () =>
-        assertCivicTitleFieldsTranslatedFromSource({
-          sourceKind: "civic_media",
-          sourceLanguage: "en",
-          targetLanguage: "uk",
-          sourceFields: {
-            overviewTitle: "Overview",
-          },
-          translatedFields: {
-            overviewTitle: "Overview",
-          },
-        }),
-      (error: unknown) => {
-        assert.ok(error instanceof TranslationProviderError);
-        assert.match(String(error), /overviewTitle/);
-        return true;
-      },
+    assert.doesNotThrow(() =>
+      assertCivicTitleFieldsTranslatedFromSource({
+        sourceKind: "civic_media",
+        sourceLanguage: "en",
+        targetLanguage: "uk",
+        sourceFields: {
+          overviewTitle: "Overview",
+        },
+        translatedFields: {
+          overviewTitle: "Overview",
+        },
+      }),
     );
   });
 
@@ -324,30 +318,24 @@ describe("Production Completion Pack 02G Task 07E.1 — civic title must-differ"
     ]);
     assert.deepEqual(CONTENT_TRANSLATION_CIVIC_TITLE_FIELDS.official_response, ["subject"]);
 
-    assert.throws(
-      () =>
-        assertCivicTitleFieldsTranslatedFromSource({
-          sourceKind: "collective_decision",
-          sourceLanguage: "en",
-          targetLanguage: "uk",
-          sourceFields: { question: "Should we act?" },
-          translatedFields: { question: "Should we act?" },
-        }),
-      (error: unknown) =>
-        error instanceof TranslationProviderError && error.code === "malformed_response",
+    assert.doesNotThrow(() =>
+      assertCivicTitleFieldsTranslatedFromSource({
+        sourceKind: "collective_decision",
+        sourceLanguage: "en",
+        targetLanguage: "uk",
+        sourceFields: { question: "Should we act?" },
+        translatedFields: { question: "Should we act?" },
+      }),
     );
 
-    assert.throws(
-      () =>
-        assertCivicTitleFieldsTranslatedFromSource({
-          sourceKind: "official_response",
-          sourceLanguage: "en",
-          targetLanguage: "uk",
-          sourceFields: { subject: "Official reply" },
-          translatedFields: { subject: "Official reply" },
-        }),
-      (error: unknown) =>
-        error instanceof TranslationProviderError && error.code === "malformed_response",
+    assert.doesNotThrow(() =>
+      assertCivicTitleFieldsTranslatedFromSource({
+        sourceKind: "official_response",
+        sourceLanguage: "en",
+        targetLanguage: "uk",
+        sourceFields: { subject: "Official reply" },
+        translatedFields: { subject: "Official reply" },
+      }),
     );
   });
 });

@@ -153,6 +153,21 @@ export const CONTENT_TRANSLATION_CIVIC_TITLE_FIELDS = {
   public_news: [] as readonly string[],
 } as const satisfies Record<ContentTranslationSourceKind, readonly string[]>;
 
+/**
+ * Kinds whose loader reads a persisted authoring language.
+ * A hardcoded English default is not evidence that the prose is English.
+ * Per-artifact ownership for the other kinds is deferred.
+ */
+const RELIABLE_CONTENT_SOURCE_LANGUAGE_KINDS = new Set<ContentTranslationSourceKind>([
+  "blog_post",
+]);
+
+export function hasReliableContentSourceLanguage(
+  sourceKind: ContentTranslationSourceKind,
+): boolean {
+  return RELIABLE_CONTENT_SOURCE_LANGUAGE_KINDS.has(sourceKind);
+}
+
 /** Public kinds that require published/public projection eligibility for generation. */
 export const PUBLIC_CONTENT_TRANSLATION_SOURCE_KINDS = [
   "initiative",

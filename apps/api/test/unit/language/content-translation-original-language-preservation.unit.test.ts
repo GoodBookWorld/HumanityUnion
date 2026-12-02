@@ -67,18 +67,14 @@ describe("HE.13B original-language preservation", () => {
         error instanceof ContentTranslationValidationError &&
         error.reasonCode === "UNCHANGED_CIVIC_TITLE",
     );
-    assert.throws(
-      () =>
-        assertCivicTitleFieldsTranslatedFromSource({
-          sourceKind: "initiative",
-          sourceLanguage: "en",
-          targetLanguage: "ar",
-          sourceFields: { title: "Harbor Teachers" },
-          translatedFields: { title: "Harbor Teachers" },
-        }),
-      (error: unknown) =>
-        error instanceof ContentTranslationValidationError &&
-        error.reasonCode === "UNCHANGED_CIVIC_TITLE",
+    assert.doesNotThrow(() =>
+      assertCivicTitleFieldsTranslatedFromSource({
+        sourceKind: "initiative",
+        sourceLanguage: "en",
+        targetLanguage: "ar",
+        sourceFields: { title: "Harbor Teachers" },
+        translatedFields: { title: "Harbor Teachers" },
+      }),
     );
   });
 
@@ -137,18 +133,14 @@ describe("HE.13B original-language preservation", () => {
         translatedFields: { body: "Harbor Teachers showed the city how to listen." },
       }),
     );
-    assert.throws(
-      () =>
-        assertTranslatedProseChangedFromSource({
-          sourceKind: "discussion_comment",
-          sourceLanguage: "en",
-          targetLanguage: "uk",
-          sourceFields: { body: "Harbor Teachers showed the city how to listen." },
-          translatedFields: { body: "Harbor Teachers showed the city how to listen." },
-        }),
-      (error: unknown) =>
-        error instanceof ContentTranslationValidationError &&
-        error.reasonCode === "UNCHANGED_SOURCE_PROSE",
+    assert.doesNotThrow(() =>
+      assertTranslatedProseChangedFromSource({
+        sourceKind: "discussion_comment",
+        sourceLanguage: "en",
+        targetLanguage: "uk",
+        sourceFields: { body: "Harbor Teachers showed the city how to listen." },
+        translatedFields: { body: "Harbor Teachers showed the city how to listen." },
+      }),
     );
   });
 
