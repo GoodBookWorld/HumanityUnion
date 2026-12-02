@@ -77,7 +77,7 @@ describe("Decision Session public traceability and publication date", () => {
     for (const locale of locales) {
       const web = readCatalog("apps/web/src/features/i18n/messages", locale);
       const api = readCatalog("apps/api/assets/packaged-web-ui-catalogs", locale);
-      assert.equal(web.size, 6867, locale);
+      assert.equal(web.size, 6909, locale);
       assert.equal(api.size, web.size, locale);
       for (const [key, value] of web) {
         assert.equal(api.get(key), value, `${locale} ${key}`);

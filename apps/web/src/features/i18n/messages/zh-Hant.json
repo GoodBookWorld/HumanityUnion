@@ -3419,6 +3419,19 @@
           "traceabilityPetitionClause": "、請願 v{petitionVersion}",
           "traceabilityRevisionClause": "、修訂（v{revisionVersion}）",
           "traceabilitySignatures": "。發布時的簽名統計 — 參與者 {participants}、成員 {members}、訪客 {visitors}。",
+          "outcomeSummaryLabel": "結果摘要",
+          "transparencyNoteLabel": "透明度說明",
+          "votingOutcomeSummaryLabel": "投票結果摘要",
+          "outcomeCancelled": "此集體決定已取消。未產生結果。",
+          "outcomeSupportedFinal": "以 {support} 票支持與 {doNotSupport} 票不支持獲得支持。棄權：{abstain}。",
+          "outcomeSupportedCurrent": "目前以 {support} 票支持與 {doNotSupport} 票不支持獲得支持。棄權：{abstain}。",
+          "outcomeNotSupportedFinal": "以 {doNotSupport} 票不支持與 {support} 票支持未獲支持。棄權：{abstain}。",
+          "outcomeNotSupportedCurrent": "目前以 {doNotSupport} 票不支持與 {support} 票支持未獲支持。棄權：{abstain}。",
+          "outcomeInconclusiveFinal": "尚無定論：{support} 票支持與 {doNotSupport} 票不支持。棄權：{abstain}。",
+          "outcomeInconclusiveCurrent": "目前尚無定論：{support} 票支持與 {doNotSupport} 票不支持。棄權：{abstain}。",
+          "transparencyExplanation": "已驗證與未驗證的計數僅供透明揭露。它們不會改變投票權重。",
+          "outcomeUnavailable": "結果已不再提供。",
+          "transparencyRetentionEnded": "公共選擇結果的暫時保留期間已結束。",
           "votingOpenNote": "投票進行中。以下為目前社群結果。",
           "votingClosedNote": "投票已結束。以下為最終社群結果。",
           "totalEffectiveVoters": "有效投票者總數：<count></count>",
@@ -4498,6 +4511,53 @@
       "official_response_package": "官方回應套件",
       "public_impact_report": "公共影響報告",
       "no_official_response_received": "未收到官方回應"
+    },
+    "publicCivicFields": {
+      "improvement_proposal": {
+        "targetSection": "目標章節",
+        "proposedChange": "提議的變更",
+        "rationale": "理由"
+      },
+      "initiative_revision": {
+        "changes": "變更"
+      },
+      "decision_session": {
+        "purpose": "目的",
+        "structuredContent": "結構化內容"
+      },
+      "implementation_commitment": {
+        "commitmentScope": "承諾範圍"
+      },
+      "implementation_tracking": {
+        "executionHistory": "執行紀錄"
+      },
+      "official_response": {
+        "responseReference": "回應參照"
+      },
+      "public_impact": {
+        "observedImpact": "觀察到的影響",
+        "affectedCommunity": "受影響的社群",
+        "evidenceSummary": "證據摘要",
+        "evidence": "證據"
+      },
+      "civic_archive": {
+        "implementationPeriod": "實施期間",
+        "initiativeSummary": "倡議摘要",
+        "civicChallenge": "公民挑戰",
+        "implementationStory": "實施經過",
+        "verifiedPublicImpact": "已驗證的公共影響",
+        "whatWorked": "有效的做法",
+        "whatDidNotWork": "無效的做法",
+        "recommendationsForFuture": "對未來的建議",
+        "transferableExperience": "可轉移的經驗",
+        "socialBenefits": "社會效益",
+        "environmentalBenefits": "環境效益",
+        "economicBenefits": "經濟效益",
+        "governanceBenefits": "治理效益",
+        "educationalBenefits": "教育效益",
+        "additionalObservations": "其他觀察",
+        "timeline": "時間軸"
+      }
     },
     "lifecycleRecordFields": {
       "title": "標題",

@@ -3419,6 +3419,19 @@
           "traceabilityPetitionClause": "، العريضة (الإصدار {petitionVersion})",
           "traceabilityRevisionClause": "، المراجعة (الإصدار {revisionVersion})",
           "traceabilitySignatures": ". إحصاءات التوقيع عند النشر — المشاركون {participants}، الأعضاء {members}، الزوار {visitors}.",
+          "outcomeSummaryLabel": "ملخص النتيجة",
+          "transparencyNoteLabel": "ملاحظة الشفافية",
+          "votingOutcomeSummaryLabel": "ملخص نتيجة التصويت",
+          "outcomeCancelled": "أُلغي هذا القرار الجماعي. لم تُنتج نتيجة.",
+          "outcomeSupportedFinal": "مدعوم بـ {support} صوت دعم و{doNotSupport} صوت عدم دعم. امتناع: {abstain}.",
+          "outcomeSupportedCurrent": "مدعوم حاليًا بـ {support} صوت دعم و{doNotSupport} صوت عدم دعم. امتناع: {abstain}.",
+          "outcomeNotSupportedFinal": "غير مدعوم بـ {doNotSupport} صوت عدم دعم و{support} صوت دعم. امتناع: {abstain}.",
+          "outcomeNotSupportedCurrent": "غير مدعوم حاليًا بـ {doNotSupport} صوت عدم دعم و{support} صوت دعم. امتناع: {abstain}.",
+          "outcomeInconclusiveFinal": "غير حاسم مع {support} دعم و{doNotSupport} صوت عدم دعم. امتناع: {abstain}.",
+          "outcomeInconclusiveCurrent": "غير حاسم حاليًا مع {support} دعم و{doNotSupport} صوت عدم دعم. امتناع: {abstain}.",
+          "transparencyExplanation": "تُعرض أعداد الأصوات الموثَّقة وغير الموثَّقة من أجل الشفافية. وهي لا تغيّر وزن الصوت.",
+          "outcomeUnavailable": "لم تعد النتائج متاحة.",
+          "transparencyRetentionEnded": "انتهت فترة الاحتفاظ المؤقتة بنتائج الاختيار العام.",
           "votingOpenNote": "التصويت مفتوح. هذه نتائج المجتمع الحالية.",
           "votingClosedNote": "التصويت مغلق. هذه نتائج المجتمع النهائية.",
           "totalEffectiveVoters": "إجمالي الناخبين الفعليين: <count></count>",
@@ -4498,6 +4511,53 @@
       "official_response_package": "حزمة الرد الرسمي",
       "public_impact_report": "تقرير الأثر العام",
       "no_official_response_received": "لم يُستلم رد رسمي"
+    },
+    "publicCivicFields": {
+      "improvement_proposal": {
+        "targetSection": "القسم المستهدف",
+        "proposedChange": "التغيير المقترح",
+        "rationale": "المبرر"
+      },
+      "initiative_revision": {
+        "changes": "التغييرات"
+      },
+      "decision_session": {
+        "purpose": "الغرض",
+        "structuredContent": "المحتوى المنظَّم"
+      },
+      "implementation_commitment": {
+        "commitmentScope": "نطاق الالتزام"
+      },
+      "implementation_tracking": {
+        "executionHistory": "سجل التنفيذ"
+      },
+      "official_response": {
+        "responseReference": "مرجع الرد"
+      },
+      "public_impact": {
+        "observedImpact": "الأثر المرصود",
+        "affectedCommunity": "المجتمع المتأثر",
+        "evidenceSummary": "ملخص الأدلة",
+        "evidence": "الأدلة"
+      },
+      "civic_archive": {
+        "implementationPeriod": "فترة التنفيذ",
+        "initiativeSummary": "ملخص المبادرة",
+        "civicChallenge": "التحدي المدني",
+        "implementationStory": "قصة التنفيذ",
+        "verifiedPublicImpact": "الأثر العام الموثَّق",
+        "whatWorked": "ما الذي نجح",
+        "whatDidNotWork": "ما الذي لم ينجح",
+        "recommendationsForFuture": "توصيات للمستقبل",
+        "transferableExperience": "خبرة قابلة للنقل",
+        "socialBenefits": "الفوائد الاجتماعية",
+        "environmentalBenefits": "الفوائد البيئية",
+        "economicBenefits": "الفوائد الاقتصادية",
+        "governanceBenefits": "فوائد الحوكمة",
+        "educationalBenefits": "الفوائد التعليمية",
+        "additionalObservations": "ملاحظات إضافية",
+        "timeline": "الجدول الزمني"
+      }
     },
     "lifecycleRecordFields": {
       "title": "العنوان",

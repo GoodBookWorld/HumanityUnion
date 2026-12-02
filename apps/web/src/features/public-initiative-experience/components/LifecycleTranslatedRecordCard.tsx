@@ -19,6 +19,11 @@ import type { ContentTranslationSourceKind, PublicInitiativeLifecycleRecordItem 
 import { DEFAULT_PLATFORM_LANGUAGE } from "@hu/types";
 
 import { CivicPublicTranslatedSection, PublicTranslatedFields } from "../../language";
+import { CollectiveDecisionSystemMessages } from "../../initiative-collective-decision-lifecycle/components/CollectiveDecisionSystemMessages";
+import {
+  collectiveDecisionOutcomeMessageKey,
+  collectiveDecisionOutcomeNeedsCounts,
+} from "../../initiative-collective-decision-lifecycle/collective-decision-system-messages";
 import { CIVIC_TRANSLATION_FIELD_META } from "../../language/civic-translation-field-meta";
 import {
   formatInitiativeExperienceDate,
@@ -174,6 +179,45 @@ function resolveRecordDetail(
   return record.detail;
 }
 
+function CollectiveDecisionCardOutcome({
+  record,
+}: {
+  record: PublicInitiativeLifecycleRecordItem;
+}) {
+  const t = useTranslations("initiativeExperience");
+  const outcome = record.systemOutcome;
+  if (!outcome) {
+    const canonical = record.summary?.trim() ?? "";
+    if (!canonical) {
+      return null;
+    }
+    return (
+      <p dir="auto" data-hu-system-message="collective-decision-outcome">
+        {canonical}
+      </p>
+    );
+  }
+  const counts = collectiveDecisionOutcomeNeedsCounts(outcome.code)
+    ? {
+        support: outcome.support,
+        doNotSupport: outcome.doNotSupport,
+        abstain: outcome.abstain,
+      }
+    : undefined;
+  const outcomeText = counts
+    ? t(collectiveDecisionOutcomeMessageKey(outcome.code, outcome.final), counts)
+    : t(collectiveDecisionOutcomeMessageKey(outcome.code, outcome.final));
+  return (
+    <CollectiveDecisionSystemMessages
+      outcomeLabel={t("author.collectiveDecision.public.outcomeSummaryLabel")}
+      outcomeText={outcomeText}
+      transparencyLabel=""
+      transparencyText=""
+      showTransparency={false}
+    />
+  );
+}
+
 export function LifecycleTranslatedRecordCard({
   record,
   suppressPublicLinks = false,
@@ -253,7 +297,6 @@ export function LifecycleTranslatedRecordCard({
       }
       if (sourceKind === "collective_decision") {
         fallbackFields.question = record.title;
-        fallbackFields.outcomeSummary = record.summary;
       }
     }
 
@@ -261,7 +304,7 @@ export function LifecycleTranslatedRecordCard({
       sourceKind === "decision_session"
         ? (["title", "purpose"] as const)
         : sourceKind === "collective_decision"
-          ? (["question", "outcomeSummary"] as const)
+          ? (["question"] as const)
           : sourceKind === "implementation_tracking"
             ? (["summary", "currentStage"] as const)
             : (["title", "summary"] as const);
@@ -275,6 +318,9 @@ export function LifecycleTranslatedRecordCard({
           fieldOrder={[...fieldOrder]}
           className="pie-record__translated"
         />
+        {sourceKind === "collective_decision" ? (
+          <CollectiveDecisionCardOutcome record={record} />
+        ) : null}
         {meta}
       </>
     );
@@ -333,7 +379,11 @@ export function LifecycleTranslatedRecordCard({
     body = (
       <>
         <CatalogOrCanonicalTitle record={record} />
-        {summaryLabel ? <p>{summaryLabel}</p> : null}
+        {record.systemOutcome ? (
+          <CollectiveDecisionCardOutcome record={record} />
+        ) : summaryLabel ? (
+          <p>{summaryLabel}</p>
+        ) : null}
         {meta}
       </>
     );

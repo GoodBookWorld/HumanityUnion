@@ -54,15 +54,18 @@ describe("Collective Decision public traceability", () => {
     assert.match(source, /petitionVersion: projection\.traceability\.petitionVersion/);
     assert.match(source, /revisionVersion: projection\.traceability\.revisionVersion/);
     assert.match(source, /participantSignatures/);
-    assert.match(source, /closedAt: new Date\(projection\.closedAt\)\.toLocaleString\(\)/);
-    assert.match(source, /closesAt: new Date\(projection\.closesAt\)\.toLocaleString\(\)/);
+    assert.match(source, /formatLifecycleDateTime\(locale, projection\.closedAt\)/);
+    assert.match(source, /formatLifecycleDateTime\(locale, projection\.closesAt\)/);
+    assert.doesNotMatch(source, /stableJsonForDisplay/);
+    assert.doesNotMatch(source, /projection\.outcomeSummary/);
+    assert.doesNotMatch(source, /projection\.transparencyNote/);
   });
 
   it("keeps version references in all ten WEB and API catalogs", () => {
     for (const locale of locales) {
       const web = readCatalog("apps/web/src/features/i18n/messages", locale);
       const api = readCatalog("apps/api/assets/packaged-web-ui-catalogs", locale);
-      assert.equal(web.size, 6867, locale);
+      assert.equal(web.size, 6909, locale);
       assert.equal(api.size, web.size, locale);
       for (const [key, value] of web) {
         assert.equal(api.get(key), value, `${locale} ${key}`);

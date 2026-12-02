@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { getLocale, getTranslations } from "next-intl/server";
 
 import { ProfileField } from "../../../../components/member/ProfileField";
 import { ProfileSection } from "../../../../components/member/ProfileSection";
@@ -12,10 +13,18 @@ import { OfficialResponsesPublicSection } from "../../../../features/official-re
 import { MembershipPlatformStatisticsSection } from "../../../../features/membership/components/MembershipPlatformStatisticsSection";
 import { listPublicInitiativeImplementationCommitmentsForDecision } from "../../../../features/initiative-implementation-commitment/api";
 import { getPetitionByCollectiveDecisionId } from "../../../../features/petition/api";
+import { CivicPublicTranslatedSection } from "../../../../features/language";
+import { formatLifecycleDateTime } from "../../../../features/language/format-lifecycle-date-time";
+import { CollectiveDecisionStructuredSections } from "../../../../features/initiative-collective-decision-lifecycle/components/CollectiveDecisionStructuredSections";
 import {
-  CivicPublicTranslatedSection,
-  stableJsonForDisplay,
-} from "../../../../features/language";
+  CollectiveDecisionSystemMessages,
+  collectiveDecisionOutcomeValues,
+} from "../../../../features/initiative-collective-decision-lifecycle/components/CollectiveDecisionSystemMessages";
+import {
+  collectiveDecisionOutcomeMessageKey,
+  collectiveDecisionTransparencyMessageKey,
+  type CollectiveDecisionSystemOutcomeCode,
+} from "../../../../features/initiative-collective-decision-lifecycle/collective-decision-system-messages";
 
 import "../public-collective-decision-page.css";
 
@@ -74,6 +83,19 @@ export default async function PublicCollectiveDecisionPage({
       implementationCommitments = [];
     }
 
+    const t = await getTranslations("initiativeExperience");
+    const locale = await getLocale();
+    const outcomeCode: CollectiveDecisionSystemOutcomeCode =
+      initiativeDecision.outcome?.outcome ?? "unavailable";
+    const outcomeFinal =
+      initiativeDecision.status === "closed" || initiativeDecision.status === "cancelled";
+    const outcomeCounts = collectiveDecisionOutcomeValues(outcomeCode, {
+      support: initiativeDecision.outcome?.support ?? initiativeDecision.statistics.supportCount,
+      doNotSupport:
+        initiativeDecision.outcome?.doNotSupport ?? initiativeDecision.statistics.doNotSupportCount,
+      abstain: initiativeDecision.outcome?.abstain ?? initiativeDecision.statistics.abstainCount,
+    });
+
     return (
       <main className="public-collective-decision-page">
         <header className="public-collective-decision-page__header">
@@ -87,28 +109,36 @@ export default async function PublicCollectiveDecisionPage({
             sourceRecordId={initiativeDecision.decisionId}
             fallbackFields={{
               question: initiativeDecision.question,
-              outcomeSummary: initiativeDecision.outcomeSummary,
-              transparencyNote: initiativeDecision.transparencyNote,
-              structuredContent: initiativeDecision.structuredContent
-                ? stableJsonForDisplay({
-                    title: initiativeDecision.structuredContent.title,
-                    decisionSummary: initiativeDecision.structuredContent.decisionSummary,
-                    approvedActions: initiativeDecision.structuredContent.approvedActions,
-                    rejectedAlternatives: initiativeDecision.structuredContent.rejectedAlternatives,
-                    responsibleRoles: initiativeDecision.structuredContent.responsibleRoles,
-                    implementationPriorities:
-                      initiativeDecision.structuredContent.implementationPriorities,
-                    implementationTimeline:
-                      initiativeDecision.structuredContent.implementationTimeline,
-                    decisionRationale: initiativeDecision.structuredContent.decisionRationale,
-                    decisionRisks: initiativeDecision.structuredContent.decisionRisks,
-                    successCriteria: initiativeDecision.structuredContent.successCriteria,
-                    requiredResources: initiativeDecision.structuredContent.requiredResources,
-                    supportingReferences: initiativeDecision.structuredContent.supportingReferences,
-                    votingOutcomeSummary:
-                      initiativeDecision.structuredContent.votingOutcomeSummary ?? "",
-                  })
-                : "",
+            }}
+            fieldOrder={["question"]}
+          />
+          <CollectiveDecisionSystemMessages
+            outcomeLabel={t("author.collectiveDecision.public.outcomeSummaryLabel")}
+            outcomeText={
+              outcomeCounts
+                ? t(collectiveDecisionOutcomeMessageKey(outcomeCode, outcomeFinal), outcomeCounts)
+                : t(collectiveDecisionOutcomeMessageKey(outcomeCode, outcomeFinal))
+            }
+            transparencyLabel={t("author.collectiveDecision.public.transparencyNoteLabel")}
+            transparencyText={t(collectiveDecisionTransparencyMessageKey(outcomeCode))}
+            showTransparency
+          />
+          <CollectiveDecisionStructuredSections
+            structured={initiativeDecision.structuredContent}
+            labels={{
+              title: t("author.collectiveDecision.fields.title"),
+              decisionSummary: t("author.collectiveDecision.fields.summary"),
+              approvedActions: t("author.collectiveDecision.sections.approvedActions"),
+              rejectedAlternatives: t("author.collectiveDecision.sections.rejectedAlternatives"),
+              roles: t("author.collectiveDecision.sections.roles"),
+              priorities: t("author.collectiveDecision.sections.priorities"),
+              timeline: t("author.collectiveDecision.sections.timeline"),
+              rationale: t("author.collectiveDecision.sections.rationale"),
+              risks: t("author.collectiveDecision.sections.risks"),
+              criteria: t("author.collectiveDecision.sections.criteria"),
+              requiredResources: t("author.collectiveDecision.sections.requiredResources"),
+              supportingReferences: t("author.collectiveDecision.sections.supportingReferences"),
+              votingOutcomeSummary: t("author.collectiveDecision.public.votingOutcomeSummaryLabel"),
             }}
           />
           <ProfileField label="Status" value={initiativeDecision.status} />
@@ -117,9 +147,15 @@ export default async function PublicCollectiveDecisionPage({
           {initiativeDecision.openedAt ? (
             <ProfileField label="Opened" value={formatDate(initiativeDecision.openedAt)} />
           ) : null}
-          <ProfileField label="Closes" value={formatDate(initiativeDecision.closesAt)} />
+          <ProfileField
+            label="Closes"
+            value={formatLifecycleDateTime(locale, initiativeDecision.closesAt) ?? "—"}
+          />
           {initiativeDecision.closedAt ? (
-            <ProfileField label="Closed" value={formatDate(initiativeDecision.closedAt)} />
+            <ProfileField
+              label="Closed"
+              value={formatLifecycleDateTime(locale, initiativeDecision.closedAt) ?? "—"}
+            />
           ) : null}
           {initiativeDecision.cancelledAt ? (
             <ProfileField label="Cancelled" value={formatDate(initiativeDecision.cancelledAt)} />

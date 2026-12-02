@@ -1113,6 +1113,7 @@ export type {
   PublicInitiativeExperienceHero,
   PublicInitiativeExperienceProjection,
   PublicInitiativeExperienceStageDefinition,
+  CollectiveDecisionLifecycleCardOutcome,
   PublicInitiativeLifecycleRecordItem,
   PublicInitiativeLifecycleStageContent,
   PublicInitiativeLifecycleStageNavItem,

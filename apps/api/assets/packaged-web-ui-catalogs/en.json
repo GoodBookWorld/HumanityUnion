@@ -3419,6 +3419,19 @@
           "traceabilityPetitionClause": ", Petition v{petitionVersion}",
           "traceabilityRevisionClause": ", Revision (v{revisionVersion})",
           "traceabilitySignatures": ". Signature statistics at publish — Participants {participants}, Members {members}, Visitors {visitors}.",
+          "outcomeSummaryLabel": "Outcome summary",
+          "transparencyNoteLabel": "Transparency note",
+          "votingOutcomeSummaryLabel": "Voting outcome summary",
+          "outcomeCancelled": "This collective decision was cancelled. No outcome was produced.",
+          "outcomeSupportedFinal": "Supported with {support} support vote(s) and {doNotSupport} do not support vote(s). Abstain: {abstain}.",
+          "outcomeSupportedCurrent": "Currently supported with {support} support vote(s) and {doNotSupport} do not support vote(s). Abstain: {abstain}.",
+          "outcomeNotSupportedFinal": "Not supported with {doNotSupport} do not support vote(s) and {support} support vote(s). Abstain: {abstain}.",
+          "outcomeNotSupportedCurrent": "Currently not supported with {doNotSupport} do not support vote(s) and {support} support vote(s). Abstain: {abstain}.",
+          "outcomeInconclusiveFinal": "Inconclusive with {support} support and {doNotSupport} do not support vote(s). Abstain: {abstain}.",
+          "outcomeInconclusiveCurrent": "Currently inconclusive with {support} support and {doNotSupport} do not support vote(s). Abstain: {abstain}.",
+          "transparencyExplanation": "Verified and unverified counts are shown for transparency. They do not change vote weight.",
+          "outcomeUnavailable": "Results no longer available.",
+          "transparencyRetentionEnded": "The temporary Public Choice results retention period has ended.",
           "votingOpenNote": "Voting is open. These are current community results.",
           "votingClosedNote": "Voting is closed. These are final community results.",
           "totalEffectiveVoters": "Total effective voters: <count></count>",
@@ -4502,6 +4515,53 @@
     "lifecycleRecordSummaries": {
       "published_proposals_count": "{count, plural, one {# published proposal} other {# published proposals}}",
       "no_official_response_received": "No official response received"
+    },
+    "publicCivicFields": {
+      "improvement_proposal": {
+        "targetSection": "Target section",
+        "proposedChange": "Proposed change",
+        "rationale": "Rationale"
+      },
+      "initiative_revision": {
+        "changes": "Changes"
+      },
+      "decision_session": {
+        "purpose": "Purpose",
+        "structuredContent": "Structured content"
+      },
+      "implementation_commitment": {
+        "commitmentScope": "Commitment scope"
+      },
+      "implementation_tracking": {
+        "executionHistory": "Execution history"
+      },
+      "official_response": {
+        "responseReference": "Response reference"
+      },
+      "public_impact": {
+        "observedImpact": "Observed impact",
+        "affectedCommunity": "Affected community",
+        "evidenceSummary": "Evidence summary",
+        "evidence": "Evidence"
+      },
+      "civic_archive": {
+        "implementationPeriod": "Implementation period",
+        "initiativeSummary": "Initiative summary",
+        "civicChallenge": "Civic challenge",
+        "implementationStory": "Implementation story",
+        "verifiedPublicImpact": "Verified public impact",
+        "whatWorked": "What worked",
+        "whatDidNotWork": "What did not work",
+        "recommendationsForFuture": "Recommendations for future",
+        "transferableExperience": "Transferable experience",
+        "socialBenefits": "Social benefits",
+        "environmentalBenefits": "Environmental benefits",
+        "economicBenefits": "Economic benefits",
+        "governanceBenefits": "Governance benefits",
+        "educationalBenefits": "Educational benefits",
+        "additionalObservations": "Additional observations",
+        "timeline": "Timeline"
+      }
     },
     "lifecycleRecordFields": {
       "title": "Title",

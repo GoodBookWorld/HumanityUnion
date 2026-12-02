@@ -3419,6 +3419,19 @@
           "traceabilityPetitionClause": ", Петиція v{petitionVersion}",
           "traceabilityRevisionClause": ", Редакція (v{revisionVersion})",
           "traceabilitySignatures": ". Статистика підписів на момент публікації — Учасники {participants}, Члени {members}, Відвідувачі {visitors}.",
+          "outcomeSummaryLabel": "Підсумок результату",
+          "transparencyNoteLabel": "Примітка про прозорість",
+          "votingOutcomeSummaryLabel": "Підсумок результату голосування",
+          "outcomeCancelled": "Це колективне рішення скасовано. Результат не було створено.",
+          "outcomeSupportedFinal": "Підтримано: {support} голос(ів) підтримки та {doNotSupport} голос(ів) непідтримки. Утрималися: {abstain}.",
+          "outcomeSupportedCurrent": "Наразі підтримано: {support} голос(ів) підтримки та {doNotSupport} голос(ів) непідтримки. Утрималися: {abstain}.",
+          "outcomeNotSupportedFinal": "Не підтримано: {doNotSupport} голос(ів) непідтримки та {support} голос(ів) підтримки. Утрималися: {abstain}.",
+          "outcomeNotSupportedCurrent": "Наразі не підтримано: {doNotSupport} голос(ів) непідтримки та {support} голос(ів) підтримки. Утрималися: {abstain}.",
+          "outcomeInconclusiveFinal": "Невизначено: {support} голосів підтримки та {doNotSupport} голосів непідтримки. Утрималися: {abstain}.",
+          "outcomeInconclusiveCurrent": "Наразі невизначено: {support} голосів підтримки та {doNotSupport} голосів непідтримки. Утрималися: {abstain}.",
+          "transparencyExplanation": "Кількості підтверджених і непідтверджених голосів показано для прозорості. Вони не змінюють вагу голосу.",
+          "outcomeUnavailable": "Результати більше недоступні.",
+          "transparencyRetentionEnded": "Тимчасовий період зберігання результатів Громадського вибору завершився.",
           "votingOpenNote": "Голосування відкрите. Це поточні результати спільноти.",
           "votingClosedNote": "Голосування закрите. Це підсумкові результати спільноти.",
           "totalEffectiveVoters": "Усього ефективних виборців: <count></count>",
@@ -4498,6 +4511,53 @@
       "official_response_package": "Пакет офіційних відповідей",
       "public_impact_report": "Звіт про громадський вплив",
       "no_official_response_received": "Офіційну відповідь не отримано"
+    },
+    "publicCivicFields": {
+      "improvement_proposal": {
+        "targetSection": "Цільовий розділ",
+        "proposedChange": "Запропонована зміна",
+        "rationale": "Обґрунтування"
+      },
+      "initiative_revision": {
+        "changes": "Зміни"
+      },
+      "decision_session": {
+        "purpose": "Мета",
+        "structuredContent": "Структурований вміст"
+      },
+      "implementation_commitment": {
+        "commitmentScope": "Обсяг зобов’язання"
+      },
+      "implementation_tracking": {
+        "executionHistory": "Історія виконання"
+      },
+      "official_response": {
+        "responseReference": "Посилання на відповідь"
+      },
+      "public_impact": {
+        "observedImpact": "Спостережуваний вплив",
+        "affectedCommunity": "Залучена спільнота",
+        "evidenceSummary": "Стислий виклад доказів",
+        "evidence": "Докази"
+      },
+      "civic_archive": {
+        "implementationPeriod": "Період впровадження",
+        "initiativeSummary": "Стислий виклад ініціативи",
+        "civicChallenge": "Громадський виклик",
+        "implementationStory": "Історія впровадження",
+        "verifiedPublicImpact": "Підтверджений громадський вплив",
+        "whatWorked": "Що спрацювало",
+        "whatDidNotWork": "Що не спрацювало",
+        "recommendationsForFuture": "Рекомендації на майбутнє",
+        "transferableExperience": "Досвід, який можна передати",
+        "socialBenefits": "Соціальні переваги",
+        "environmentalBenefits": "Екологічні переваги",
+        "economicBenefits": "Економічні переваги",
+        "governanceBenefits": "Переваги для врядування",
+        "educationalBenefits": "Освітні переваги",
+        "additionalObservations": "Додаткові спостереження",
+        "timeline": "Хронологія"
+      }
     },
     "lifecycleRecordFields": {
       "title": "Назва",

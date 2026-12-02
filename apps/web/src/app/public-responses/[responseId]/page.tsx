@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { getLocale } from "next-intl/server";
 
 import { ProfileField } from "../../../components/member/ProfileField";
 import { ProfileSection } from "../../../components/member/ProfileSection";
@@ -7,6 +8,7 @@ import { getPublicOfficialResponse } from "../../../features/official-response/a
 import { listPublicCivicAccountabilitiesForResponse } from "../../../features/civic-accountability/api";
 import { CivicAccountabilityPublicSection } from "../../../features/civic-accountability/components/CivicAccountabilityPublicSection";
 import { CivicPublicTranslatedSection } from "../../../features/language";
+import { formatOfficialResponseReceivedAt } from "../../../features/language/format-lifecycle-date-time";
 
 interface PublicOfficialResponsePageProps {
   params: Promise<{
@@ -34,6 +36,7 @@ export default async function PublicOfficialResponsePage({
   params,
 }: PublicOfficialResponsePageProps) {
   const { responseId } = await params;
+  const locale = await getLocale();
   const response = await getPublicOfficialResponse(responseId);
   const civicAccountability = response
     ? await listPublicCivicAccountabilitiesForResponse(responseId)
@@ -60,7 +63,10 @@ export default async function PublicOfficialResponsePage({
       <ProfileSection title="Official Response">
         <ProfileField label="Response number" value={response.responseNumber} />
         <ProfileField label="Response type" value={formatType(response.responseType)} />
-        <ProfileField label="Received" value={formatDate(response.receivedAt)} />
+        <ProfileField
+          label="Received"
+          value={formatOfficialResponseReceivedAt(locale, response.receivedAt) ?? "—"}
+        />
         <ProfileField label="Published" value={formatDate(response.publishedAt)} />
         <ProfileField
           label="Verification state"

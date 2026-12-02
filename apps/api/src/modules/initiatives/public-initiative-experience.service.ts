@@ -364,6 +364,21 @@ export async function buildStageRecords(
       titleCode: isPublicChoiceLifecycle ? "election_results" : undefined,
       sourceKind: isPublicChoiceLifecycle ? undefined : "collective_decision",
       summary: decision.outcomeSummary,
+      systemOutcome: decision.outcome
+        ? {
+            code: decision.outcome.outcome,
+            support: decision.outcome.support,
+            doNotSupport: decision.outcome.doNotSupport,
+            abstain: decision.outcome.abstain,
+            final: decision.status === "closed" || decision.status === "cancelled",
+          }
+        : {
+            code: "unavailable" as const,
+            support: 0,
+            doNotSupport: 0,
+            abstain: 0,
+            final: true,
+          },
       status: decision.status,
       statusCode: decision.status,
       updatedAt: decision.closedAt ?? decision.closesAt,

@@ -1280,6 +1280,19 @@
           "traceabilityPetitionClause": ", Petition v{petitionVersion}",
           "traceabilityRevisionClause": ", Revision (v{revisionVersion})",
           "traceabilitySignatures": ". Signaturstatistiken bei Veröffentlichung — Teilnehmer {participants}, Mitglieder {members}, Besucher {visitors}.",
+          "outcomeSummaryLabel": "Ergebniszusammenfassung",
+          "transparencyNoteLabel": "Hinweis zur Transparenz",
+          "votingOutcomeSummaryLabel": "Zusammenfassung des Abstimmungsergebnisses",
+          "outcomeCancelled": "Diese kollektive Entscheidung wurde abgebrochen. Es wurde kein Ergebnis erzeugt.",
+          "outcomeSupportedFinal": "Unterstützt mit {support} Stimme(n) dafür und {doNotSupport} Stimme(n) dagegen. Enthaltung: {abstain}.",
+          "outcomeSupportedCurrent": "Derzeit unterstützt mit {support} Stimme(n) dafür und {doNotSupport} Stimme(n) dagegen. Enthaltung: {abstain}.",
+          "outcomeNotSupportedFinal": "Nicht unterstützt mit {doNotSupport} Stimme(n) dagegen und {support} Stimme(n) dafür. Enthaltung: {abstain}.",
+          "outcomeNotSupportedCurrent": "Derzeit nicht unterstützt mit {doNotSupport} Stimme(n) dagegen und {support} Stimme(n) dafür. Enthaltung: {abstain}.",
+          "outcomeInconclusiveFinal": "Uneindeutig mit {support} Stimmen dafür und {doNotSupport} Stimmen dagegen. Enthaltung: {abstain}.",
+          "outcomeInconclusiveCurrent": "Derzeit uneindeutig mit {support} Stimmen dafür und {doNotSupport} Stimmen dagegen. Enthaltung: {abstain}.",
+          "transparencyExplanation": "Verifizierte und nicht verifizierte Zahlen werden zur Transparenz angezeigt. Sie ändern das Stimmgewicht nicht.",
+          "outcomeUnavailable": "Ergebnisse sind nicht mehr verfügbar.",
+          "transparencyRetentionEnded": "Der vorübergehende Aufbewahrungszeitraum der Public-Choice-Ergebnisse ist beendet.",
           "voteTotalsAria": "Gesamtstimmen",
           "votesMetric": "{count} Stimmen",
           "votesMetricAria": "{count} Stimmen, {percent}",
@@ -3426,6 +3439,53 @@
       "stage_public_impact_none_published": "Es wurden noch keine Aufzeichnungen zur öffentlichen Wirkung veröffentlicht.",
       "stage_revision_none_published": "Es wurden keine Revisionen veröffentlicht.",
       "stage_tracking_none_published": "Es wurden noch keine Datensätze zur Umsetzungsverfolgung veröffentlicht."
+    },
+    "publicCivicFields": {
+      "improvement_proposal": {
+        "targetSection": "Zielabschnitt",
+        "proposedChange": "Vorgeschlagene Änderung",
+        "rationale": "Begründung"
+      },
+      "initiative_revision": {
+        "changes": "Änderungen"
+      },
+      "decision_session": {
+        "purpose": "Zweck",
+        "structuredContent": "Strukturierter Inhalt"
+      },
+      "implementation_commitment": {
+        "commitmentScope": "Umfang der Verpflichtung"
+      },
+      "implementation_tracking": {
+        "executionHistory": "Umsetzungsverlauf"
+      },
+      "official_response": {
+        "responseReference": "Antwortreferenz"
+      },
+      "public_impact": {
+        "observedImpact": "Beobachtete Wirkung",
+        "affectedCommunity": "Betroffene Gemeinschaft",
+        "evidenceSummary": "Zusammenfassung der Nachweise",
+        "evidence": "Nachweise"
+      },
+      "civic_archive": {
+        "implementationPeriod": "Umsetzungszeitraum",
+        "initiativeSummary": "Zusammenfassung der Initiative",
+        "civicChallenge": "Gesellschaftliche Herausforderung",
+        "implementationStory": "Umsetzungsgeschichte",
+        "verifiedPublicImpact": "Nachgewiesene öffentliche Wirkung",
+        "whatWorked": "Was funktioniert hat",
+        "whatDidNotWork": "Was nicht funktioniert hat",
+        "recommendationsForFuture": "Empfehlungen für die Zukunft",
+        "transferableExperience": "Übertragbare Erfahrung",
+        "socialBenefits": "Soziale Vorteile",
+        "environmentalBenefits": "Umweltvorteile",
+        "economicBenefits": "Wirtschaftliche Vorteile",
+        "governanceBenefits": "Vorteile für die Steuerung",
+        "educationalBenefits": "Bildungsvorteile",
+        "additionalObservations": "Zusätzliche Beobachtungen",
+        "timeline": "Zeitverlauf"
+      }
     },
     "lifecycleRecordFields": {
       "summary": "Zusammenfassung",

@@ -26,32 +26,27 @@ import {
   resolveInitiativeDecisionVoteChoiceDisplayLabel,
   resolvePublicChoiceElectionVotingStatusDisplayLabel,
 } from "../../public-initiative-experience/initiative-experience-i18n";
-import { CivicPublicTranslatedSection, stableJsonForDisplay } from "../../language";
+import { CivicPublicTranslatedSection } from "../../language";
+import { formatLifecycleDateTime } from "../../language/format-lifecycle-date-time";
+import { useControlledLifecyclePreferredTermsLocale } from "../../language/components/useControlledLifecyclePreferredTermsLocale";
 
 import { InitiativeCollectiveDecisionBallotWidget } from "./InitiativeCollectiveDecisionBallotWidget";
+import { CollectiveDecisionStructuredSections } from "./CollectiveDecisionStructuredSections";
+import {
+  CollectiveDecisionSystemMessages,
+  collectiveDecisionOutcomeValues,
+} from "./CollectiveDecisionSystemMessages";
+import {
+  collectiveDecisionOutcomeMessageKey,
+  collectiveDecisionTransparencyMessageKey,
+  type CollectiveDecisionSystemOutcomeCode,
+} from "../collective-decision-system-messages";
 
 import "./initiative-collective-decision-stage-workspace.css";
 import "../../public-initiative-experience/public-initiative-experience.css";
 
 function readableVersion(version: number | null | undefined): version is number {
   return typeof version === "number" && Number.isInteger(version) && version >= 1;
-}
-
-function ListSection({ title, items }: { title: string; items: readonly string[] | undefined }) {
-  if (!items || items.length === 0) {
-    return null;
-  }
-
-  return (
-    <section className="icd-public__section">
-      <h3>{title}</h3>
-      <ul>
-        {items.map((item) => (
-          <li key={item}>{item}</li>
-        ))}
-      </ul>
-    </section>
-  );
 }
 
 function formatPercent(value: number): string {
@@ -72,6 +67,7 @@ export function InitiativeCollectiveDecisionPublicResult({
   isPreview = false,
 }: InitiativeCollectiveDecisionPublicResultProps) {
   const t = useTranslations("initiativeExperience");
+  const locale = useControlledLifecyclePreferredTermsLocale();
   const [projection, setProjection] = useState<PublicInitiativeCollectiveDecisionProjection | null>(
     null,
   );
@@ -248,6 +244,14 @@ export function InitiativeCollectiveDecisionPublicResult({
       : projection.status === "closed"
         ? t("author.collectiveDecision.public.resultsFinal")
         : t("author.collectiveDecision.public.resultsVoting");
+  const outcomeCode: CollectiveDecisionSystemOutcomeCode =
+    projection.outcome?.outcome ?? "unavailable";
+  const outcomeFinal = projection.status === "closed" || projection.status === "cancelled";
+  const outcomeCounts = collectiveDecisionOutcomeValues(outcomeCode, {
+    support: projection.outcome?.support ?? stats.supportCount,
+    doNotSupport: projection.outcome?.doNotSupport ?? stats.doNotSupportCount,
+    abstain: projection.outcome?.abstain ?? stats.abstainCount,
+  });
 
   return (
     <article className="icd-public" aria-label={t("author.collectiveDecision.public.aria")}>
@@ -260,83 +264,56 @@ export function InitiativeCollectiveDecisionPublicResult({
           sourceRecordId={projection.decisionId}
           fallbackFields={{
             question: projection.question,
-            outcomeSummary: projection.outcomeSummary ?? "",
-            transparencyNote: "",
-            structuredContent: structured
-              ? stableJsonForDisplay({
-                  title: structured.title,
-                  decisionSummary: structured.decisionSummary,
-                  approvedActions: structured.approvedActions,
-                  rejectedAlternatives: structured.rejectedAlternatives,
-                  responsibleRoles: structured.responsibleRoles,
-                  implementationPriorities: structured.implementationPriorities,
-                  implementationTimeline: structured.implementationTimeline,
-                })
-              : "",
           }}
+          fieldOrder={["question"]}
         />
         <p className="icd-public__meta">
           {projection.closedAt
             ? t("author.collectiveDecision.public.statusClosedMeta", {
                 status: statusLabel,
-                closedAt: new Date(projection.closedAt).toLocaleString(),
+                closedAt: formatLifecycleDateTime(locale, projection.closedAt) ?? "—",
                 steward: projection.stewardDisplayName,
               })
             : t("author.collectiveDecision.public.statusMeta", {
                 status: statusLabel,
-                closesAt: new Date(projection.closesAt).toLocaleString(),
+                closesAt: formatLifecycleDateTime(locale, projection.closesAt) ?? "—",
                 steward: projection.stewardDisplayName,
               })}
         </p>
       </section>
 
-      <ListSection
-        title={t("author.collectiveDecision.sections.approvedActions")}
-        items={structured?.approvedActions}
-      />
-      <ListSection
-        title={t("author.collectiveDecision.sections.rejectedAlternatives")}
-        items={structured?.rejectedAlternatives}
-      />
-      <ListSection
-        title={t("author.collectiveDecision.sections.roles")}
-        items={structured?.responsibleRoles}
-      />
-      <ListSection
-        title={t("author.collectiveDecision.sections.priorities")}
-        items={structured?.implementationPriorities}
-      />
-
-      {structured?.implementationTimeline ? (
-        <section className="icd-public__section">
-          <h3>{t("author.collectiveDecision.sections.timeline")}</h3>
-          <p>{structured.implementationTimeline}</p>
-        </section>
-      ) : null}
-
-      {structured?.decisionRationale ? (
-        <section className="icd-public__section">
-          <h3>{t("author.collectiveDecision.sections.rationale")}</h3>
-          <p>{structured.decisionRationale}</p>
-        </section>
-      ) : null}
-
-      <ListSection
-        title={t("author.collectiveDecision.sections.risks")}
-        items={structured?.decisionRisks}
-      />
-      <ListSection
-        title={t("author.collectiveDecision.sections.criteria")}
-        items={structured?.successCriteria}
-      />
-      <ListSection
-        title={t("author.collectiveDecision.sections.requiredResources")}
-        items={structured?.requiredResources}
+      <CollectiveDecisionStructuredSections
+        structured={structured}
+        labels={{
+          title: t("author.collectiveDecision.fields.title"),
+          decisionSummary: t("author.collectiveDecision.fields.summary"),
+          approvedActions: t("author.collectiveDecision.sections.approvedActions"),
+          rejectedAlternatives: t("author.collectiveDecision.sections.rejectedAlternatives"),
+          roles: t("author.collectiveDecision.sections.roles"),
+          priorities: t("author.collectiveDecision.sections.priorities"),
+          timeline: t("author.collectiveDecision.sections.timeline"),
+          rationale: t("author.collectiveDecision.sections.rationale"),
+          risks: t("author.collectiveDecision.sections.risks"),
+          criteria: t("author.collectiveDecision.sections.criteria"),
+          requiredResources: t("author.collectiveDecision.sections.requiredResources"),
+          supportingReferences: t("author.collectiveDecision.sections.supportingReferences"),
+          votingOutcomeSummary: t("author.collectiveDecision.public.votingOutcomeSummaryLabel"),
+        }}
       />
 
       <section className="icd-public__section">
         <h3>{standardResultsHeading}</h3>
-        <p>{projection.outcomeSummary}</p>
+        <CollectiveDecisionSystemMessages
+          outcomeLabel={t("author.collectiveDecision.public.outcomeSummaryLabel")}
+          outcomeText={
+            outcomeCounts
+              ? t(collectiveDecisionOutcomeMessageKey(outcomeCode, outcomeFinal), outcomeCounts)
+              : t(collectiveDecisionOutcomeMessageKey(outcomeCode, outcomeFinal))
+          }
+          transparencyLabel={t("author.collectiveDecision.public.transparencyNoteLabel")}
+          transparencyText={t(collectiveDecisionTransparencyMessageKey(outcomeCode))}
+          showTransparency
+        />
         <ul className="icd-public__stats" aria-label={t("author.collectiveDecision.public.voteTotalsAria")}>
           <li>
             {t("author.collectiveDecision.public.supportCount", {
@@ -371,7 +348,6 @@ export function InitiativeCollectiveDecisionPublicResult({
             })}
           </li>
         </ul>
-        <p className="icd-public__meta">{projection.transparencyNote}</p>
       </section>
 
       <InitiativeCollectiveDecisionBallotWidget
@@ -408,10 +384,6 @@ export function InitiativeCollectiveDecisionPublicResult({
         </section>
       ) : null}
 
-      <ListSection
-        title={t("author.collectiveDecision.sections.supportingReferences")}
-        items={structured?.supportingReferences}
-      />
     </article>
   );
 }

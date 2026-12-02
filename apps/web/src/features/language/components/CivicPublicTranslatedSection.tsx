@@ -5,25 +5,12 @@ import { useTranslations } from "next-intl";
 
 import { PublicTranslatedFields } from "./PublicTranslatedFields";
 import { CIVIC_TRANSLATION_FIELD_META } from "../civic-translation-field-meta";
+import {
+  OMIT_FROM_PUBLIC_TRANSLATED_FIELDS,
+  PUBLIC_FIELD_LABEL_KEYS,
+} from "../public-field-label-keys";
 
-/**
- * Public system headings. Author prose stays on Content Translation.
- * Keys already in the catalog are reused. approvedAction and currentStage
- * are the public labels that had no matching catalog entry.
- */
-const PUBLIC_FIELD_LABEL_KEYS: Partial<Record<string, Readonly<Record<string, string>>>> = {
-  implementation_commitment: {
-    title: "author.commitment.fields.title",
-    summary: "author.commitment.fields.summary",
-    approvedAction: "author.commitment.public.approvedAction",
-    priority: "author.commitment.fields.priority",
-  },
-  implementation_tracking: {
-    summary: "author.tracking.fields.summary",
-    approvedAction: "author.tracking.public.approvedAction",
-    currentStage: "author.tracking.public.currentStage",
-  },
-};
+export { OMIT_FROM_PUBLIC_TRANSLATED_FIELDS, PUBLIC_FIELD_LABEL_KEYS };
 
 type CivicWarmSourceKind = keyof typeof CIVIC_TRANSLATION_FIELD_META;
 
@@ -49,7 +36,8 @@ export function CivicPublicTranslatedSection({
 }: CivicPublicTranslatedSectionProps) {
   const t = useTranslations("initiativeExperience");
   const meta = CIVIC_TRANSLATION_FIELD_META[sourceKind];
-  const order = fieldOrder ?? [...meta.fieldOrder];
+  const omitted = new Set(OMIT_FROM_PUBLIC_TRANSLATED_FIELDS[sourceKind] ?? []);
+  const order = (fieldOrder ?? [...meta.fieldOrder]).filter((key) => !omitted.has(key));
   const catalogLabels = PUBLIC_FIELD_LABEL_KEYS[sourceKind];
   const fieldLabels = Object.fromEntries(
     order.map((key) => {

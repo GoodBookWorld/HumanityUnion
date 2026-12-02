@@ -93,6 +93,19 @@ export interface PublicInitiativeLifecycleStageNavItem {
   recordCount: number;
 }
 
+/**
+ * Presentation-only Collective Decision outcome for Lifecycle cards.
+ * Counts and the outcome code come from the existing public projection.
+ * The stored English summary stays on the record and is not rewritten.
+ */
+export interface CollectiveDecisionLifecycleCardOutcome {
+  code: "supported" | "not_supported" | "inconclusive" | "cancelled" | "unavailable";
+  support: number;
+  doNotSupport: number;
+  abstain: number;
+  final: boolean;
+}
+
 export interface PublicInitiativeLifecycleRecordItem {
   recordId: string;
   title: string;
@@ -127,6 +140,8 @@ export interface PublicInitiativeLifecycleRecordItem {
   publicHref?: string;
   authorDisplayName?: string;
   detail?: string;
+  /** WEB_UI outcome sentence. Present for Collective Decision cards. */
+  systemOutcome?: CollectiveDecisionLifecycleCardOutcome;
 }
 
 export interface PublicInitiativeLifecycleStageContent {

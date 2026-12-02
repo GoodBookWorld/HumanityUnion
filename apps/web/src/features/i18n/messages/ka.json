@@ -1280,6 +1280,19 @@
           "traceabilityPetitionClause": ", მონაცილე v{petitionVersion}",
           "traceabilityRevisionClause": ", რევიზია (v{revisionVersion})",
           "traceabilitySignatures": ". ხელმოწერების სტატისტიკა გამოქვეყნებისას — მონაწილეები {participants}, წევრები {members}, სტუმრები {visitors}.",
+          "outcomeSummaryLabel": "შედეგის შეჯამება",
+          "transparencyNoteLabel": "გამჭვირვალობის შენიშვნა",
+          "votingOutcomeSummaryLabel": "ხმის მიცემის შედეგის შეჯამება",
+          "outcomeCancelled": "ეს კოლექტიური გადაწყვეტილება გაუქმდა. შედეგი არ შექმნილა.",
+          "outcomeSupportedFinal": "მხარდაჭერილია {support} მხარდაჭერის ხმით და {doNotSupport} არმხარდაჭერის ხმით. თავშეკავება: {abstain}.",
+          "outcomeSupportedCurrent": "ამჟამად მხარდაჭერილია {support} მხარდაჭერის ხმით და {doNotSupport} არმხარდაჭერის ხმით. თავშეკავება: {abstain}.",
+          "outcomeNotSupportedFinal": "არ არის მხარდაჭერილი {doNotSupport} არმხარდაჭერის ხმით და {support} მხარდაჭერის ხმით. თავშეკავება: {abstain}.",
+          "outcomeNotSupportedCurrent": "ამჟამად არ არის მხარდაჭერილი {doNotSupport} არმხარდაჭერის ხმით და {support} მხარდაჭერის ხმით. თავშეკავება: {abstain}.",
+          "outcomeInconclusiveFinal": "არ არის განსაზღვრული: {support} მხარდაჭერა და {doNotSupport} არმხარდაჭერის ხმა. თავშეკავება: {abstain}.",
+          "outcomeInconclusiveCurrent": "ამჟამად არ არის განსაზღვრული: {support} მხარდაჭერა და {doNotSupport} არმხარდაჭერის ხმა. თავშეკავება: {abstain}.",
+          "transparencyExplanation": "დადასტურებული და დაუდასტურებელი რაოდენობა ნაჩვენებია გამჭვირვალობისთვის. ისინი არ ცვლის ხმის წონას.",
+          "outcomeUnavailable": "შედეგები აღარ არის ხელმისაწვდომი.",
+          "transparencyRetentionEnded": "საჯარო არჩევანის შედეგების დროებითი შენახვის ვადა ამოიწურა.",
           "voteTotalsAria": "ხმების ჯამები",
           "votesMetric": "{count} ხმა",
           "votesMetricAria": "{count} ხმა, {percent}",
@@ -3426,6 +3439,53 @@
       "stage_public_impact_none_published": "არცერთი საზოგადოებრივი გავლენის ჩანაწერი ჯერ არ გამოქვეყნებულა.",
       "stage_revision_none_published": "რევიზიები არ გამოქვეყნებულა.",
       "stage_tracking_none_published": "არცერთი განხორციელების მონიტორინგის ჩანაწერი ჯერ არ გამოქვეყნებულა."
+    },
+    "publicCivicFields": {
+      "improvement_proposal": {
+        "targetSection": "სამიზნე ნაწილი",
+        "proposedChange": "შემოთავაზებული ცვლილება",
+        "rationale": "დასაბუთება"
+      },
+      "initiative_revision": {
+        "changes": "ცვლილებები"
+      },
+      "decision_session": {
+        "purpose": "მიზანი",
+        "structuredContent": "სტრუქტურირებული შინაარსი"
+      },
+      "implementation_commitment": {
+        "commitmentScope": "ვალდებულების ფარგლები"
+      },
+      "implementation_tracking": {
+        "executionHistory": "შესრულების ისტორია"
+      },
+      "official_response": {
+        "responseReference": "პასუხის მითითება"
+      },
+      "public_impact": {
+        "observedImpact": "დაკვირვებული გავლენა",
+        "affectedCommunity": "დაზარალებული საზოგადოება",
+        "evidenceSummary": "მტკიცებულებების შეჯამება",
+        "evidence": "მტკიცებულებები"
+      },
+      "civic_archive": {
+        "implementationPeriod": "განხორციელების პერიოდი",
+        "initiativeSummary": "ინიციატივის შეჯამება",
+        "civicChallenge": "სამოქალაქო გამოწვევა",
+        "implementationStory": "განხორციელების ისტორია",
+        "verifiedPublicImpact": "დადასტურებული საჯარო გავლენა",
+        "whatWorked": "რა იმუშავა",
+        "whatDidNotWork": "რა არ იმუშავა",
+        "recommendationsForFuture": "რეკომენდაციები მომავლისთვის",
+        "transferableExperience": "გადაცემადი გამოცდილება",
+        "socialBenefits": "სოციალური სარგებელი",
+        "environmentalBenefits": "გარემოსდაცვითი სარგებელი",
+        "economicBenefits": "ეკონომიკური სარგებელი",
+        "governanceBenefits": "მმართველობის სარგებელი",
+        "educationalBenefits": "საგანმანათლებლო სარგებელი",
+        "additionalObservations": "დამატებითი დაკვირვებები",
+        "timeline": "ქრონოლოგია"
+      }
     },
     "lifecycleRecordFields": {
       "summary": "შეჯამება",

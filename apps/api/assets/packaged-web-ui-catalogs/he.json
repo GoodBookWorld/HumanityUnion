@@ -1280,6 +1280,19 @@
           "traceabilityPetitionClause": ", משתתף (ג{petitionVersion})",
           "traceabilityRevisionClause": ", גירסה חדשה (v{revisionVersion})",
           "traceabilitySignatures": ". סטטיסטיקות חתימות במועד הפרסום — מִשׁתַתֵפִים {participants}, חֲבֵרִים {members}, מבקרים {visitors}.",
+          "outcomeSummaryLabel": "סיכום התוצאה",
+          "transparencyNoteLabel": "הערת שקיפות",
+          "votingOutcomeSummaryLabel": "סיכום תוצאת ההצבעה",
+          "outcomeCancelled": "ההחלטה הקולקטיבית הזו בוטלה. לא הופקה תוצאה.",
+          "outcomeSupportedFinal": "נתמך עם {support} קולות תמיכה ו-{doNotSupport} קולות אי-תמיכה. נמנעים: {abstain}.",
+          "outcomeSupportedCurrent": "נתמך כרגע עם {support} קולות תמיכה ו-{doNotSupport} קולות אי-תמיכה. נמנעים: {abstain}.",
+          "outcomeNotSupportedFinal": "לא נתמך עם {doNotSupport} קולות אי-תמיכה ו-{support} קולות תמיכה. נמנעים: {abstain}.",
+          "outcomeNotSupportedCurrent": "לא נתמך כרגע עם {doNotSupport} קולות אי-תמיכה ו-{support} קולות תמיכה. נמנעים: {abstain}.",
+          "outcomeInconclusiveFinal": "לא חד-משמעי עם {support} תמיכה ו-{doNotSupport} קולות אי-תמיכה. נמנעים: {abstain}.",
+          "outcomeInconclusiveCurrent": "לא חד-משמעי כרגע עם {support} תמיכה ו-{doNotSupport} קולות אי-תמיכה. נמנעים: {abstain}.",
+          "transparencyExplanation": "ספירות מאומתות ולא מאומתות מוצגות לשם שקיפות. הן אינן משנות את משקל ההצבעה.",
+          "outcomeUnavailable": "התוצאות אינן זמינות עוד.",
+          "transparencyRetentionEnded": "תקופת השמירה הזמנית של תוצאות הבחירה הציבורית הסתיימה.",
           "voteTotalsAria": "סך כל הקולות",
           "votesMetric": "{count} קולות",
           "votesMetricAria": "{count} קולות, {percent}",
@@ -3426,6 +3439,53 @@
       "stage_public_impact_none_published": "טרם פורסמו תיעודי השפעה ציבורית כלשהם.",
       "stage_revision_none_published": "טרם פורסמו גירסאות חדשות כלשהן.",
       "stage_tracking_none_published": "טרם פורסמו רשומות מעקב אחר יישום כלשהן."
+    },
+    "publicCivicFields": {
+      "improvement_proposal": {
+        "targetSection": "סעיף יעד",
+        "proposedChange": "שינוי מוצע",
+        "rationale": "נימוק"
+      },
+      "initiative_revision": {
+        "changes": "שינויים"
+      },
+      "decision_session": {
+        "purpose": "מטרה",
+        "structuredContent": "תוכן מובנה"
+      },
+      "implementation_commitment": {
+        "commitmentScope": "היקף ההתחייבות"
+      },
+      "implementation_tracking": {
+        "executionHistory": "היסטוריית ביצוע"
+      },
+      "official_response": {
+        "responseReference": "סימוכין לתשובה"
+      },
+      "public_impact": {
+        "observedImpact": "השפעה שנצפתה",
+        "affectedCommunity": "קהילה מושפעת",
+        "evidenceSummary": "תקציר הראיות",
+        "evidence": "ראיות"
+      },
+      "civic_archive": {
+        "implementationPeriod": "תקופת יישום",
+        "initiativeSummary": "תקציר היוזמה",
+        "civicChallenge": "אתגר אזרחי",
+        "implementationStory": "סיפור היישום",
+        "verifiedPublicImpact": "השפעה ציבורית מאומתת",
+        "whatWorked": "מה עבד",
+        "whatDidNotWork": "מה לא עבד",
+        "recommendationsForFuture": "המלצות לעתיד",
+        "transferableExperience": "ניסיון שניתן להעביר",
+        "socialBenefits": "תועלות חברתיות",
+        "environmentalBenefits": "תועלות סביבתיות",
+        "economicBenefits": "תועלות כלכליות",
+        "governanceBenefits": "תועלות לממשל",
+        "educationalBenefits": "תועלות חינוכיות",
+        "additionalObservations": "תצפיות נוספות",
+        "timeline": "ציר זמן"
+      }
     },
     "lifecycleRecordFields": {
       "summary": "סיכום",

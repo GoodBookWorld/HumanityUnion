@@ -10,6 +10,8 @@ import type {
 
 import { getPublishedOfficialResponses } from "../api";
 import { CivicPublicTranslatedSection } from "../../language";
+import { formatOfficialResponseReceivedAt } from "../../language/format-lifecycle-date-time";
+import { useControlledLifecyclePreferredTermsLocale } from "../../language/components/useControlledLifecyclePreferredTermsLocale";
 
 import "./initiative-official-response-stage-workspace.css";
 
@@ -28,6 +30,7 @@ export function InitiativeOfficialResponsePublicResult({
   isPreview = false,
 }: InitiativeOfficialResponsePublicResultProps) {
   const t = useTranslations("initiativeExperience");
+  const locale = useControlledLifecyclePreferredTermsLocale();
   const [pkg, setPackage] = useState<InitiativeOfficialResponsePackage | null | undefined>(undefined);
   const [responses, setResponses] = useState<readonly InitiativeOfficialResponseRecord[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -147,7 +150,7 @@ export function InitiativeOfficialResponsePublicResult({
                 response.institution ||
                 response.organization ||
                 t("author.officialResponse.public.institutionFallback"),
-              date: response.receivedAt,
+              date: formatOfficialResponseReceivedAt(locale, response.receivedAt) ?? "—",
             })}
           </p>
           {response.documentIds.length > 0 || response.links.length > 0 ? (

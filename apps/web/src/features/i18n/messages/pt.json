@@ -1280,6 +1280,19 @@
           "traceabilityPetitionClause": ", Petição v{petitionVersion}",
           "traceabilityRevisionClause": ", Revisão (v{revisionVersion})",
           "traceabilitySignatures": ". Estatísticas de assinatura na publicação — Participantes {participants}, Membros {members}, Visitantes {visitors}.",
+          "outcomeSummaryLabel": "Resumo do resultado",
+          "transparencyNoteLabel": "Nota de transparência",
+          "votingOutcomeSummaryLabel": "Resumo do resultado da votação",
+          "outcomeCancelled": "Esta decisão coletiva foi cancelada. Nenhum resultado foi produzido.",
+          "outcomeSupportedFinal": "Apoiada com {support} voto(s) a favor e {doNotSupport} voto(s) contra. Abstenção: {abstain}.",
+          "outcomeSupportedCurrent": "Atualmente apoiada com {support} voto(s) a favor e {doNotSupport} voto(s) contra. Abstenção: {abstain}.",
+          "outcomeNotSupportedFinal": "Não apoiada com {doNotSupport} voto(s) contra e {support} voto(s) a favor. Abstenção: {abstain}.",
+          "outcomeNotSupportedCurrent": "Atualmente não apoiada com {doNotSupport} voto(s) contra e {support} voto(s) a favor. Abstenção: {abstain}.",
+          "outcomeInconclusiveFinal": "Inconclusiva com {support} votos a favor e {doNotSupport} voto(s) contra. Abstenção: {abstain}.",
+          "outcomeInconclusiveCurrent": "Atualmente inconclusiva com {support} votos a favor e {doNotSupport} voto(s) contra. Abstenção: {abstain}.",
+          "transparencyExplanation": "As contagens verificadas e não verificadas são mostradas para transparência. Elas não alteram o peso do voto.",
+          "outcomeUnavailable": "Os resultados não estão mais disponíveis.",
+          "transparencyRetentionEnded": "O período temporário de retenção dos resultados da Escolha pública terminou.",
           "voteTotalsAria": "Totais de votos",
           "votesMetric": "{count} votos",
           "votesMetricAria": "{count} votos, {percent}",
@@ -3426,6 +3439,53 @@
       "stage_public_impact_none_published": "Nenhum registro de impacto público foi publicado ainda.",
       "stage_revision_none_published": "Nenhuma revisão foi publicada.",
       "stage_tracking_none_published": "Nenhum registro de acompanhamento da implementação foi publicado ainda."
+    },
+    "publicCivicFields": {
+      "improvement_proposal": {
+        "targetSection": "Seção alvo",
+        "proposedChange": "Alteração proposta",
+        "rationale": "Fundamentação"
+      },
+      "initiative_revision": {
+        "changes": "Alterações"
+      },
+      "decision_session": {
+        "purpose": "Finalidade",
+        "structuredContent": "Conteúdo estruturado"
+      },
+      "implementation_commitment": {
+        "commitmentScope": "Escopo do compromisso"
+      },
+      "implementation_tracking": {
+        "executionHistory": "Histórico de execução"
+      },
+      "official_response": {
+        "responseReference": "Referência da resposta"
+      },
+      "public_impact": {
+        "observedImpact": "Impacto observado",
+        "affectedCommunity": "Comunidade afetada",
+        "evidenceSummary": "Resumo das evidências",
+        "evidence": "Evidências"
+      },
+      "civic_archive": {
+        "implementationPeriod": "Período de implementação",
+        "initiativeSummary": "Resumo da iniciativa",
+        "civicChallenge": "Desafio cívico",
+        "implementationStory": "Relato da implementação",
+        "verifiedPublicImpact": "Impacto público verificado",
+        "whatWorked": "O que funcionou",
+        "whatDidNotWork": "O que não funcionou",
+        "recommendationsForFuture": "Recomendações para o futuro",
+        "transferableExperience": "Experiência transferível",
+        "socialBenefits": "Benefícios sociais",
+        "environmentalBenefits": "Benefícios ambientais",
+        "economicBenefits": "Benefícios econômicos",
+        "governanceBenefits": "Benefícios de governança",
+        "educationalBenefits": "Benefícios educacionais",
+        "additionalObservations": "Observações adicionais",
+        "timeline": "Linha do tempo"
+      }
     },
     "lifecycleRecordFields": {
       "summary": "Resumo",
