@@ -5865,6 +5865,8 @@
     "viewInitiative": "查看倡議 →",
     "updated": "更新於 {date}",
     "likesDislikes": "{likes} 個讚 · {dislikes} 個倒讚",
+    "supporters": "{count, plural, other {# 位支持者}}",
+    "publishedOn": "發布於 {date}",
     "shareAria": "分享倡議：{title}",
     "viewAria": "查看倡議：{title}",
     "placeholder": {

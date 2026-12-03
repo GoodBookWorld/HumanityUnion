@@ -6599,6 +6599,8 @@
   },
   "publicInitiativeMiniCard": {
     "likesDislikes": "{likes} მოწონება · {dislikes} არ მოწონება",
+    "supporters": "{count, plural, one {# მხარდამჭერი} other {# მხარდამჭერი}}",
+    "publishedOn": "გამოქვეყნდა {date}",
     "placeholder": {
       "ariaLabel": "ინინიციატივის სლოტი ელოდება გამოქვეყნებას {slotNumber}",
       "meta": "მოცულობა დაჯავშნილია მომავალი სამოქალაქო სამუშაოსთვის",

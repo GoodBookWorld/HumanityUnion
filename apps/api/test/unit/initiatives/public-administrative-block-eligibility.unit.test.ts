@@ -2,6 +2,7 @@
  * HU-INIT-04A — ordinary-public Initiative eligibility includes the administrative block.
  * Block and unblock commands themselves are unchanged: they only flip the flag.
  */
+process.env.NODE_ENV = "test";
 process.env.NODE_TEST_ENV = "true";
 process.env.INITIATIVE_PERSISTENCE = "memory";
 delete process.env.MONGODB_URI;
@@ -17,6 +18,7 @@ import express from "express";
 import type { BlogPost, Initiative } from "@hu/types";
 
 import type { GlobalSearchIndexEntry } from "../../../src/modules/global-search/global-search.types.js";
+import { setAuthUserLookupOverrideForTests } from "../../../src/modules/auth/auth-active-account-gate.js";
 import { createAccessToken } from "../../../src/modules/auth/auth-tokens.js";
 import { isBlogPostPubliclyDeliverable } from "../../../src/modules/blog/blog-publication-delivery.service.js";
 import { COMMUNITY_SIMILARITY_ALGORITHM_VERSION } from "../../../src/modules/community-intelligence/community-intelligence.constants.js";
@@ -342,6 +344,9 @@ describe("HU-INIT-04A ordinary-public eligibility", () => {
     app.use("/public/initiatives", publicInitiativeExperienceRouter);
     app.use("/public/initiatives", publicChoiceCandidateRouter);
     app.use("/public/initiatives", publicChoiceResultsRetentionRouter);
+    setAuthUserLookupOverrideForTests(
+      async (userId: string) => ({ id: userId, userId, status: "active" }) as never,
+    );
     const server: Server = createServer(app);
     await new Promise<void>((resolve) => {
       server.listen(0, "127.0.0.1", () => resolve());
@@ -421,6 +426,7 @@ describe("HU-INIT-04A ordinary-public eligibility", () => {
       assert.match(openRoster.text, /HU04C Open Candidate/);
       assert.equal(openRoster.text.includes(blockedCandidate), false);
     } finally {
+      setAuthUserLookupOverrideForTests(null);
       await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));
       });

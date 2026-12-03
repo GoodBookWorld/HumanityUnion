@@ -123,6 +123,12 @@ export interface Initiative {
   stewardId: MemberId;
   createdAt: string;
   updatedAt: string;
+  /**
+   * Server-assigned instant of the first successful transition to
+   * `lifecyclePhase: "projected"`. Absent on drafts and on publications
+   * that never completed projection. Later edits must not change it.
+   */
+  firstPublishedAt?: string;
   title: InitiativeTitle;
   description: InitiativeDescription;
   status: InitiativeStatus;

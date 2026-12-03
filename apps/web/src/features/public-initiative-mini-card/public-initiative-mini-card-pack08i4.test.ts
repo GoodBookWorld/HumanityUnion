@@ -32,6 +32,8 @@ const MINI_CARD_CHROME_KEYS = [
   "publicInitiativeMiniCard.viewInitiative",
   "publicInitiativeMiniCard.updated",
   "publicInitiativeMiniCard.likesDislikes",
+  "publicInitiativeMiniCard.supporters",
+  "publicInitiativeMiniCard.publishedOn",
   "publicInitiativeMiniCard.shareAria",
   "publicInitiativeMiniCard.viewAria",
   "publicInitiativeMiniCard.placeholder.title",
@@ -67,14 +69,18 @@ describe("Pack 08I.4 — PublicInitiativeMiniCard translation boundary", () => {
     const resolver = readWeb(
       "features/public-initiative-mini-card/resolve-initiative-card-presentation.ts",
     );
-    assert.match(card, /usePublicContentReadingContext/);
     assert.match(card, /useInitiativeCardTitlePresentation/);
     assert.match(card, /initiativeId:\s*initiative\.initiativeId/);
-    assert.match(card, /readingContext/);
+    assert.match(card, /canonicalTitle:\s*initiative\.title/);
+    const presentation = readWeb(
+      "features/public-initiative-experience/use-initiative-public-presentation.ts",
+    );
+    assert.match(presentation, /usePublicContentReadingContext/);
+    assert.match(presentation, /readingContext/);
     assert.match(resolver, /resolveTranslatedContent/);
     assert.match(resolver, /sourceKind:\s*"initiative"/);
     assert.match(resolver, /generateContentTranslation/);
-    assert.match(resolver, /translationPreference === "preferred"/);
+    assert.match(resolver, /resolvePublicContentTranslationDisplay/);
     assert.match(resolver, /presentationMode === "original"/);
     assert.match(resolver, /pickTranslatedField\(resolved,\s*"title"/);
     assert.match(resolver, /pickTranslatedField\(resolved,\s*"description"/);
@@ -110,15 +116,15 @@ describe("Pack 08I.4 — PublicInitiativeMiniCard translation boundary", () => {
     }
   });
 
-  it("does not hard-code View Initiative chrome in the component", () => {
+  it("uses the overlay translations and does not hard-code the previous body", () => {
     const card = readWeb("features/public-initiative-mini-card/PublicInitiativeMiniCard.tsx");
     assert.match(card, /useTranslations\("publicInitiativeMiniCard"\)/);
-    assert.match(card, /t\("viewInitiative"\)/);
+    assert.match(card, /t\("supporters"/);
+    assert.match(card, /t\("publishedOn"/);
+    assert.match(card, /t\("shareAria"/);
     assert.doesNotMatch(card, /View Initiative/);
     assert.doesNotMatch(card, /Updated \{/);
-    assert.match(card, /t\("updated"/);
-    assert.match(card, /t\("likesDislikes"/);
-    assert.match(card, /t\("shareAria"/);
+    assert.doesNotMatch(card, /t\("updated"|t\("likesDislikes"|t\("viewInitiative"\)/);
     assert.doesNotMatch(card, /aria-label=\{t\("viewAria"/);
   });
 });

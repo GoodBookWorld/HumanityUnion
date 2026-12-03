@@ -10,6 +10,7 @@ import {
 
 import { formatPublicGeography } from "../../shared/format-public-geography.js";
 import { isInitiativeEligibleForPublicProjection } from "./initiative-public-projection.access.js";
+import { resolveFirstPublishedAt } from "./resolve-first-published-at.js";
 
 export const WORLD_INITIATIVES_DEFAULT_LIMIT = 18;
 const WORLD_INITIATIVES_MAX_LIMIT = 18;
@@ -67,6 +68,7 @@ export function toWorldInitiativeCardProjection(
       : initiative.metadata.activityArea;
 
   const metadata = initiative.metadata;
+  const firstPublishedAt = resolveFirstPublishedAt(initiative);
 
   return {
     initiativeId: initiative.initiativeId,
@@ -90,6 +92,7 @@ export function toWorldInitiativeCardProjection(
     currentStageLabel: formatPublicStatus(initiative.status),
     publicInitiativeHref: buildPublicInitiativeHref(initiative.initiativeId),
     publishedAt: initiative.updatedAt,
+    ...(firstPublishedAt ? { firstPublishedAt } : {}),
   };
 }
 

@@ -69,9 +69,9 @@ describe("Pack 08I.12 — Compact Initiative cards (no description)", () => {
     }
 
     assert.match(mini, /public-initiative-mini-card__title/);
-    assert.match(mini, /public-initiative-mini-card__badge-row/);
-    assert.match(mini, /public-initiative-mini-card__meta/);
-    assert.match(mini, /public-initiative-mini-card__cta/);
+    assert.match(mini, /public-initiative-mini-card__divider/);
+    assert.match(mini, /public-initiative-mini-card__row/);
+    assert.doesNotMatch(mini, /public-initiative-mini-card__badge-row|public-initiative-mini-card__cta/);
   });
 });
 

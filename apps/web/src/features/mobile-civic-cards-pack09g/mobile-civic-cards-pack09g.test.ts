@@ -16,16 +16,12 @@ function readWeb(relativePath: string): string {
 }
 
 describe("Mobile Civic Cards Pack 09G — Standard Initiative mini card", () => {
-  it("hides PublicInitiativeMiniCard summary on mobile; keeps Share outside Link", () => {
+  it("keeps the mini card at 16:9 with Share outside the Link", () => {
     const css = readWeb("features/public-initiative-mini-card/public-initiative-mini-card.css");
     const card = readWeb("features/public-initiative-mini-card/PublicInitiativeMiniCard.tsx");
-    assert.match(css, /Pack 09G/);
-    assert.match(css, /@media \(max-width:\s*767px\)/);
-    assert.match(
-      css,
-      /@media \(max-width:\s*767px\)[\s\S]*\.public-initiative-mini-card__summary\s*\{\s*display:\s*none/,
-    );
-    assert.match(card, /public-initiative-mini-card__summary/);
+    assert.match(css, /aspect-ratio:\s*16 \/ 9/);
+    assert.match(css, /object-fit:\s*cover/);
+    assert.doesNotMatch(card, /public-initiative-mini-card__summary/);
     assert.match(card, /CivicShareButton/);
     assert.match(card, /public-initiative-mini-card__share/);
     const shareIdx = card.indexOf("public-initiative-mini-card__share");
@@ -33,12 +29,13 @@ describe("Mobile Civic Cards Pack 09G — Standard Initiative mini card", () => 
     assert.ok(shareIdx > 0 && linkIdx > shareIdx);
   });
 
-  it("keeps desktop summary rule and does not remove summary from markup", () => {
+  it("clamps the title visually and does not render a summary body", () => {
     const css = readWeb("features/public-initiative-mini-card/public-initiative-mini-card.css");
     const card = readWeb("features/public-initiative-mini-card/PublicInitiativeMiniCard.tsx");
-    assert.match(css, /\.public-initiative-mini-card__summary\s*\{[^}]*-webkit-line-clamp:\s*2/);
-    assert.match(card, /initiative\.summary/);
-    assert.match(card, /public-initiative-mini-card__summary/);
+    assert.match(css, /\.public-initiative-mini-card__title\s*\{[^}]*-webkit-line-clamp:\s*2/s);
+    assert.match(card, /displayTitle/);
+    assert.match(card, /canonicalSummary: initiative\.summary/);
+    assert.doesNotMatch(card, /\{initiative\.summary\}|public-initiative-mini-card__summary/);
   });
 });
 

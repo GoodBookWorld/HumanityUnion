@@ -505,17 +505,16 @@ export function publishInitiative(identity: RequestIdentity, initiativeId: strin
     throw new Error("Projection generation is not allowed from the current lifecycle phase.");
   }
 
-  const projectedTimeline = [
-    ...published.timeline,
-    createTimelineEvent("initiative_projected", {
-      lifecyclePhase: "projected",
-      projectedAt: publishedAt,
-    }),
-  ];
+  const projectedEvent = createTimelineEvent("initiative_projected", {
+    lifecyclePhase: "projected",
+    projectedAt: publishedAt,
+  });
+  const projectedTimeline = [...published.timeline, projectedEvent];
 
   const projected = updateInitiative(initiativeId, {
     lifecyclePhase: "projected",
     timeline: projectedTimeline,
+    firstPublishedAt: projectedEvent.timestamp,
   });
 
   if (!projected) {

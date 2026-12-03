@@ -6,7 +6,9 @@ import { isMongoPersistenceMode } from "../../../config/production-persistence-c
 import {
   createEmptyInitiativePersistenceSnapshot,
   type InitiativePersistenceAdapter,
+  type InitiativePersistenceSnapshot,
 } from "./initiative-persistence.types.js";
+import { replaceInitiativesPreservingFirstPublishedAt } from "./replace-initiatives-preserving-first-published-at.js";
 
 const handles = createMongoSnapshotPersistence({
   createEmpty: createEmptyInitiativePersistenceSnapshot,
@@ -21,6 +23,11 @@ const handles = createMongoSnapshotPersistence({
       }),
     },
   ],
+  persistSnapshot: async (snapshot: InitiativePersistenceSnapshot) => {
+    await replaceInitiativesPreservingFirstPublishedAt(
+      snapshot.initiatives as unknown as Record<string, object>,
+    );
+  },
 });
 
 export function createMongoInitiativePersistenceAdapter(): InitiativePersistenceAdapter {

@@ -10,14 +10,8 @@ import {
   CivicShareButton,
 } from "../civic-share";
 import { InitiativeImage } from "../initiatives/components/InitiativeImage";
-import {
-  formatInitiativeExperienceDate,
-  resolveActivityAreaDisplayLabel,
-} from "../public-initiative-experience/initiative-experience-i18n";
+import { formatInitiativeExperienceDate } from "../public-initiative-experience/initiative-experience-i18n";
 import { useInitiativeCardTitlePresentation } from "../public-initiative-experience/use-initiative-public-presentation";
-import { WorkspaceStatusBadge } from "../initiative-workspace-ux/components/WorkspaceStatusBadge";
-
-import { resolveInitiativeCardBadgeLabel } from "./resolve-initiative-card-semantic-labels";
 
 import "./public-initiative-mini-card.css";
 
@@ -31,11 +25,14 @@ export function resolvePublicInitiativeHref(initiative: WorldInitiativeCardProje
   );
 }
 
+function MetaIcon({ src }: { src: string }) {
+  return (
+    <img alt="" aria-hidden="true" className="public-initiative-mini-card__icon" src={src} />
+  );
+}
+
 /**
- * Share Fix 01 — Share lives outside the navigation Link so the civic
- * popover never competes with card navigation or nested-interactive quirks.
- * Pack 08I.11 — status badge via shared semantic labels (never stages.Proposal).
- * Pack 08I.14A — title from shared Initiative presentation owner (interface locale).
+ * Share stays outside the initiative link. The card itself is the link.
  */
 export function PublicInitiativeMiniCard({
   initiative,
@@ -43,28 +40,25 @@ export function PublicInitiativeMiniCard({
   initiative: WorldInitiativeCardProjection;
 }) {
   const t = useTranslations("publicInitiativeMiniCard");
-  const tExperience = useTranslations("initiativeExperience");
   const locale = useLocale();
   const displayTitle = useInitiativeCardTitlePresentation({
     initiativeId: initiative.initiativeId,
     canonicalTitle: initiative.title,
     canonicalSummary: initiative.summary,
   });
-
   const href = resolvePublicInitiativeHref(initiative);
-  const activityAreaLabel = resolveActivityAreaDisplayLabel(initiative.activityArea, tExperience);
-  const statusLabel = resolveInitiativeCardBadgeLabel({
-    publicStatus: initiative.publicStatus,
-    currentStageLabel: initiative.currentStageLabel,
-    messagesOrT: tExperience,
-  });
-  const updatedDate = formatInitiativeExperienceDate(locale, initiative.publishedAt, {
-    month: "short",
-  });
+  const publishedLabel = initiative.firstPublishedAt
+    ? formatInitiativeExperienceDate(locale, initiative.firstPublishedAt, { month: "short" })
+    : "";
+  const supportTotal = initiative.supportSummary?.likes;
+  const showSupport = typeof supportTotal === "number" && Number.isFinite(supportTotal);
 
   return (
     <article className="public-initiative-mini-card">
-      <div className="public-initiative-mini-card__share">
+      <div
+        className="public-initiative-mini-card__share"
+        onClick={(event) => event.stopPropagation()}
+      >
         <CivicShareButton
           compact
           stopPropagation
@@ -80,51 +74,31 @@ export function PublicInitiativeMiniCard({
         <div className="public-initiative-mini-card__media" aria-hidden="true">
           <MiniCardImage title={displayTitle} imageUrl={initiative.imageUrl} />
         </div>
-        <div className="public-initiative-mini-card__body">
+        <div className="public-initiative-mini-card__overlay">
           <h3 className="public-initiative-mini-card__title">{displayTitle}</h3>
-          {statusLabel ? (
-            <div className="public-initiative-mini-card__badge-row">
-              <WorkspaceStatusBadge
-                status={initiative.publicStatus || "neutral"}
-                variant="neutral"
-                label={statusLabel}
-              />
-            </div>
-          ) : null}
-          <dl className="public-initiative-mini-card__meta">
-            <div className="public-initiative-mini-card__meta-field">
-              <dt className="public-initiative-mini-card__meta-label">
-                {tExperience("hero.activityArea")}
-              </dt>
-              <dd className="public-initiative-mini-card__meta-value">{activityAreaLabel}</dd>
-            </div>
-            {initiative.geographyLabel ? (
-              <div className="public-initiative-mini-card__meta-field">
-                <dt className="public-initiative-mini-card__meta-label">
-                  {tExperience("hero.geography")}
-                </dt>
-                <dd className="public-initiative-mini-card__meta-value">
-                  {initiative.geographyLabel}
-                </dd>
-              </div>
-            ) : null}
-          </dl>
-          <div className="public-initiative-mini-card__footer">
-            <span className="public-initiative-mini-card__date">
-              {t("updated", { date: updatedDate })}
-            </span>
-            {initiative.supportSummary ? (
-              <span className="public-initiative-mini-card__support">
-                {t("likesDislikes", {
-                  likes: initiative.supportSummary.likes,
-                  dislikes: initiative.supportSummary.dislikes,
-                })}
+          <span aria-hidden="true" className="public-initiative-mini-card__divider" />
+          <div className="public-initiative-mini-card__row">
+            {showSupport ? (
+              <span className="public-initiative-mini-card__group">
+                <MetaIcon src="/icons/workspace/people.svg" />
+                <span>{t("supporters", { count: supportTotal })}</span>
               </span>
             ) : null}
+            {publishedLabel ? (
+              <span className="public-initiative-mini-card__group">
+                <MetaIcon src="/icons/workspace/date.svg" />
+                <time
+                  aria-label={t("publishedOn", { date: publishedLabel })}
+                  dateTime={initiative.firstPublishedAt}
+                >
+                  {publishedLabel}
+                </time>
+              </span>
+            ) : null}
+            <span aria-hidden="true" className="public-initiative-mini-card__arrow">
+              <MetaIcon src="/icons/workspace/arrow.svg" />
+            </span>
           </div>
-          <span className="public-initiative-mini-card__cta" aria-hidden="true">
-            {t("viewInitiative")}
-          </span>
         </div>
       </Link>
     </article>
@@ -133,7 +107,14 @@ export function PublicInitiativeMiniCard({
 
 function MiniCardImage({ title, imageUrl }: { title: string; imageUrl?: string }) {
   if (imageUrl) {
-    return <InitiativeImage title={title} imageUrl={imageUrl} decorative />;
+    return (
+      <InitiativeImage
+        className="public-initiative-mini-card__image"
+        decorative
+        imageUrl={imageUrl}
+        title={title}
+      />
+    );
   }
 
   return (
@@ -141,6 +122,7 @@ function MiniCardImage({ title, imageUrl }: { title: string; imageUrl?: string }
       src={PUBLIC_INITIATIVE_MINI_CARD_FALLBACK_IMAGE}
       alt=""
       aria-hidden="true"
+      className="public-initiative-mini-card__image"
       width={320}
       height={180}
       loading="lazy"
@@ -160,10 +142,10 @@ export function PublicInitiativeMiniCardPlaceholder({ slotNumber }: { slotNumber
       className="public-initiative-mini-card public-initiative-mini-card--placeholder"
       aria-label={t("placeholder.ariaLabel", { slotNumber })}
     >
-      <div className="public-initiative-mini-card__media" aria-hidden="true" />
-      <div className="public-initiative-mini-card__body">
+      <div className="public-initiative-mini-card__overlay">
         <h3 className="public-initiative-mini-card__title">{t("placeholder.title")}</h3>
-        <p className="public-initiative-mini-card__meta">{t("placeholder.meta")}</p>
+        <span aria-hidden="true" className="public-initiative-mini-card__divider" />
+        <p className="public-initiative-mini-card__placeholder-copy">{t("placeholder.meta")}</p>
       </div>
     </article>
   );

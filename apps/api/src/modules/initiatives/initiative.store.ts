@@ -13,6 +13,7 @@ import type {
 } from "@hu/types";
 
 import { preserveTranslationForUnchangedFields } from "../language/initiative-translation-version-continuity.js";
+import { isValidPublicationTimestamp } from "./resolve-first-published-at.js";
 import { resolvePlatformMode } from "../../config/platform.config.js";
 import { isInitiativeEligibleForPublicProjection } from "./initiative-public-projection.access.js";
 import { rebuildProjectedInitiativeCards } from "./initiative-projection.store.js";
@@ -36,6 +37,11 @@ export interface InitiativeUpdate {
   administrativelyBlockedAt?: string | null;
   administrativelyBlockedByParticipantId?: string | null;
   administrativeBlockReason?: string | null;
+  /**
+   * Applied only when the stored initiative does not already have a valid
+   * firstPublishedAt. A later value cannot replace or clear the original.
+   */
+  firstPublishedAt?: string;
 }
 
 const persistence = resolveInitiativePersistenceAdapter();
@@ -221,6 +227,9 @@ export function updateInitiative(
   const previousTitle = initiative.title;
   const previousDescription = initiative.description;
   const previousUpdatedAt = initiative.updatedAt;
+  const preservedFirstPublishedAt = isValidPublicationTimestamp(initiative.firstPublishedAt)
+    ? initiative.firstPublishedAt
+    : null;
 
   if (update.title !== undefined) {
     initiative.title = update.title;
@@ -303,6 +312,14 @@ export function updateInitiative(
         initiative.administrativeBlockReason = update.administrativeBlockReason;
       }
     }
+  }
+
+  if (preservedFirstPublishedAt) {
+    initiative.firstPublishedAt = preservedFirstPublishedAt;
+  } else if (isValidPublicationTimestamp(update.firstPublishedAt)) {
+    initiative.firstPublishedAt = update.firstPublishedAt;
+  } else if (initiative.firstPublishedAt !== undefined && !isValidPublicationTimestamp(initiative.firstPublishedAt)) {
+    delete initiative.firstPublishedAt;
   }
 
   initiative.updatedAt = new Date().toISOString();

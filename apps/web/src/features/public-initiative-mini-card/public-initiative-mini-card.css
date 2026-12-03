@@ -1,240 +1,155 @@
-@import "../initiative-workspace-ux/initiative-workspace-ux.css";
-
 .public-initiative-mini-card {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 100%;
-  border: 1px solid var(--hu-color-border);
-  border-radius: var(--hu-radius-lg, 0.75rem);
-  background: var(--hu-color-surface);
-  box-shadow: var(--hu-shadow-sm);
-  overflow: visible;
-  color: inherit;
-  transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease;
-}
-
-.public-initiative-mini-card__link {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 100%;
-  overflow: hidden;
-  border-radius: inherit;
-  text-decoration: none;
-  color: inherit;
-}
-
-.public-initiative-mini-card:has(.public-initiative-mini-card__link:hover),
-.public-initiative-mini-card:has(.public-initiative-mini-card__link:focus-visible) {
-  border-color: var(--hu-color-primary);
-  box-shadow: var(--hu-shadow-md);
-}
-
-.public-initiative-mini-card__link:focus-visible {
-  outline: 2px solid var(--hu-color-primary);
-  outline-offset: 2px;
-}
-
-.public-initiative-mini-card__media {
-  position: relative;
+  display: block;
+  width: 100%;
+  height: auto;
   aspect-ratio: 16 / 9;
+  align-self: start;
+  container-type: inline-size;
+  border-radius: var(--hu-radius-lg, 0.75rem);
   overflow: hidden;
-  background: var(--hu-color-bg-muted);
+  background: #121820;
+  box-shadow: 0 8px 22px rgb(15 23 42 / 0.08);
+}
+
+.horizontal-rail__slide > .public-initiative-mini-card,
+.media-horizontal-rail__slide > .public-initiative-mini-card {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  align-self: start;
 }
 
 .public-initiative-mini-card__share {
   position: absolute;
-  top: 0.45rem;
-  right: 0.45rem;
   z-index: 3;
+  inset-block-start: 0.45rem;
+  inset-inline-end: 0.45rem;
+  overflow: visible;
 }
 
+.public-initiative-mini-card__link {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+  border-radius: inherit;
+  color: inherit;
+  text-decoration: none;
+}
+
+.public-initiative-mini-card__link:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -3px;
+}
+
+.public-initiative-mini-card__media,
+.public-initiative-mini-card__media .initiative-image,
+.public-initiative-mini-card__image,
 .public-initiative-mini-card__media img {
+  position: absolute;
+  inset: 0;
+  display: block;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  aspect-ratio: auto;
+  object-fit: cover;
 }
 
-/* Pack 09G — compact preview: denser cover crop on narrow viewports */
-@media (max-width: 1024px) {
-  .public-initiative-mini-card__media img {
-    object-fit: cover;
-  }
-
-  .public-initiative-mini-card__body {
-    gap: 0.3rem;
-    padding: 0.65rem 0.75rem 0.75rem;
-  }
-
-  .public-initiative-mini-card__title {
-    font-size: 0.9375rem;
-    -webkit-line-clamp: 2;
-  }
-}
-
-/* Pack 09G — Home / grid mini cards compact viewport */
-@media (max-width: 767px) {
-  .public-initiative-mini-card-window__viewport {
-    max-height: calc(3 * 14.5rem + 2 * var(--hu-space-3, 0.75rem));
-  }
-}
-
-.public-initiative-mini-card__body {
+.public-initiative-mini-card__overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
   display: flex;
-  flex: 1;
   flex-direction: column;
-  gap: 0.35rem;
-  padding: 0.75rem 0.85rem 0.85rem;
-  min-width: 0;
+  justify-content: flex-end;
+  gap: clamp(0.3rem, 1.6cqi, 0.45rem);
+  padding-block: 0.7rem 0.62rem;
+  padding-inline: 0.72rem;
+  background: linear-gradient(
+    to top,
+    rgb(8 12 20 / 0.9) 0%,
+    rgb(8 12 20 / 0.72) 26%,
+    rgb(8 12 20 / 0.28) 50%,
+    rgb(8 12 20 / 0) 68%
+  );
+  pointer-events: none;
 }
 
 .public-initiative-mini-card__title {
   margin: 0;
-  font-size: 1.125rem;
+  max-width: 100%;
+  color: #fff;
+  font-size: clamp(0.92rem, 4.4cqi, 1.22rem);
   font-weight: 700;
-  line-height: 1.3;
-  color: var(--hu-color-text, #122033);
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
   display: -webkit-box;
-  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
 }
 
-/* Pack 08I.12 — compact cards no longer render Initiative summary/description. */
+.public-initiative-mini-card__divider {
+  display: block;
+  width: 100%;
+  height: 1px;
+  background: rgb(255 255 255 / 0.55);
+}
 
-.public-initiative-mini-card__badge-row {
+.public-initiative-mini-card__row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  min-width: 0;
-}
-
-.public-initiative-mini-card__meta {
-  margin: 0;
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 0.45rem;
-  min-width: 0;
-}
-
-.public-initiative-mini-card__meta-field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.12rem;
-  min-width: 0;
-}
-
-.public-initiative-mini-card__meta-label {
-  margin: 0;
-  font-size: 0.7rem;
-  font-weight: 600;
-  color: var(--hu-color-text-muted);
-  overflow-wrap: anywhere;
-}
-
-.public-initiative-mini-card__meta-value {
-  margin: 0;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: var(--hu-color-text, #1a2433);
-  overflow-wrap: anywhere;
-  word-break: break-word;
-}
-
-.public-initiative-mini-card__footer {
-  display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.25rem 0.65rem;
-  margin-block-start: auto;
-  font-size: 0.75rem;
+  gap: clamp(0.35rem, 2cqi, 0.7rem);
+  min-width: 0;
+  color: #fff;
+  font-size: clamp(0.68rem, 2.5cqi, 0.8rem);
+  line-height: 1.2;
 }
 
-.public-initiative-mini-card__date {
-  color: var(--hu-color-text-muted);
+.public-initiative-mini-card__group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  min-width: 0;
+  max-width: 46%;
 }
 
-.public-initiative-mini-card__support {
-  color: var(--hu-color-text-muted);
+.public-initiative-mini-card__group > span,
+.public-initiative-mini-card__group > time {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.public-initiative-mini-card__cta {
-  margin-block-start: 0.35rem;
-  padding-block-start: 0.45rem;
-  border-block-start: 1px solid var(--hu-color-border);
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--hu-color-primary);
+.public-initiative-mini-card__icon {
+  width: clamp(0.85rem, 3.2cqi, 1rem);
+  height: clamp(0.85rem, 3.2cqi, 1rem);
+  flex: 0 0 auto;
+  object-fit: contain;
+  filter: brightness(0) invert(1);
+}
+
+.public-initiative-mini-card__arrow {
+  display: inline-flex;
+  margin-inline-start: auto;
+  flex: 0 0 auto;
+}
+
+[dir="rtl"] .public-initiative-mini-card__arrow .public-initiative-mini-card__icon {
+  transform: scaleX(-1);
+}
+
+.public-initiative-mini-card__placeholder-copy {
+  margin: 0;
+  color: rgb(255 255 255 / 0.86);
+  font-size: clamp(0.72rem, 2.6cqi, 0.84rem);
 }
 
 .public-initiative-mini-card--placeholder {
-  border-style: dashed;
-  background: var(--hu-color-bg-muted);
-  cursor: default;
-  pointer-events: none;
-}
-
-.public-initiative-mini-card--placeholder .public-initiative-mini-card__media {
-  background: linear-gradient(135deg, var(--hu-color-bg-muted) 0%, var(--hu-color-border) 100%);
-}
-
-.public-initiative-mini-card--placeholder .public-initiative-mini-card__title,
-.public-initiative-mini-card--placeholder .public-initiative-mini-card__summary,
-.public-initiative-mini-card--placeholder .public-initiative-mini-card__meta {
-  color: var(--hu-color-text-muted);
-  opacity: 0.72;
-}
-
-.public-initiative-mini-card-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--hu-space-4, 1rem);
-  align-items: stretch;
-}
-
-.public-initiative-mini-card-window {
-  border: 1px solid var(--hu-color-border);
-  border-radius: var(--hu-radius-lg, 0.75rem);
-  background: var(--hu-color-bg-subtle, var(--hu-color-bg-muted));
-  padding: var(--hu-space-4, 1rem);
-}
-
-.public-initiative-mini-card-window__viewport {
-  max-height: calc(3 * 17.5rem + 2 * var(--hu-space-4, 1rem));
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding-right: 0.25rem;
-}
-
-@media (max-width: 1023px) and (min-width: 768px) {
-  .public-initiative-mini-card-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 767px) and (min-width: 500px) {
-  .public-initiative-mini-card-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .public-initiative-mini-card-window__viewport {
-    max-height: calc(3 * 17rem + 2 * var(--hu-space-4, 1rem));
-  }
-}
-
-@media (max-width: 499px) {
-  .public-initiative-mini-card-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .public-initiative-mini-card-window__viewport {
-    max-height: calc(3 * 16.5rem + 2 * var(--hu-space-3, 0.75rem));
-  }
+  background:
+    linear-gradient(160deg, rgb(36 48 64 / 0.4), rgb(12 16 24 / 0.2)),
+    #1b2430;
 }

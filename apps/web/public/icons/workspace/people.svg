@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Created with Vectornator (http://vectornator.io/) -->
+<svg height="100%" stroke-miterlimit="10" style="fill-rule:nonzero;clip-rule:evenodd;stroke-linecap:round;stroke-linejoin:round;" version="1.1" viewBox="0 0 1024 1024" width="100%" xml:space="preserve" xmlns="http://www.w3.org/2000/svg" xmlns:vectornator="http://vectornator.io" xmlns:xlink="http://www.w3.org/1999/xlink">
+<defs/>
+<g id="Layer-1" vectornator:layerName="Layer 1">
+<path d="M343.005 326.691C343.005 238.325 414.64 166.691 503.005 166.691C591.371 166.691 663.005 238.325 663.005 326.691C663.005 415.057 591.371 486.691 503.005 486.691C414.64 486.691 343.005 415.057 343.005 326.691Z" fill="none" opacity="1" stroke="#ffffff" stroke-linecap="butt" stroke-linejoin="miter" stroke-width="36"/>
+<path d="M503.163 532.077C814.576 531.104 778.73 811.809 778.73 811.809C778.73 828.284 766.929 841.639 752.373 841.639L252.874 841.639C238.318 841.639 226.518 828.284 226.518 811.809C226.518 811.809 191.446 533.051 503.163 532.077Z" fill="none" opacity="1" stroke="#ffffff" stroke-linecap="butt" stroke-linejoin="miter" stroke-width="36"/>
+<path d="M309.005 238.684C309.005 238.684 282.526 225.189 250.998 227.542C210.92 230.533 155.5 264.648 154.4 333.642C153.169 410.845 217.428 444.722 268.147 442.156C292.897 440.904 315.816 428.584 315.816 428.584" fill="none" opacity="1" stroke="#ffffff" stroke-linecap="square" stroke-linejoin="miter" stroke-width="36"/>
+<path d="M698.274 238.212C698.274 238.212 724.872 224.716 756.542 227.069C796.801 230.06 852.472 264.175 853.576 333.17C854.813 410.373 790.263 444.25 739.316 441.683C714.455 440.431 691.432 428.112 691.432 428.112" fill="none" opacity="1" stroke="#ffffff" stroke-linecap="square" stroke-linejoin="miter" stroke-width="36"/>
+<path d="M362.458 519.582C362.458 519.582 360.193 513.962 357.385 512.292C304.714 480.952 220.006 482.559 170.777 508.118C105.047 542.245 81.1917 601.298 78.7177 633.502C78.0051 642.778 74.0203 704.017 83.7435 711.455C92.9179 718.473 188.744 714.952 197.279 716.075" fill="none" opacity="1" stroke="#ffffff" stroke-linecap="butt" stroke-linejoin="miter" stroke-width="36"/>
+<path d="M642.744 518.26C642.744 518.26 645.037 512.64 647.879 510.97C701.189 479.631 786.924 481.237 836.751 506.797C903.278 540.923 927.423 599.976 929.927 632.18C930.648 641.456 934.681 702.696 924.84 710.134C915.554 717.151 818.566 713.63 809.927 714.754" fill="none" opacity="1" stroke="#ffffff" stroke-linecap="butt" stroke-linejoin="miter" stroke-width="36"/>
+</g>
+</svg>

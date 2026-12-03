@@ -8,6 +8,7 @@ import {
   deleteVisitorSupportRecord,
   getCurrentUserSignalMemory,
   hasBookmarkRecord,
+  countSupportSignalsForInitiatives,
   listRegisteredSupportRecords,
   listVisitorSupportRecords,
   recordView,
@@ -24,6 +25,7 @@ import {
   deleteVisitorSupportRecordMongo,
   getCurrentUserSignalMongo,
   hasBookmarkRecordMongo,
+  aggregateSupportSignalCountsMongo,
   listRegisteredSupportRecordsMongo,
   listVisitorSupportRecordsMongo,
   recordViewMongo,
@@ -168,6 +170,36 @@ export async function getInitiativeSupportStatistics(input: {
     visitorSignalsAvailable: true,
   };
 }
+
+export interface InitiativeSupportTotalsBatch {
+  readonly available: boolean;
+  readonly totals: ReadonlyMap<string, { likes: number; dislikes: number }>;
+}
+
+/**
+ * Support totals for a page of initiative ids.
+ * `available: false` means the count could not be read. A present zero is a
+ * successful count with no matching signals. Duplicate ids are counted once.
+ * An empty list does not query.
+ */
+export async function getInitiativeSupportTotalsBatch(
+  initiativeIds: readonly string[],
+): Promise<InitiativeSupportTotalsBatch> {
+  const ids = [...new Set(initiativeIds.filter((initiativeId) => initiativeId.trim().length > 0))];
+  if (ids.length === 0) {
+    return { available: true, totals: new Map() };
+  }
+
+  try {
+    const totals = isMongoMode()
+      ? await aggregateSupportSignalCountsMongo(ids)
+      : countSupportSignalsForInitiatives(ids);
+    return { available: true, totals };
+  } catch {
+    return { available: false, totals: new Map() };
+  }
+}
+
 export async function setInitiativeSupportSignal(input: {
   initiativeId: string;
   userId: string;

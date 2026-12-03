@@ -5865,6 +5865,8 @@
     "viewInitiative": "عرض المبادرة ←",
     "updated": "تم التحديث {date}",
     "likesDislikes": "{likes} إعجاب · {dislikes} عدم إعجاب",
+    "supporters": "{count, plural, zero {لا مؤيدين} one {مؤيد واحد} two {مؤيدان} few {# مؤيدين} many {# مؤيدًا} other {# مؤيد}}",
+    "publishedOn": "نُشر في {date}",
     "shareAria": "مشاركة المبادرة: {title}",
     "viewAria": "عرض المبادرة: {title}",
     "placeholder": {

@@ -5865,6 +5865,8 @@
     "viewInitiative": "Переглянути ініціативу →",
     "updated": "Оновлено {date}",
     "likesDislikes": "{likes} уподобань · {dislikes} невподобань",
+    "supporters": "{count, plural, one {# прихильник} few {# прихильники} many {# прихильників} other {# прихильника}}",
+    "publishedOn": "Опубліковано {date}",
     "shareAria": "Поділитися ініціативою: {title}",
     "viewAria": "Переглянути ініціативу: {title}",
     "placeholder": {

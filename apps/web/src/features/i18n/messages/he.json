@@ -6599,6 +6599,8 @@
   },
   "publicInitiativeMiniCard": {
     "likesDislikes": "{likes} לייקים · {dislikes} דיסלייקים",
+    "supporters": "{count, plural, one {תומך אחד} two {שני תומכים} many {# תומכים} other {# תומכים}}",
+    "publishedOn": "פורסם ב-{date}",
     "placeholder": {
       "ariaLabel": "חריץ יָזמָה ממתין לפרסום{slotNumber}",
       "meta": "קיבולת שמורה לעבודה אזרחית קרובה",

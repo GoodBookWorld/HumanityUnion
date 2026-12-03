@@ -45,6 +45,19 @@ export interface CivicSearchResult {
   regionCode?: string;
   imageUrl?: string;
   initiativeId?: string;
+  /**
+   * Initiative rows only. First successful public projection when evidence exists.
+   * Does not affect search ordering or filtering.
+   */
+  firstPublishedAt?: string;
+  /**
+   * Initiative rows only. Same totals as initiative support statistics.
+   * Omitted when the count is unavailable. Zero means a successful count of none.
+   */
+  supportSummary?: {
+    likes: number;
+    dislikes: number;
+  };
   /** Pack 02H — language of displayed title/summary when localized. */
   displayLanguage?: string;
   /** Pack 02H — preferred_translation when title/summary swapped for query.locale. */

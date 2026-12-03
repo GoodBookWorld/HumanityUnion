@@ -103,9 +103,10 @@ describe("Share Fix 01 — Latest Civic Initiatives mini-card share", () => {
     );
   });
 
-  it("Share click stops card navigation; normal link remains for View Initiative", () => {
+  it("Share click stops card navigation; the card link stays independent", () => {
     assert.match(miniCard, /stopPropagation/);
-    assert.match(miniCard, /t\("viewInitiative"\)/);
+    assert.match(miniCard, /public-initiative-mini-card__link/);
+    assert.doesNotMatch(miniCard, /t\("viewInitiative"\)/);
     assert.match(button, /stopCardNavigation|stopCardBubble/);
   });
 

@@ -1,10 +1,16 @@
 import type {
   CivicEntityType,
+  CivicSearchDisplayResult,
   CivicSearchQuery,
   CivicSearchResponse,
+  CivicSearchResult,
   CivicSearchView,
 } from "@hu/types";
 import { normalizeCountryInput } from "@hu/geography";
+
+import { getInitiativeSupportTotalsBatch } from "../initiative-support/initiative-support.service.js";
+import { getInitiativeById } from "../initiatives/initiative.store.js";
+import { resolveFirstPublishedAt } from "../initiatives/resolve-first-published-at.js";
 
 import { buildSearchFacets, buildGroupedSearchFacets } from "./global-search.facets.js";
 import { buildGroupedSearchPage } from "./global-search.grouping.js";
@@ -120,6 +126,85 @@ export function parseCivicSearchQuery(
   };
 }
 
+/**
+ * Annotates initiative rows on an already filtered, ranked, and paginated page.
+ * One support aggregation covers the page. Initiative records come from the
+ * in-memory store. Other entity types are returned unchanged.
+ */
+export async function enrichInitiativeSearchPage(
+  results: readonly CivicSearchResult[],
+): Promise<CivicSearchResult[]> {
+  const annotations = await loadInitiativeAnnotations(
+    results.filter((result) => result.entityType === "initiative").map((result) => result.entityId),
+  );
+  return results.map((result) => annotateInitiativeResult(result, annotations));
+}
+
+async function enrichInitiativeDisplayPage(
+  results: readonly CivicSearchDisplayResult[],
+): Promise<CivicSearchDisplayResult[]> {
+  const initiativeIds: string[] = [];
+  for (const item of results) {
+    if (item.kind === "standalone") {
+      if (item.result.entityType === "initiative") {
+        initiativeIds.push(item.result.entityId);
+      }
+      continue;
+    }
+    for (const stage of item.stages) {
+      for (const record of stage.records) {
+        if (record.entityType === "initiative") {
+          initiativeIds.push(record.entityId);
+        }
+      }
+    }
+  }
+
+  const annotations = await loadInitiativeAnnotations(initiativeIds);
+  return results.map((item) => {
+    if (item.kind === "standalone") {
+      return { ...item, result: annotateInitiativeResult(item.result, annotations) };
+    }
+    return {
+      ...item,
+      stages: item.stages.map((stage) => ({
+        ...stage,
+        records: stage.records.map((record) => annotateInitiativeResult(record, annotations)),
+      })),
+    };
+  });
+}
+
+async function loadInitiativeAnnotations(initiativeIds: readonly string[]): Promise<{
+  support: Awaited<ReturnType<typeof getInitiativeSupportTotalsBatch>>;
+}> {
+  if (initiativeIds.length === 0) {
+    return { support: { available: true, totals: new Map() } };
+  }
+  return { support: await getInitiativeSupportTotalsBatch(initiativeIds) };
+}
+
+function annotateInitiativeResult(
+  result: CivicSearchResult,
+  annotations: { support: Awaited<ReturnType<typeof getInitiativeSupportTotalsBatch>> },
+): CivicSearchResult {
+  if (result.entityType !== "initiative") {
+    return result;
+  }
+
+  const initiative = getInitiativeById(result.entityId);
+  const firstPublishedAt = initiative ? resolveFirstPublishedAt(initiative) : null;
+  const totals = annotations.support.available
+    ? (annotations.support.totals.get(result.entityId) ?? { likes: 0, dislikes: 0 })
+    : null;
+
+  return {
+    ...result,
+    ...(firstPublishedAt ? { firstPublishedAt } : {}),
+    ...(totals ? { supportSummary: { likes: totals.likes, dislikes: totals.dislikes } } : {}),
+  };
+}
+
 export function sanitizeCivicSearchResponse(response: CivicSearchResponse): CivicSearchResponse {
   const serialized = JSON.stringify(response).toLowerCase();
 
@@ -145,9 +230,8 @@ export async function searchPublicCivicRecords(
 
   if (view === "flat") {
     const total = matched.length;
-    const page = allResults.slice(
-      normalizedQuery.offset,
-      normalizedQuery.offset + normalizedQuery.limit,
+    const page = await enrichInitiativeSearchPage(
+      allResults.slice(normalizedQuery.offset, normalizedQuery.offset + normalizedQuery.limit),
     );
 
     return sanitizeCivicSearchResponse({
@@ -180,7 +264,7 @@ export async function searchPublicCivicRecords(
     query: normalizedQuery,
     view: "grouped",
     results: [],
-    displayResults: groupedPage.displayResults,
+    displayResults: await enrichInitiativeDisplayPage(groupedPage.displayResults),
     total: groupedPage.totalDisplayResults,
     totalDisplayResults: groupedPage.totalDisplayResults,
     initiativeGroupCount: groupedPage.initiativeGroupCount,

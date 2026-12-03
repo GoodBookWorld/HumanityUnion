@@ -26,7 +26,8 @@ describe("Pack 05 Initiative public layout + mini-cards + media", () => {
   it("mini-card keeps one navigation Link for media+body; Share stays outside that Link", () => {
     const card = read("features/public-initiative-mini-card/PublicInitiativeMiniCard.tsx");
     assert.match(card, /resolvePublicInitiativeHref/);
-    assert.match(card, /t\("viewInitiative"\)/);
+    assert.match(card, /public-initiative-mini-card__arrow/);
+    assert.doesNotMatch(card, /t\("viewInitiative"\)/);
     // SEO-10 — the link is named by its visible content (WCAG 2.5.3 Label in Name).
     assert.doesNotMatch(card, /aria-label=\{t\("viewAria"/);
     assert.match(card, /public-initiative-mini-card__link/);

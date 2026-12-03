@@ -20,7 +20,16 @@ export interface WorldInitiativeCardProjection {
   publicStatus: string;
   currentStageLabel?: string;
   publicInitiativeHref: string;
+  /**
+   * Last modification time (`Initiative.updatedAt`).
+   * Not the first publication date.
+   */
   publishedAt: string;
+  /**
+   * First successful public projection, when reliable evidence exists.
+   * Absent when that evidence does not exist.
+   */
+  firstPublishedAt?: string;
   /**
    * RESET 05B — PUBLIC_CHOICE election display name (from metadata.communityAssociation).
    * MACHINE_CONTENT / PLP — not geography.

@@ -140,35 +140,39 @@ describe("Pack 08I.11 — Stage/Status normalization + raw-key guard", () => {
 });
 
 describe("Pack 08I.11 — Mounted card wiring + hierarchy", () => {
-  it("mini / world / country / latest use shared semantic badge labels", () => {
+  it("world / country / latest keep semantic badges; the mini card overlay does not", () => {
     const mini = readWeb("features/public-initiative-mini-card/PublicInitiativeMiniCard.tsx");
     const world = readWeb("features/initiatives/components/WorldInitiativesPageContent.tsx");
     const country = readWeb("features/country-experience/components/CountryInitiativeRailCard.tsx");
     const latest = readWeb("features/public-experience/components/LatestInitiativeCard.tsx");
 
-    for (const src of [mini, world, country, latest]) {
+    for (const src of [world, latest]) {
       assert.match(src, /resolveInitiativeCardBadgeLabel|resolveInitiativeCardStatusLabel/);
       assert.match(src, /WorkspaceStatusBadge/);
       assert.match(src, /useInitiativeCardTitlePresentation/);
     }
+    assert.match(country, /resolveInitiativeCardBadgeLabel/);
+    assert.match(country, /WorkspaceStatusBadge/);
+    assert.match(mini, /useInitiativeCardTitlePresentation/);
+    assert.doesNotMatch(mini, /WorkspaceStatusBadge|resolveInitiativeCardBadgeLabel/);
     assert.doesNotMatch(mini, /resolveLifecycleStageDisplayLabel\(\s*initiative\.currentStageLabel/);
   });
 
-  it("world/mini cards expose title → badge → meta label/value → CTA hierarchy", () => {
+  it("world cards keep badge hierarchy and the mini card uses the overlay row", () => {
     const miniCss = readWeb("features/public-initiative-mini-card/public-initiative-mini-card.css");
     const worldCss = readWeb("features/initiatives/components/world-initiatives-page.css");
     const mini = readWeb("features/public-initiative-mini-card/PublicInitiativeMiniCard.tsx");
     const world = readWeb("features/initiatives/components/WorldInitiativesPageContent.tsx");
 
-    assert.match(mini, /meta-label/);
-    assert.match(mini, /meta-value/);
-    assert.match(mini, /badge-row/);
+    assert.match(mini, /public-initiative-mini-card__title/);
+    assert.match(mini, /public-initiative-mini-card__divider/);
+    assert.match(mini, /firstPublishedAt/);
+    assert.doesNotMatch(mini, /badge-row|public-initiative-mini-card__cta/);
     assert.match(world, /badge-row/);
     assert.doesNotMatch(world, /world-initiative-card__summary/);
     assert.doesNotMatch(mini, /public-initiative-mini-card__summary/);
     assert.match(miniCss, /font-weight:\s*700/);
-    assert.match(miniCss, /margin-block-start:\s*auto|margin-top:\s*auto/);
-    assert.match(miniCss, /border-block-start|border-top/);
+    assert.match(miniCss, /aspect-ratio:\s*16 \/ 9/);
     assert.match(worldCss, /grid-template-columns:\s*1fr/);
     assert.match(worldCss, /overflow-wrap:\s*anywhere/);
     assert.match(world, /formatInitiativeExperienceDate/);

@@ -13,33 +13,13 @@ import {
 } from "../../public-initiative-mini-card";
 import { PublicHomeCreateInitiativeCta } from "../../public-home-v2/components/PublicHomeCreateInitiativeCta";
 import { fetchLatestPublicInitiatives } from "../api";
+import { mapSearchResultToMiniCard } from "../map-latest-initiative-search-result";
 
 type InitiativeCollectionItem =
   | { kind: "initiative"; initiative: WorldInitiativeCardProjection }
   | { kind: "placeholder"; slotNumber: number };
 
 const RELATED_INITIATIVES_SLOT_COUNT = 3;
-
-function mapSearchResultToMiniCard(
-  result: Awaited<ReturnType<typeof fetchLatestPublicInitiatives>>[number],
-  labels: { activityAreaFallback: string; geographyUnspecified: string },
-): WorldInitiativeCardProjection {
-  const geographyParts = [result.community, result.region, result.country].filter(Boolean);
-
-  return {
-    initiativeId: result.entityId,
-    title: result.title,
-    summary: result.summary,
-    imageUrl: result.imageUrl,
-    activityArea: result.activityArea ?? labels.activityAreaFallback,
-    geographyLabel:
-      geographyParts.length > 0 ? geographyParts.join(", ") : labels.geographyUnspecified,
-    publicStatus: result.status,
-    currentStageLabel: result.status,
-    publishedAt: result.updatedAt,
-    publicInitiativeHref: result.publicUrl,
-  };
-}
 
 export function InstitutionsLatestInitiativesSection() {
   const t = useTranslations("institutionsPublic");

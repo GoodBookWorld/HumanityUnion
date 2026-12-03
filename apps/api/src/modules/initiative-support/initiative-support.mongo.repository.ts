@@ -345,3 +345,66 @@ export async function getCurrentUserSignalMongo(input: {
 
   return "none";
 }
+
+export interface MongoSupportSignalTotals {
+  likes: number;
+  dislikes: number;
+}
+
+/**
+ * Two aggregations for the supplied ids. Uses the existing
+ * `{ initiativeId, signal }` indexes. Returns counts only.
+ * An empty id list does not query.
+ */
+export async function aggregateSupportSignalCountsMongo(
+  initiativeIds: readonly string[],
+): Promise<Map<string, MongoSupportSignalTotals>> {
+  const totals = new Map<string, MongoSupportSignalTotals>();
+  for (const initiativeId of initiativeIds) {
+    if (!initiativeId || totals.has(initiativeId)) {
+      continue;
+    }
+    totals.set(initiativeId, { likes: 0, dislikes: 0 });
+  }
+  if (totals.size === 0) {
+    return totals;
+  }
+
+  await ensureMongoReady();
+  const ids = [...totals.keys()];
+  const pipeline = [
+    { $match: { initiativeId: { $in: ids }, signal: { $in: ["like", "dislike"] } } },
+    {
+      $group: {
+        _id: { initiativeId: "$initiativeId", signal: "$signal" },
+        count: { $sum: 1 },
+      },
+    },
+  ];
+  const [registered, visitors] = await Promise.all([
+    getMongoCollection(MONGO_COLLECTIONS.initiativeSupportRegisteredSignals)
+      .aggregate<{ _id: { initiativeId: string; signal: "like" | "dislike" }; count: number }>(
+        pipeline,
+      )
+      .toArray(),
+    getMongoCollection(MONGO_COLLECTIONS.initiativeSupportVisitorSignals)
+      .aggregate<{ _id: { initiativeId: string; signal: "like" | "dislike" }; count: number }>(
+        pipeline,
+      )
+      .toArray(),
+  ]);
+
+  for (const row of [...registered, ...visitors]) {
+    const bucket = totals.get(row._id.initiativeId);
+    if (!bucket) {
+      continue;
+    }
+    if (row._id.signal === "like") {
+      bucket.likes += row.count;
+    } else if (row._id.signal === "dislike") {
+      bucket.dislikes += row.count;
+    }
+  }
+
+  return totals;
+}

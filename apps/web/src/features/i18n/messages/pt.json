@@ -6599,6 +6599,8 @@
   },
   "publicInitiativeMiniCard": {
     "likesDislikes": "{likes} gostos · {dislikes} desgostos",
+    "supporters": "{count, plural, one {# apoiador} other {# apoiadores}}",
+    "publishedOn": "Publicado em {date}",
     "placeholder": {
       "ariaLabel": "Espaço de iniciativa aguardando publicação {slotNumber}",
       "meta": "Capacidade reservada para o próximo trabalho cívico",

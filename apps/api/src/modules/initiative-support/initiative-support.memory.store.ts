@@ -203,3 +203,55 @@ export function getCurrentUserSignalMemory(input: {
 
   return "none";
 }
+
+export interface InitiativeSupportSignalTotals {
+  likes: number;
+  dislikes: number;
+}
+
+/** One pass over in-memory signals. Counts only. Does not return identities. */
+export function countSupportSignalsForInitiatives(
+  initiativeIds: readonly string[],
+): Map<string, InitiativeSupportSignalTotals> {
+  const totals = emptySupportTotals(initiativeIds);
+  if (totals.size === 0) {
+    return totals;
+  }
+
+  for (const record of registeredSignals.values()) {
+    addSupportSignal(totals, record.initiativeId, record.signal);
+  }
+  for (const record of visitorSignals.values()) {
+    addSupportSignal(totals, record.initiativeId, record.signal);
+  }
+  return totals;
+}
+
+export function emptySupportTotals(
+  initiativeIds: readonly string[],
+): Map<string, InitiativeSupportSignalTotals> {
+  const totals = new Map<string, InitiativeSupportSignalTotals>();
+  for (const initiativeId of initiativeIds) {
+    if (!initiativeId || totals.has(initiativeId)) {
+      continue;
+    }
+    totals.set(initiativeId, { likes: 0, dislikes: 0 });
+  }
+  return totals;
+}
+
+function addSupportSignal(
+  totals: Map<string, InitiativeSupportSignalTotals>,
+  initiativeId: string,
+  signal: StoredSignal,
+): void {
+  const bucket = totals.get(initiativeId);
+  if (!bucket) {
+    return;
+  }
+  if (signal === "like") {
+    bucket.likes += 1;
+  } else if (signal === "dislike") {
+    bucket.dislikes += 1;
+  }
+}

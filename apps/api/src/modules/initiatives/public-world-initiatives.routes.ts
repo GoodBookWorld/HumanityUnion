@@ -1,7 +1,9 @@
 import { Router } from "express";
 
+import type { WorldInitiativesPublicProjection } from "@hu/types";
+
 import { createSuccessResponse } from "../../shared/http-response.js";
-import { getInitiativeSupportStatistics } from "../initiative-support/initiative-support.service.js";
+import { getInitiativeSupportTotalsBatch } from "../initiative-support/initiative-support.service.js";
 import { listInitiatives } from "./initiative.store.js";
 import {
   listWorldInitiativeCardProjections,
@@ -10,38 +12,43 @@ import {
 
 const publicWorldInitiativesRouter = Router();
 
+export async function loadPublicWorldInitiatives(
+  limit: number,
+): Promise<WorldInitiativesPublicProjection> {
+  const cards = listWorldInitiativeCardProjections(listInitiatives(), limit);
+  const support = await getInitiativeSupportTotalsBatch(cards.map((card) => card.initiativeId));
+  const initiatives = cards.map((card) => {
+    if (!support.available) {
+      return card;
+    }
+    const totals = support.totals.get(card.initiativeId) ?? { likes: 0, dislikes: 0 };
+    return {
+      ...card,
+      supportSummary: {
+        likes: totals.likes,
+        dislikes: totals.dislikes,
+      },
+    };
+  });
+
+  return {
+    scope: "world",
+    scopeLabel: "World",
+    source: "projection",
+    generatedAt: new Date().toISOString(),
+    initiatives,
+  };
+}
+
 publicWorldInitiativesRouter.get("/world-initiatives", async (req, res) => {
   const parsedLimit = Number.parseInt(
     String(req.query.limit ?? WORLD_INITIATIVES_DEFAULT_LIMIT),
     10,
   );
   const limit = Number.isFinite(parsedLimit) ? parsedLimit : WORLD_INITIATIVES_DEFAULT_LIMIT;
+  const payload = await loadPublicWorldInitiatives(limit);
 
-  const initiatives = await Promise.all(
-    listWorldInitiativeCardProjections(listInitiatives(), limit).map(async (card) => {
-      const stats = await getInitiativeSupportStatistics({ initiativeId: card.initiativeId });
-      return {
-        ...card,
-        supportSummary: {
-          likes: stats.likes.total,
-          dislikes: stats.dislikes.total,
-        },
-      };
-    }),
-  );
-
-  res.json(
-    createSuccessResponse(
-      {
-        scope: "world" as const,
-        scopeLabel: "World",
-        source: "projection" as const,
-        generatedAt: new Date().toISOString(),
-        initiatives,
-      },
-      "World initiatives projection loaded.",
-    ),
-  );
+  res.json(createSuccessResponse(payload, "World initiatives projection loaded."));
 });
 
 export default publicWorldInitiativesRouter;

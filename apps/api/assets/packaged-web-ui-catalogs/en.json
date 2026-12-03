@@ -5865,6 +5865,8 @@
     "viewInitiative": "View Initiative →",
     "updated": "Updated {date}",
     "likesDislikes": "{likes} likes · {dislikes} dislikes",
+    "supporters": "{count, plural, one {# supporter} other {# supporters}}",
+    "publishedOn": "Published {date}",
     "shareAria": "Share initiative: {title}",
     "viewAria": "View initiative: {title}",
     "placeholder": {

@@ -6599,6 +6599,8 @@
   },
   "publicInitiativeMiniCard": {
     "likesDislikes": "{likes} Gefällt mir · {dislikes} Gefällt mir nicht",
+    "supporters": "{count, plural, one {# Unterstützer:in} other {# Unterstützer:innen}}",
+    "publishedOn": "Veröffentlicht am {date}",
     "placeholder": {
       "ariaLabel": "Initiativen-Platzhalter wartet auf Veröffentlichung{slotNumber}",
       "meta": "Kapazität reserviert für kommende Bürgerarbeit",
