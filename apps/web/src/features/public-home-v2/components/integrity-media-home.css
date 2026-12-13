@@ -3,7 +3,13 @@
  * Scoped to this feature; does not mutate global HU tokens.
  */
 
-.public-home-v2__section--integrity-media {
+/*
+ * Tokens on both the homepage strip and the portaled modal.
+ * Modal mounts on document.body, so section-only variables would be undefined
+ * and invalidate declarations like background: linear-gradient(... var(--im-promo-*)).
+ */
+.public-home-v2__section--integrity-media,
+.im-promo-modal {
   --im-promo-bg: #f8fafc;
   --im-promo-surface: #f1f5f9;
   --im-promo-text: #0f172a;
@@ -12,15 +18,26 @@
   --im-promo-indigo-soft: rgba(79, 70, 229, 0.12);
   --im-promo-integrity: #2b5876;
   --im-promo-integrity-accent: #4e4376;
-  --im-promo-border: rgba(99, 102, 241, 0.28);
+  --im-promo-border: #4f39f6;
   --im-promo-card: #ffffff;
   --im-promo-card-border: rgba(148, 163, 184, 0.55);
+}
 
+.public-home-v2__section--integrity-media {
   position: relative;
   overflow: hidden;
   background: var(--im-promo-bg);
   color: var(--im-promo-text);
-  border-color: var(--im-promo-border);
+}
+
+/*
+ * Beat both:
+ * - `.public-home-v2__section--resource { border: … }` (0,1,0)
+ * - `.public-home-v2__section:not(.public-home-v2__hero) { border-top: … }` (0,2,0)
+ * without touching ACTUC / other resource sections.
+ */
+.public-home-v2__section.public-home-v2__section--resource.public-home-v2__section--integrity-media {
+  border-color: #4f39f6;
 }
 
 .public-home-v2__section--integrity-media::before {
@@ -155,14 +172,16 @@
   box-shadow: 0 0 6px rgba(16, 185, 129, 0.55);
 }
 
-/* Modal */
+/* Modal — above sticky header (100) and assistant FAB (210). */
 .im-promo-modal {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  z-index: calc(var(--hu-z-modal, 200) + 40);
   display: grid;
   place-items: center;
-  padding: 1rem;
+  padding: max(1rem, env(safe-area-inset-top, 0px)) max(1rem, env(safe-area-inset-right, 0px))
+    max(1rem, env(safe-area-inset-bottom, 0px)) max(1rem, env(safe-area-inset-left, 0px));
+  box-sizing: border-box;
 }
 
 .im-promo-modal__backdrop {
@@ -178,10 +197,11 @@
 .im-promo-modal__dialog {
   position: relative;
   z-index: 1;
+  display: flex;
+  flex-direction: column;
   width: min(56rem, 100%);
-  max-height: min(90vh, 48rem);
-  overflow: auto;
-  padding: 1.25rem 1.35rem 1.5rem;
+  max-height: min(90dvh, 90vh, 48rem);
+  overflow: hidden;
   border: 1px solid rgba(99, 102, 241, 0.35);
   border-radius: var(--hu-radius-lg, 0.75rem);
   background: linear-gradient(180deg, rgba(238, 242, 255, 0.95) 0%, #ffffff 42%);
@@ -200,7 +220,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  margin-bottom: 1rem;
+  flex: 0 0 auto;
+  padding: 1.25rem 1.35rem 0.85rem;
 }
 
 .im-promo-modal__badge {
@@ -210,6 +231,14 @@
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--im-promo-indigo);
+}
+
+.im-promo-modal__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 1.35rem 0.35rem;
 }
 
 .im-promo-modal__header {
@@ -301,7 +330,7 @@
 }
 
 .im-promo-modal__privacy {
-  margin: 0.65rem auto 0;
+  margin: 0.65rem auto 1rem;
   max-width: 36rem;
   text-align: center;
   color: #64748b;
@@ -323,20 +352,28 @@
 .im-promo-modal__footer {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: center;
-  margin-top: 1.35rem;
-  padding-top: 1.1rem;
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 2;
+  margin: 0;
+  padding: 1rem 1.35rem 1.35rem;
   border-top: 1px solid rgba(148, 163, 184, 0.45);
+  background: #ffffff;
 }
 
 .im-promo-modal__explore {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-height: 2.75rem;
   padding: 0.85rem 1.45rem;
+  border: 0;
   border-radius: 0.75rem;
-  background: linear-gradient(135deg, var(--im-promo-integrity), var(--im-promo-integrity-accent));
-  color: #fff;
+  background: #4f39f6;
+  color: #ffffff;
   font-size: 0.85rem;
   font-weight: 700;
   letter-spacing: 0.02em;
@@ -345,12 +382,14 @@
 
 .im-promo-modal__explore:hover,
 .im-promo-modal__explore:focus-visible {
-  filter: brightness(1.05);
+  background: #4f39f6;
+  color: #ffffff;
+  filter: brightness(1.08);
   outline: none;
 }
 
 .im-promo-modal__explore:focus-visible {
-  box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--im-promo-indigo);
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px #4f39f6;
 }
 
 @media (max-width: 900px) {

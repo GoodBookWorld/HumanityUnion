@@ -156,6 +156,42 @@ describe("HU-IM-PROMO-01B — Integrity Media promotional widget", () => {
     assert.match(css, /unicode-bidi:\s*isolate/);
   });
 
+  it("HU-IM-PROMO-02A — modal above header, scroll body, sticky footer, violet border", () => {
+    const css = readFeature("components/integrity-media-home.css");
+    assert.match(
+      css,
+      /\.public-home-v2__section\.public-home-v2__section--resource\.public-home-v2__section--integrity-media\s*\{[\s\S]*border-color:\s*#4f39f6/,
+    );
+    assert.doesNotMatch(css, /__variable_/);
+    assert.match(
+      css,
+      /\.public-home-v2__section--integrity-media,\s*\n\s*\.im-promo-modal\s*\{[\s\S]*--im-promo-border:\s*#4f39f6/,
+    );
+    assert.match(css, /\.im-promo-modal\s*\{[\s\S]*z-index:\s*calc\(var\(--hu-z-modal/);
+    assert.match(css, /\.im-promo-modal__dialog\s*\{[\s\S]*display:\s*flex/);
+    assert.match(css, /\.im-promo-modal__dialog\s*\{[\s\S]*overflow:\s*hidden/);
+    assert.match(css, /\.im-promo-modal__body\s*\{[\s\S]*overflow:\s*auto/);
+    assert.match(css, /\.im-promo-modal__chrome\s*\{[\s\S]*flex:\s*0\s+0\s+auto/);
+    assert.match(css, /\.im-promo-modal__footer\s*\{[\s\S]*flex:\s*0\s+0\s+auto/);
+    assert.match(
+      css,
+      /\.im-promo-modal__explore\s*\{[\s\S]*background:\s*#4f39f6;[\s\S]*color:\s*#ffffff/,
+    );
+
+    const modal = readFeature("components/IntegrityMediaPresentationModal.tsx");
+    assert.match(modal, /im-promo-modal__body/);
+    assert.match(modal, /im-promo-modal__footer/);
+    assert.match(modal, /t\("exploreCta"\)/);
+    assert.equal(
+      (modal.match(/t\("exploreCta"\)/g) ?? []).length,
+      1,
+      "Explore CTA must appear once",
+    );
+    assert.match(modal, /https:\/\/integrity\.website\//);
+    assert.match(modal, /target="_blank"/);
+    assert.match(modal, /rel="noopener noreferrer"/);
+  });
+
   it("integrityMedia namespace exists with matching leaves across bundled locales", () => {
     const en = readMessages("en");
     const integrity = en.integrityMedia as Record<string, unknown>;

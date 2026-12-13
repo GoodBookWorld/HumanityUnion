@@ -160,36 +160,38 @@ export function IntegrityMediaPresentationModal({
           </Button>
         </div>
 
-        <div className="im-promo-modal__header">
-          <h2 id={titleId} className="im-promo-modal__title">
-            {t("modalTitle")}
-          </h2>
-          <p className="im-promo-modal__subtitle">
-            {t("modalSubtitleLead")}
-            <br className="im-promo-modal__subtitle-break" /> {t("modalSubtitleTrail")}
+        <div className="im-promo-modal__body">
+          <div className="im-promo-modal__header">
+            <h2 id={titleId} className="im-promo-modal__title">
+              {t("modalTitle")}
+            </h2>
+            <p className="im-promo-modal__subtitle">
+              {t("modalSubtitleLead")}
+              <br className="im-promo-modal__subtitle-break" /> {t("modalSubtitleTrail")}
+            </p>
+          </div>
+
+          <ul className="im-promo-modal__principles">
+            {principles.map((principle) => (
+              <li key={principle.key} className="im-promo-modal__principle">
+                <span className="im-promo-modal__principle-icon">
+                  <principle.Icon />
+                </span>
+                <h3 className="im-promo-modal__principle-title">{principle.title}</h3>
+                <p className="im-promo-modal__principle-body">{principle.body}</p>
+              </li>
+            ))}
+          </ul>
+
+          <p className="im-promo-modal__closing">{t("closing")}</p>
+          <p className="im-promo-modal__privacy">
+            {t("privacyLead")}{" "}
+            <a href={INTEGRITY_MEDIA_PRIVACY_URL} target="_blank" rel="noopener noreferrer">
+              {t("privacyLink")}
+            </a>
+            .
           </p>
         </div>
-
-        <ul className="im-promo-modal__principles">
-          {principles.map((principle) => (
-            <li key={principle.key} className="im-promo-modal__principle">
-              <span className="im-promo-modal__principle-icon">
-                <principle.Icon />
-              </span>
-              <h3 className="im-promo-modal__principle-title">{principle.title}</h3>
-              <p className="im-promo-modal__principle-body">{principle.body}</p>
-            </li>
-          ))}
-        </ul>
-
-        <p className="im-promo-modal__closing">{t("closing")}</p>
-        <p className="im-promo-modal__privacy">
-          {t("privacyLead")}{" "}
-          <a href={INTEGRITY_MEDIA_PRIVACY_URL} target="_blank" rel="noopener noreferrer">
-            {t("privacyLink")}
-          </a>
-          .
-        </p>
 
         <div className="im-promo-modal__footer">
           <a
