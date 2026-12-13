@@ -47,6 +47,7 @@ export const PUBLIC_READER_WEB_UI_REQUIRED_PREFIXES = [
   "a11y.",
   "auth.",
   "actuc.",
+  "integrityMedia.",
   "membershipPublic.",
   "institutionsPublic.",
   "publicHome.",

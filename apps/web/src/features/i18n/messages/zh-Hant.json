@@ -9487,6 +9487,39 @@
         "grant_can_be_blocked": "作者權限授權可能會被封鎖；在此封鎖生效期間，發布變更將會被拒絕。"
       }
     }
+  },
+  "integrityMedia": {
+    "closePresentationAria": "關閉 Integrity Media 介紹",
+    "close": "關閉",
+    "closeAria": "關閉",
+    "tagline": "意義導航者",
+    "ctaBadge": "連結式發布，由作者掌控。",
+    "modalBadge": "連結式發布，由作者掌控。",
+    "modalTitle": "一個平台。您的內容。您的頻道。",
+    "modalSubtitleLead": "一次創作。集中管理。",
+    "modalSubtitleTrail": "在受眾所在之處分享。",
+    "principles": {
+      "workspace": {
+        "title": "一個工作區。獨立的聲音。連結的受眾。",
+        "body": "Integrity Media 在單一工作區整合作者內容創作、管理與發布。作者可連結支援的社群媒體頻道，節省發布已於此創作內容的時間。"
+      },
+      "independence": {
+        "title": "作者獨立性仍屬於作者。",
+        "body": "Integrity Media 作為發布與分發中介，不取得獨立使用者生成內容的作者身分，也不取代 YouTube、Facebook、LinkedIn、Telegram 或其他目標平台的政策。"
+      },
+      "responsibility": {
+        "title": "您的頻道。您的決定。您的責任。",
+        "body": "作者仍須對自身內容負責，並遵守適用法律、著作權規則與各目標平台政策。Integrity Media 無法凌駕這些平台。"
+      },
+      "youtube": {
+        "title": "YouTube 發布由作者掌控。",
+        "body": "公會作者可透過 Google OAuth 連結自己的 YouTube 頻道。連結帳戶不會自動發布任何內容。唯有作者選擇發布時，影片才會送出。"
+      }
+    },
+    "closing": "您的頻道。您的決定。您的責任。",
+    "privacyLead": "Integrity Media 如何處理連結帳戶資料（含 Google 與 YouTube）說明於",
+    "privacyLink": "隱私權政策",
+    "exploreCta": "探索 Integrity Media"
   }
 ,
   "languageAdmin": {

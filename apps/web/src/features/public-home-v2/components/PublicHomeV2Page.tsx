@@ -8,6 +8,7 @@ import { PublicHomeEcosystemStatementSection } from "./PublicHomeEcosystemStatem
 import { PublicHomeGeographicNavigationSection } from "./PublicHomeGeographicNavigationSection";
 import { PublicHomeHeroSection } from "./PublicHomeHeroSection";
 import { PublicHomeHumanityAiPrinciple } from "./PublicHomeHumanityAiPrinciple";
+import { PublicHomeIntegrityMediaSection } from "./PublicHomeIntegrityMediaSection";
 import { PublicHomeKnowledgeSection } from "./PublicHomeKnowledgeSection";
 import { PublicHomeLatestInitiativesSection } from "./PublicHomeLatestInitiativesSection";
 import { PublicHomeLatestPublicImpactSection } from "./PublicHomeLatestPublicImpactSection";
@@ -30,6 +31,7 @@ export function PublicHomeV2Page() {
       <PublicHomeCivicMediaSection />
       <PublicHomeCivicArchiveSection />
       <PublicHomeActucSection />
+      <PublicHomeIntegrityMediaSection />
       <PublicHomeEcosystemStatementSection />
       <PublicHomeGeographicNavigationSection />
     </div>
