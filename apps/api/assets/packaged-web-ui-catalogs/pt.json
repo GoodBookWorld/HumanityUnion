@@ -9487,12 +9487,44 @@
         "grant_can_be_blocked": "Uma concessão de Autor pode ser bloqueada; as alterações de publicação são negadas enquanto esse bloqueio estiver em vigor."
       }
     }
-  }
-,
+  },
   "languageAdmin": {
     "downloadPublishedCatalog": "Baixar catálogo publicado",
     "publishedCatalogMissing": "Não existe catálogo publicado para este local.",
     "verifiedAgainstCurrentEnglishSource": "Verificado em relação à fonte inglesa atual",
     "languageNeutralReviewRequired": "Um valor neutro em relação ao idioma requer revisão em relação à fonte inglesa atual."
+  },
+  "integrityMedia": {
+    "closePresentationAria": "Fechar a apresentação do Integrity Media",
+    "close": "Fechar",
+    "closeAria": "Fechar",
+    "tagline": "Navegador de significados",
+    "ctaBadge": "Publicação conectada, com controlo do autor.",
+    "modalBadge": "Publicação conectada, com controlo do autor.",
+    "modalTitle": "Uma plataforma. O seu conteúdo. Os seus canais.",
+    "modalSubtitleLead": "Crie uma vez. Faça a gestão de forma central.",
+    "modalSubtitleTrail": "Partilhe onde estiver a sua audiência.",
+    "principles": {
+      "workspace": {
+        "title": "Um espaço de trabalho. Vozes independentes. Audiências ligadas.",
+        "body": "O Integrity Media unifica a criação, a gestão e a distribuição de conteúdo do autor num único espaço de trabalho. Os autores podem ligar canais de redes sociais suportados e poupar tempo ao distribuir trabalhos já criados aqui."
+      },
+      "independence": {
+        "title": "A independência do autor permanece com o autor.",
+        "body": "O Integrity Media atua como intermediário de publicação e distribuição. Não assume a autoria de conteúdo independente gerado por utilizadores e não substitui as políticas do YouTube, Facebook, LinkedIn, Telegram ou de outras plataformas de destino."
+      },
+      "responsibility": {
+        "title": "Os seus canais. As suas decisões. A sua responsabilidade.",
+        "body": "Os autores continuam responsáveis pelo seu próprio conteúdo e pelo cumprimento das leis aplicáveis, das regras de direitos de autor e das políticas de cada plataforma de destino. O Integrity Media não pode anular essas plataformas."
+      },
+      "youtube": {
+        "title": "A publicação no YouTube é controlada pelo autor.",
+        "body": "Os autores da Guilda podem ligar o seu próprio canal do YouTube através do Google OAuth. Ligar uma conta não publica nada automaticamente. Um vídeo só é enviado quando o autor escolhe publicá-lo."
+      }
+    },
+    "closing": "Os seus canais. As suas decisões. A sua responsabilidade.",
+    "privacyLead": "Como o Integrity Media trata os dados de contas ligadas, incluindo Google e YouTube, é explicado na",
+    "privacyLink": "Política de privacidade",
+    "exploreCta": "Explorar o Integrity Media"
   }
 }

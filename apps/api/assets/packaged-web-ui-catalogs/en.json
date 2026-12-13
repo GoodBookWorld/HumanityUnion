@@ -9494,5 +9494,38 @@
     "publishedCatalogMissing": "No published catalog exists for this locale.",
     "verifiedAgainstCurrentEnglishSource": "Verified against the current English source",
     "languageNeutralReviewRequired": "Language-neutral value requires review against the current English source."
+  },
+  "integrityMedia": {
+    "closePresentationAria": "Close Integrity Media presentation",
+    "close": "Close",
+    "closeAria": "Close",
+    "tagline": "Navigator of Meanings",
+    "ctaBadge": "Connected Publishing, With Author Control.",
+    "modalBadge": "Connected Publishing, With Author Control.",
+    "modalTitle": "One Platform. Your Content. Your Channels.",
+    "modalSubtitleLead": "Create once. Manage centrally.",
+    "modalSubtitleTrail": "Share wherever your audience is.",
+    "principles": {
+      "workspace": {
+        "title": "One workspace. Independent voices. Connected audiences.",
+        "body": "Integrity Media unifies author content creation, management, and distribution in one workspace. Authors can connect supported social media channels and save time distributing work they already created here."
+      },
+      "independence": {
+        "title": "Author independence stays with the author.",
+        "body": "Integrity Media acts as a publishing and distribution intermediary. It does not assume authorship of independent user-generated content and does not replace the policies of YouTube, Facebook, LinkedIn, Telegram, or other destination platforms."
+      },
+      "responsibility": {
+        "title": "Your Channels. Your Decisions. Your Responsibility.",
+        "body": "Authors remain responsible for their own content and for complying with applicable laws, copyright rules, and each destination platform’s policies. Integrity Media cannot override those platforms."
+      },
+      "youtube": {
+        "title": "YouTube publishing is author-controlled.",
+        "body": "Guild authors may connect their own YouTube channel through Google OAuth. Connecting an account does not automatically publish anything. A video is sent only when the author chooses to publish it."
+      }
+    },
+    "closing": "Your Channels. Your Decisions. Your Responsibility.",
+    "privacyLead": "How Integrity Media handles connected-account data, including Google and YouTube, is explained in the",
+    "privacyLink": "Privacy Policy",
+    "exploreCta": "Explore Integrity Media"
   }
 }

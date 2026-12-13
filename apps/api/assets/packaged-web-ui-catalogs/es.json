@@ -9487,12 +9487,44 @@
         "grant_can_be_blocked": "Una concesión de autor puede ser bloqueada; los cambios de publicación se deniegan mientras dicho bloqueo esté vigente."
       }
     }
-  }
-,
+  },
   "languageAdmin": {
     "downloadPublishedCatalog": "Descargar catálogo publicado",
     "publishedCatalogMissing": "No existe ningún catálogo publicado para esta configuración regional.",
     "verifiedAgainstCurrentEnglishSource": "Verificado con la fuente inglesa actual",
     "languageNeutralReviewRequired": "Un valor neutro respecto al idioma requiere revisión con la fuente inglesa actual."
+  },
+  "integrityMedia": {
+    "closePresentationAria": "Cerrar la presentación de Integrity Media",
+    "close": "Cerrar",
+    "closeAria": "Cerrar",
+    "tagline": "Navegador de significados",
+    "ctaBadge": "Publicación conectada, con control del autor.",
+    "modalBadge": "Publicación conectada, con control del autor.",
+    "modalTitle": "Una plataforma. Su contenido. Sus canales.",
+    "modalSubtitleLead": "Cree una vez. Gestione de forma centralizada.",
+    "modalSubtitleTrail": "Comparta allí donde está su audiencia.",
+    "principles": {
+      "workspace": {
+        "title": "Un espacio de trabajo. Voces independientes. Audiencias conectadas.",
+        "body": "Integrity Media unifica la creación, la gestión y la distribución de contenido del autor en un solo espacio de trabajo. Los autores pueden conectar canales de redes sociales compatibles y ahorrar tiempo al distribuir el trabajo que ya crearon aquí."
+      },
+      "independence": {
+        "title": "La independencia del autor permanece con el autor.",
+        "body": "Integrity Media actúa como intermediario de publicación y distribución. No asume la autoría del contenido independiente generado por usuarios ni sustituye las políticas de YouTube, Facebook, LinkedIn, Telegram u otras plataformas de destino."
+      },
+      "responsibility": {
+        "title": "Sus canales. Sus decisiones. Su responsabilidad.",
+        "body": "Los autores siguen siendo responsables de su propio contenido y de cumplir las leyes aplicables, las normas de derechos de autor y las políticas de cada plataforma de destino. Integrity Media no puede anular esas plataformas."
+      },
+      "youtube": {
+        "title": "La publicación en YouTube la controla el autor.",
+        "body": "Los autores del Gremio pueden conectar su propio canal de YouTube mediante Google OAuth. Conectar una cuenta no publica nada automáticamente. Un vídeo se envía solo cuando el autor elige publicarlo."
+      }
+    },
+    "closing": "Sus canales. Sus decisiones. Su responsabilidad.",
+    "privacyLead": "Cómo Integrity Media trata los datos de cuentas conectadas, incluido Google y YouTube, se explica en la",
+    "privacyLink": "Política de privacidad",
+    "exploreCta": "Explorar Integrity Media"
   }
 }
