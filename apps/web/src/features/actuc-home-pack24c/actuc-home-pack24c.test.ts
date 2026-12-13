@@ -37,7 +37,7 @@ describe("Pack 24C — ACTUC Home presentation section", () => {
     const section = read("features/public-home-v2/components/PublicHomeActucSection.tsx");
     assert.match(section, /\/illustrations\/logo-actuc\.webp/);
     assert.match(section, /\/illustrations\/actuc\.webp/);
-    assert.match(section, /Action Unity Center/);
+    assert.match(section, /t\("homeSlogan"\)/);
     assert.ok(existsSync(path.join(webRoot, "public/illustrations/logo-actuc.webp")));
     assert.ok(existsSync(path.join(webRoot, "public/illustrations/actuc.webp")));
   });
@@ -58,7 +58,7 @@ describe("Pack 24C — ACTUC Home presentation section", () => {
     const section = read("features/public-home-v2/components/PublicHomeActucSection.tsx");
     assert.match(section, /actuc-home__row/);
     assert.match(section, /actuc-home__identity/);
-    assert.match(section, /Humanity Union \/\/ Intellectual Defense Division/);
+    assert.match(section, /t\("badge",\s*\{\s*siteName:/);
     assert.match(section, /<button[\s\S]*actuc-home__badge/);
     assert.match(section, /ActucPresentationModal/);
     assert.match(section, /setModalOpen\(true\)/);
@@ -68,13 +68,11 @@ describe("Pack 24C — ACTUC Home presentation section", () => {
 
   it("12–16 — modal content, pillars, CTA exact URL (not /register/)", () => {
     const modal = read("features/public-home-v2/components/ActucPresentationModal.tsx");
-    assert.match(modal, /ACTUC: The Intellectual Army/);
-    assert.match(modal, /Fighting Ignorance/);
-    assert.match(modal, /Action Unity Center/);
-    assert.match(modal, /Observation & Truth/);
-    assert.match(modal, /Strategy & Counter-Action/);
-    assert.match(modal, /Hostage to Sentinel/);
-    assert.match(modal, /\[ Join The Vanguard \]/);
+    assert.match(modal, /useTranslations\("actuc"\)/);
+    assert.match(modal, /t\("titleLead"\)/);
+    assert.match(modal, /t\("titleEmphasis"\)/);
+    assert.match(modal, /t\(`pillars\.\$\{key\}\.node`\)/);
+    assert.match(modal, /t\("cta"\)/);
     assert.match(modal, /https:\/\/actuc\.com\//);
     assert.doesNotMatch(modal, /actuc\.com\/register/);
     assert.match(modal, /target="_blank"/);
@@ -88,7 +86,8 @@ describe("Pack 24C — ACTUC Home presentation section", () => {
     assert.match(modal, /trapTabKey/);
     assert.match(modal, /Escape/);
     assert.match(modal, /previouslyFocused[\s\S]*focus/);
-    assert.match(modal, /Close ACTUC presentation|aria-label="Close"/);
+    assert.match(modal, /closePresentationAria|closeAria/);
+    assert.match(modal, /document\.body\.style\.overflow/);
 
     const css = read("features/public-home-v2/components/actuc-home.css");
     assert.match(css, /@media \(max-width: 720px\)[\s\S]*flex-direction:\s*column/);
@@ -98,6 +97,23 @@ describe("Pack 24C — ACTUC Home presentation section", () => {
     assert.doesNotMatch(font, /fonts\.googleapis\.com|fonts\.gstatic\.com|<link rel=/);
     const section = read("features/public-home-v2/components/PublicHomeActucSection.tsx");
     assert.doesNotMatch(section, /fonts\.googleapis\.com|fonts\.gstatic\.com/);
+  });
+
+  it("HU-ACTUC-MODAL-01 — body portal + --hu-z-modal above homepage stacking", () => {
+    const modal = read("features/public-home-v2/components/ActucPresentationModal.tsx");
+    assert.match(modal, /createPortal/);
+    assert.match(modal, /document\.body/);
+    assert.match(modal, /actuc-modal__body/);
+    assert.doesNotMatch(modal, /zIndex|z-index:\s*\d+/);
+
+    const css = read("features/public-home-v2/components/actuc-home.css");
+    assert.match(css, /\.actuc-modal\s*\{[\s\S]*z-index:\s*calc\(var\(--hu-z-modal/);
+    assert.doesNotMatch(css, /\.actuc-modal\s*\{[^}]*z-index:\s*80/);
+    assert.match(css, /\.actuc-modal__dialog\s*\{[\s\S]*display:\s*flex/);
+    assert.match(css, /\.actuc-modal__dialog\s*\{[\s\S]*overflow:\s*hidden/);
+    assert.match(css, /\.actuc-modal__body\s*\{[\s\S]*overflow:\s*auto/);
+    assert.match(css, /\.actuc-modal__chrome\s*\{[\s\S]*flex:\s*0\s+0\s+auto/);
+    assert.match(css, /\.actuc-modal__footer\s*\{[\s\S]*flex:\s*0\s+0\s+auto/);
   });
 
   it("20 — Civic Media / Archive / Home wiring preserved", () => {

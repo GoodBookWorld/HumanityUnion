@@ -113,14 +113,19 @@
   box-shadow: 0 0 6px rgba(250, 208, 51, 0.55);
 }
 
-/* Modal — HU dialog contract (backdrop + centered panel + scroll) */
+/*
+ * Modal — portaled to document.body (see ActucPresentationModal).
+ * Use --hu-z-modal (above header 100); +40 clears assistant FAB (210), same as IM.
+ */
 .actuc-modal {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  z-index: calc(var(--hu-z-modal, 200) + 40);
   display: grid;
   place-items: center;
-  padding: 1rem;
+  padding: max(1rem, env(safe-area-inset-top, 0px)) max(1rem, env(safe-area-inset-right, 0px))
+    max(1rem, env(safe-area-inset-bottom, 0px)) max(1rem, env(safe-area-inset-left, 0px));
+  box-sizing: border-box;
 }
 
 .actuc-modal__backdrop {
@@ -136,10 +141,11 @@
 .actuc-modal__dialog {
   position: relative;
   z-index: 1;
+  display: flex;
+  flex-direction: column;
   width: min(52rem, 100%);
-  max-height: min(88vh, 44rem);
-  overflow: auto;
-  padding: 1.25rem 1.35rem 1.5rem;
+  max-height: min(88dvh, 88vh, 44rem);
+  overflow: hidden;
   border: 1px solid var(--actuc-accent-yellow-subtle, rgba(250, 208, 51, 0.3));
   border-radius: var(--hu-radius-lg, 0.75rem);
   background: #0b0f19;
@@ -157,7 +163,16 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  margin-bottom: 1rem;
+  flex: 0 0 auto;
+  padding: 1.25rem 1.35rem 0;
+}
+
+.actuc-modal__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 1rem 1.35rem 0.35rem;
 }
 
 .actuc-modal__badge {
@@ -252,7 +267,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding-top: 1.1rem;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 1.1rem 1.35rem 1.5rem;
   border-top: 1px solid rgba(51, 65, 85, 0.6);
 }
 

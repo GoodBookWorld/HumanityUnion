@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
 
 import { trapTabKey } from "../../../design-system/focus-trap";
@@ -21,6 +22,9 @@ interface ActucPresentationModalProps {
  * Participant-facing chrome + marketing copy: next-intl (`actuc`).
  * Brand site name: Brand Localization (`useLocalizedBrand`).
  * External URL: protected identity (not translated).
+ *
+ * HU-ACTUC-MODAL-01 — portaled to document.body with --hu-z-modal so the overlay
+ * escapes resource-section isolation and paints above homepage siblings / header.
  */
 export function ActucPresentationModal({ open, onClose }: ActucPresentationModalProps) {
   const titleId = useId();
@@ -32,13 +36,7 @@ export function ActucPresentationModal({ open, onClose }: ActucPresentationModal
 
   const pillars = useMemo(
     () =>
-      (
-        [
-          "shield",
-          "sword",
-          "sentinel",
-        ] as const
-      ).map((key) => ({
+      (["shield", "sword", "sentinel"] as const).map((key) => ({
         key,
         node: t(`pillars.${key}.node`),
         title: t(`pillars.${key}.title`),
@@ -57,6 +55,9 @@ export function ActucPresentationModal({ open, onClose }: ActucPresentationModal
         ? document.activeElement
         : null;
 
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
     const dialog = dialogRef.current;
     dialog?.focus();
 
@@ -74,15 +75,16 @@ export function ActucPresentationModal({ open, onClose }: ActucPresentationModal
     document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = previousOverflow;
       previouslyFocused.current?.focus?.();
     };
   }, [open, onClose]);
 
-  if (!open) {
+  if (!open || typeof document === "undefined") {
     return null;
   }
 
-  return (
+  return createPortal(
     <div className="actuc-modal" role="presentation" data-hu-surface="actuc-modal">
       <button
         type="button"
@@ -108,22 +110,24 @@ export function ActucPresentationModal({ open, onClose }: ActucPresentationModal
           </Button>
         </div>
 
-        <h2 id={titleId} className="actuc-modal__title">
-          {t("titleLead")} <span>{t("titleEmphasis")}</span>
-        </h2>
+        <div className="actuc-modal__body">
+          <h2 id={titleId} className="actuc-modal__title">
+            {t("titleLead")} <span>{t("titleEmphasis")}</span>
+          </h2>
 
-        <p className="actuc-modal__subtitle">
-          {t("subtitleLead")} {t("subtitleBody", { siteName })}
-        </p>
+          <p className="actuc-modal__subtitle">
+            {t("subtitleLead")} {t("subtitleBody", { siteName })}
+          </p>
 
-        <div className="actuc-modal__pillars">
-          {pillars.map((pillar) => (
-            <article key={pillar.key} className="actuc-modal__pillar">
-              <p className="actuc-modal__pillar-node">{pillar.node}</p>
-              <h3 className="actuc-modal__pillar-title">{pillar.title}</h3>
-              <p className="actuc-modal__pillar-desc">{pillar.description}</p>
-            </article>
-          ))}
+          <div className="actuc-modal__pillars">
+            {pillars.map((pillar) => (
+              <article key={pillar.key} className="actuc-modal__pillar">
+                <p className="actuc-modal__pillar-node">{pillar.node}</p>
+                <h3 className="actuc-modal__pillar-title">{pillar.title}</h3>
+                <p className="actuc-modal__pillar-desc">{pillar.description}</p>
+              </article>
+            ))}
+          </div>
         </div>
 
         <div className="actuc-modal__footer">
@@ -144,6 +148,7 @@ export function ActucPresentationModal({ open, onClose }: ActucPresentationModal
           </a>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
