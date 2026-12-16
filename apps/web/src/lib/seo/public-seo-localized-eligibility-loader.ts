@@ -3,8 +3,9 @@
  * Does not enqueue translation, mutate Registry flags, or invent a Knowledge body owner.
  *
  * Each page family fetches only the evidence its eligibility rule reads.
- * Identical in-flight fetches are shared process-wide and capped at 8 active
- * requests. Settled results are not cached.
+ * Each predicate schedules at most 8 unfinished evidence jobs. Separately,
+ * the process-wide gate shares identical in-flight fetches and caps active
+ * requests at 8. This loader does not cache settled results across predicates.
  */
 
 import {
@@ -27,6 +28,27 @@ import { withSeoEligibilityOperation } from "../system-health/web-memory-sampler
 import { normalizeCanonicalPath } from "./public-site-url";
 
 const RESOLVE_TIMEOUT_MS = 2_500;
+const PREDICATE_EVIDENCE_JOB_LIMIT = 8;
+
+type EvidenceJob = () => Promise<void>;
+
+/** Workers pull a leaf job only after their previous job settles. They hold no fetch permit. */
+async function runEvidenceJobs(jobs: IterableIterator<EvidenceJob>): Promise<void> {
+  let firstFailure: { cause: unknown } | undefined;
+  const worker = async () => {
+    for (let next = jobs.next(); !next.done; next = jobs.next()) {
+      try {
+        await next.value();
+      } catch (cause) {
+        firstFailure ??= { cause };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: PREDICATE_EVIDENCE_JOB_LIMIT }, worker));
+  if (firstFailure) {
+    throw firstFailure.cause;
+  }
+}
 
 const EVIDENCE_FIELDS = [
   "webUiPublished",
@@ -298,12 +320,8 @@ function blogSlugFromPath(localeFreePath: string): string | null {
   }
 }
 
-/** One public-post read per path. The translation resolve then uses postId. */
-async function resolveBlogPostIdForSeo(localeFreePath: string): Promise<string | null> {
-  const slug = blogSlugFromPath(localeFreePath);
-  if (!slug) {
-    return null;
-  }
+/** One public-post read per distinct slug. The translation resolve then uses postId. */
+async function resolveBlogPostIdForSeo(slug: string): Promise<string | null> {
   return runSeoEvidenceFetch(
     evidenceKey(["blog-post-id", slug, API_BASE_URL]),
     async () => {
@@ -330,10 +348,12 @@ async function resolveBlogPostIdForSeo(localeFreePath: string): Promise<string |
   );
 }
 
+type EntityIdentity = { sourceKind: ContentTranslationSourceKind; sourceRecordId: string };
+
 function entityIdentity(
   localeFreePath: string,
   blogPostId?: string | null,
-): { sourceKind: ContentTranslationSourceKind; sourceRecordId: string } | null {
+): EntityIdentity | null {
   const family = classifyPublicSeoLocalizedPageFamily(localeFreePath);
   if (family === "initiative_detail") {
     const id = localeFreePath.slice("/initiatives/public/".length);
@@ -366,79 +386,109 @@ async function buildPublicSeoLocalizedVariantPredicateUncounted(input: {
     ...new Set(input.localeFreePaths.map((path) => normalizeCanonicalPath(path))),
   ];
   const demand = demandForPaths(paths);
-  const blogPostIdByPath = new Map<string, string | null>();
-  await Promise.all(
-    demand.entityPaths.map(async (path) => {
-      if (classifyPublicSeoLocalizedPageFamily(path) !== "blog_post") {
-        return;
+  const blogSlugByPath = new Map<string, string>();
+  const blogSlugs = new Set<string>();
+  for (const path of demand.entityPaths) {
+    if (classifyPublicSeoLocalizedPageFamily(path) === "blog_post") {
+      const slug = blogSlugFromPath(path);
+      if (slug) {
+        blogSlugByPath.set(path, slug);
+        blogSlugs.add(slug);
       }
-      blogPostIdByPath.set(path, await resolveBlogPostIdForSeo(path));
-    }),
-  );
+    }
+  }
+  const blogPostIds = new Map<string, string | null>();
+  function* blogIdJobs(): IterableIterator<EvidenceJob> {
+    for (const slug of blogSlugs) {
+      yield async () => {
+        blogPostIds.set(slug, await resolveBlogPostIdForSeo(slug));
+      };
+    }
+  }
+  await runEvidenceJobs(blogIdJobs());
 
-  const chromeByLocale = new Map<string, ChromeEvidence>();
-  const entityKeys = new Map<string, boolean>();
-  const jobs: Promise<void>[] = [];
-
-  for (const locale of locales) {
-    jobs.push(
-      (async () => {
-        const [webUiPublished, brandPublishedForLocale, legalPrivacyPublished, legalTermsPublished, civicMediaCurrent] =
-          await Promise.all([
-            demand.webUi ? publishedWebUi(locale) : Promise.resolve(false),
-            demand.brand ? brandPublished(locale) : Promise.resolve(false),
-            demand.privacy ? legalPublished("privacy", locale) : Promise.resolve(false),
-            demand.terms ? legalPublished("terms", locale) : Promise.resolve(false),
-            demand.civicMedia
-              ? presentationCurrent({
-                  sourceKind: "civic_media",
-                  sourceRecordId: CIVIC_MEDIA_RECORD_ID,
-                  locale,
-                })
-              : Promise.resolve(false),
-          ]);
-        chromeByLocale.set(locale, {
-          webUiPublished,
-          brandPublishedForLocale,
-          legalPrivacyPublished,
-          legalTermsPublished,
-          civicMediaCurrent,
-        });
-      })().catch(() => {
-        chromeByLocale.set(locale, emptyChrome());
-      }),
-    );
-
-    for (const path of demand.entityPaths) {
-      const identity = entityIdentity(path, blogPostIdByPath.get(path));
-      const key = `${locale}\n${path}`;
-      if (!identity) {
-        entityKeys.set(key, false);
-        continue;
-      }
-      jobs.push(
-        presentationCurrent({ ...identity, locale })
-          .then((current) => {
-            entityKeys.set(key, current);
-          })
-          .catch(() => {
-            entityKeys.set(key, false);
-          }),
-      );
+  // Aliases can resolve to the same post ID. Plan one lookup per distinct
+  // owner identity/locale, even when alias paths are far apart in the inventory.
+  const entityKeyByPath = new Map<string, string>();
+  const entities = new Map<string, EntityIdentity>();
+  for (const path of demand.entityPaths) {
+    const slug = blogSlugByPath.get(path);
+    const identity = entityIdentity(path, slug === undefined ? undefined : blogPostIds.get(slug));
+    if (identity) {
+      const key = evidenceKey([identity.sourceKind, identity.sourceRecordId]);
+      entityKeyByPath.set(path, key);
+      entities.set(key, identity);
     }
   }
 
-  await Promise.all(jobs);
+  type MutableChromeEvidence = { -readonly [Key in keyof ChromeEvidence]: boolean };
+  const chromeByLocale = new Map<string, MutableChromeEvidence>();
+  const failedChromeLocales = new Set<string>();
+  const entityResultsByLocale = new Map<string, Map<string, boolean>>();
+  const chromeLoaders: ReadonlyArray<
+    readonly [keyof ChromeEvidence, boolean, (locale: string) => Promise<boolean>]
+  > = [
+    ["webUiPublished", demand.webUi, publishedWebUi],
+    ["brandPublishedForLocale", demand.brand, brandPublished],
+    ["legalPrivacyPublished", demand.privacy, (locale) => legalPublished("privacy", locale)],
+    ["legalTermsPublished", demand.terms, (locale) => legalPublished("terms", locale)],
+    [
+      "civicMediaCurrent",
+      demand.civicMedia,
+      (locale) => presentationCurrent({
+        sourceKind: "civic_media",
+        sourceRecordId: CIVIC_MEDIA_RECORD_ID,
+        locale,
+      }),
+    ],
+  ];
+
+  function* localeEvidenceJobs(): IterableIterator<EvidenceJob> {
+    for (const locale of locales) {
+      const chrome: MutableChromeEvidence = emptyChrome();
+      chromeByLocale.set(locale, chrome);
+      for (const [field, needed, load] of chromeLoaders) {
+        if (needed) {
+          yield async () => {
+            try {
+              chrome[field] = await load(locale);
+            } catch {
+              // Preserve the aggregate fail-closed result on an unexpected
+              // chrome rejection. Transport failures are handled per resolver.
+              failedChromeLocales.add(locale);
+            }
+          };
+        }
+      }
+
+      const entityResults = new Map<string, boolean>();
+      entityResultsByLocale.set(locale, entityResults);
+      for (const [key, identity] of entities) {
+        yield async () => {
+          try {
+            entityResults.set(key, await presentationCurrent({ ...identity, locale }));
+          } catch {
+            entityResults.set(key, false);
+          }
+        };
+      }
+    }
+  }
+  await runEvidenceJobs(localeEvidenceJobs());
 
   const decisions = new Map<string, boolean>();
   for (const path of paths) {
+    const entityKey = entityKeyByPath.get(path);
     for (const locale of locales) {
-      const chrome = chromeByLocale.get(locale) ?? emptyChrome();
+      const chrome = failedChromeLocales.has(locale)
+        ? emptyChrome()
+        : (chromeByLocale.get(locale) ?? emptyChrome());
       const eligible = isPublicSeoLocalizedVariantEligible({
         localeFreePath: path,
         evidence: {
           ...chrome,
-          entityCurrent: entityKeys.get(`${locale}\n${path}`) === true,
+          entityCurrent:
+            entityKey !== undefined && entityResultsByLocale.get(locale)?.get(entityKey) === true,
         },
       });
       decisions.set(`${locale}\n${path}`, eligible);

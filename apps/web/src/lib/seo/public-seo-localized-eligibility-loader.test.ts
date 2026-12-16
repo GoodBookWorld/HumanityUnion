@@ -43,6 +43,14 @@ const ORIGINAL_SITE_URL = process.env.NEXT_PUBLIC_SITE_URL;
 
 const SEO_LOCALES = ["uk", "zh-Hant", "zz-Future"] as const;
 
+function holdEvidence() {
+  let release!: () => void;
+  const promise = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { promise, release };
+}
+
 type EvidenceCall = {
   readonly kind: string;
   readonly locale: string;
@@ -502,7 +510,7 @@ describe("bounded SEO evidence loading", { concurrency: false }, () => {
     assert.equal(readWebWorkloadGauges().activeSitemapBuilds, 0);
   });
 
-  it("C. every queued evidence task completes or fails closed", async () => {
+  it("C. evidence beyond the first eight jobs is pulled lazily and fails closed", async () => {
     control.armHold();
     const locales = Array.from({ length: 12 }, (_, index) => `queue-${index + 1}`);
     const pending = buildPublicSeoLocalizedVariantPredicate({
@@ -511,12 +519,13 @@ describe("bounded SEO evidence loading", { concurrency: false }, () => {
     });
 
     await waitFor(
-      "queue fill",
+      "first worker wave",
       () =>
         readActiveSeoEvidenceFetchesForTests() === SEO_EVIDENCE_FETCH_CONCURRENCY_LIMIT &&
-        readQueuedSeoEvidenceFetchesForTests() === locales.length - SEO_EVIDENCE_FETCH_CONCURRENCY_LIMIT &&
         control.calls.length === SEO_EVIDENCE_FETCH_CONCURRENCY_LIMIT,
     );
+    assert.equal(readQueuedSeoEvidenceFetchesForTests(), 0);
+    assert.equal(readInFlightSeoEvidenceKeysForTests().length, SEO_EVIDENCE_FETCH_CONCURRENCY_LIMIT);
     control.fail = true;
     control.releaseHold();
 
@@ -538,6 +547,106 @@ describe("bounded SEO evidence loading", { concurrency: false }, () => {
     });
     assert.equal(recovered("/institutions", "queue-1"), true);
     assert.equal(readActiveSeoEvidenceFetchesForTests(), 0);
+  });
+
+  for (const jobs of [100, 300, 1000]) {
+    it(`HU-MEM-15C.2 completes ${jobs} entity jobs without scheduling past eight`, async () => {
+      const paths = Array.from({ length: jobs }, (_, index) => `/initiatives/public/test-${index}`);
+      let completed = 0;
+      let peakScheduled = 0;
+      const seen = new Set<number>();
+      const held = holdEvidence();
+      globalThis.fetch = async (input) => {
+        const { pathname, searchParams } = new URL(requestUrl(input));
+        const match = pathname.match(/^\/api\/v1\/translations\/resolve\/initiative\/test-(\d+)$/);
+        assert.ok(match);
+        assert.equal(searchParams.get("language"), "uk");
+        const index = Number(match[1]);
+        assert.ok(!seen.has(index));
+        seen.add(index);
+        peakScheduled = Math.max(peakScheduled, readInFlightSeoEvidenceKeysForTests().length);
+        try {
+          await held.promise;
+          if (index % 11 === 0) throw new Error("transport failure");
+          return jsonResponse({
+            data: {
+              presentationMode: index % 7 === 0 ? "canonical_source" : "preferred_translation",
+              isStale: index % 13 === 0,
+            },
+          });
+        } finally {
+          completed++;
+        }
+      };
+      const pending = buildPublicSeoLocalizedVariantPredicate({ localeFreePaths: paths, locales: ["uk"] });
+      try {
+        await waitFor("entity workers active", () => seen.size === 8);
+        assert.equal(readActiveSeoEvidenceFetchesForTests(), 8);
+        assert.equal(readQueuedSeoEvidenceFetchesForTests(), 0);
+      } finally {
+        held.release();
+      }
+      const predicate = await pending;
+      assert.equal(completed, jobs);
+      assert.equal(seen.size, jobs);
+      assert.equal(peakScheduled, 8);
+      for (const [index, path] of paths.entries()) {
+        assert.equal(predicate(path, "uk"), index % 11 !== 0 && index % 7 !== 0 && index % 13 !== 0);
+      }
+      assert.equal(readActiveSeoEvidenceFetchesForTests(), 0);
+      assert.equal(readQueuedSeoEvidenceFetchesForTests(), 0);
+      assert.equal(readInFlightSeoEvidenceKeysForTests().length, 0);
+      assert.equal(readWebWorkloadGauges().activeSeoEligibilityOperations, 0);
+    });
+  }
+
+  it("HU-MEM-15C.2 bounds both Blog-ID and mixed chrome/entity phases without refetching aliases", async () => {
+    const blogs = ["/blog/hello", ...Array.from({ length: 15 }, (_, i) => `/blog/post-${i}`), "/blog/hello-alias", "/blog/%68ello"];
+    const chrome = ["/", "/privacy", "/terms", "/media"];
+    const blogHold = holdEvidence();
+    let peakScheduled = 0;
+    const lookups: string[] = [];
+    control.armHold();
+    globalThis.fetch = async (input, init) => {
+      const slug = new URL(requestUrl(input)).pathname.match(/^\/api\/v1\/public\/blog\/([^/]+)$/)?.[1];
+      peakScheduled = Math.max(peakScheduled, readInFlightSeoEvidenceKeysForTests().length);
+      if (slug) {
+        lookups.push(slug);
+        await blogHold.promise;
+        const postId = slug === "hello-alias" ? "hello" : slug;
+        return jsonResponse({ success: true, data: { postId } });
+      }
+      return control.handle(input, init);
+    };
+    const pending = buildPublicSeoLocalizedVariantPredicate({
+      localeFreePaths: [...blogs, ...chrome],
+      locales: ["uk", "zh-Hant"],
+    });
+    try {
+      await waitFor("Blog ID workers", () => lookups.length === 8);
+      assert.equal(readQueuedSeoEvidenceFetchesForTests(), 0);
+      assert.equal(readInFlightSeoEvidenceKeysForTests().length, 8);
+      assert.equal(control.calls.length, 0);
+      blogHold.release();
+      await waitFor("mixed workers", () => control.calls.length === 8);
+      assert.equal(readQueuedSeoEvidenceFetchesForTests(), 0);
+      assert.equal(readInFlightSeoEvidenceKeysForTests().length, 8);
+      assert.equal(lookups.length, 17);
+      assert.equal(new Set(lookups).size, lookups.length);
+    } finally {
+      blogHold.release();
+      control.releaseHold();
+    }
+    const predicate = await pending;
+    assert.equal(peakScheduled, 8);
+    assert.equal(control.calls.length, 42); // (5 chrome + 16 distinct posts) * 2 locales
+    for (const path of [...blogs, ...chrome]) {
+      assert.equal(predicate(path, "uk"), true, path);
+      assert.equal(predicate(path, "zh-Hant"), false, path);
+    }
+    assert.equal(control.count("presentation:blog_post:hello"), 2);
+    assert.equal(readInFlightSeoEvidenceKeysForTests().length, 0);
+    assert.equal(readWebWorkloadGauges().activeSeoEligibilityOperations, 0);
   });
 
   it("D. a negative result does not survive after its in-flight request settles", async () => {
@@ -1028,7 +1137,7 @@ describe("HU-MEM-14C.1B WEB_UI evidence consumer", { concurrency: false }, () =>
       locales,
     });
     await waitFor("evidence cap", () => readActiveSeoEvidenceFetchesForTests() === SEO_EVIDENCE_FETCH_CONCURRENCY_LIMIT);
-    assert.equal(readQueuedSeoEvidenceFetchesForTests(), 1);
+    assert.equal(readQueuedSeoEvidenceFetchesForTests(), 0);
     assert.equal(SEO_EVIDENCE_FETCH_CONCURRENCY_LIMIT, 8);
     release();
     const predicate = await pending;
