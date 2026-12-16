@@ -18,7 +18,11 @@ import { recordSitemapMemoryBoundary } from "../../system-health/web-memory-samp
 import { resolvePublicSiteOrigin, toAbsolutePublicUrl } from "../public-site-url";
 import { dedupeSitemapPathEntries } from "./dedupe-sitemap-entries";
 import { buildPublicSeoLocalizedVariantPredicate } from "../public-seo-localized-eligibility-loader";
-import { expandPublicSitemapEntriesForSeoLocales } from "./expand-public-sitemap-for-seo-locales";
+import {
+  expandPublicSitemapEntriesForSeoLocales,
+  listNonDefaultSeoLocales,
+} from "./expand-public-sitemap-for-seo-locales";
+import { shareInFlightPublicSitemapBuild } from "./sitemap-build-singleflight";
 import { listBlogPostSitemapEntries } from "./providers/blog-posts";
 import { listCivicArchiveSitemapEntries } from "./providers/civic-archive";
 import type { CountryInventoryDiagnostic } from "../country-indexability";
@@ -91,15 +95,14 @@ function listSeoIndexableLocalesFromCatalog(
 }
 
 /**
- * Step 07E — one Registry catalog read per sitemap build (request-cached when
- * available). Failures yield [] so expansion is skipped (canonical-only).
+ * One public Registry read per build, independent of the leader's React
+ * request cache. Failures still produce canonical-only output.
  */
 async function resolveSeoIndexableLocalesForSitemap(): Promise<readonly string[]> {
   try {
-    const { listPublicSeoRoutingCatalogForRequest } = await import(
-      "../../../features/language/resolve-document-locale"
-    );
-    const catalog = await listPublicSeoRoutingCatalogForRequest();
+    const { loadPublicSeoRoutingCatalogSnapshot } =
+      await import("../../../features/language/resolve-document-locale");
+    const catalog = await loadPublicSeoRoutingCatalogSnapshot();
     return listSeoIndexableLocalesFromCatalog(catalog);
   } catch {
     return [];
@@ -110,8 +113,8 @@ export async function collectPublicSitemapPathEntries(options?: {
   includeDynamicProviders?: boolean;
   /**
    * Step 07E — SEO-indexable Registry locales for expansion.
-   * - omitted / undefined → fetch public Registry once (fail → no expansion)
-   * - [] → canonical locale-free only
+   * - omitted → fetch public Registry once (fail → no expansion)
+   * - explicit undefined / [] → canonical locale-free only
    * - provided list → use as-is (tests / overrides)
    */
   readonly seoIndexableLocales?: readonly string[];
@@ -273,7 +276,32 @@ function emitShortCircuitSitemapDiagnostic(
 }
 
 /**
+ * Identity for equivalent public sitemap builds.
+ *
+ * The indexing guard has already passed. Only the configured origin and
+ * effective locale override affect equivalence, never request-specific data.
+ */
+export function publicSitemapBuildIdentity(
+  options?: {
+    readonly seoIndexableLocales?: readonly string[];
+  },
+  origin: string = resolvePublicSiteOrigin(),
+): string {
+  const hasExplicitLocales = Boolean(
+    options && Object.prototype.hasOwnProperty.call(options, "seoIndexableLocales"),
+  );
+  return JSON.stringify([
+    origin,
+    hasExplicitLocales ? listNonDefaultSeoLocales(options?.seoIndexableLocales ?? []) : null,
+  ]);
+}
+
+/**
  * Build the production sitemap inventory.
+ *
+ * Concurrent equivalent callers share one in-flight build (process-wide).
+ * There is no settled-result cache: a later request after settlement starts
+ * a fresh build.
  *
  * When indexing is disallowed, returns [] so staging/dev never advertise a
  * crawl inventory. When NEXT_PUBLIC_SITE_URL is unset, returns [] so Next.js
@@ -296,10 +324,15 @@ export async function buildPublicSitemap(options?: {
     return [];
   }
 
-  const entries = await collectPublicSitemapPathEntries({
-    ...(options && Object.prototype.hasOwnProperty.call(options, "seoIndexableLocales")
-      ? { seoIndexableLocales: options.seoIndexableLocales }
-      : {}),
+  // Snapshot only the supported override. Never pass caller-owned options or
+  // request inputs into the work shared across requests.
+  const overrides =
+    options && Object.prototype.hasOwnProperty.call(options, "seoIndexableLocales")
+      ? { seoIndexableLocales: [...(options.seoIndexableLocales ?? [])] }
+      : undefined;
+  const identity = publicSitemapBuildIdentity(overrides, origin);
+  return shareInFlightPublicSitemapBuild(identity, async () => {
+    const entries = await collectPublicSitemapPathEntries(overrides);
+    return toMetadataRouteSitemap(entries, origin);
   });
-  return toMetadataRouteSitemap(entries, origin);
 }

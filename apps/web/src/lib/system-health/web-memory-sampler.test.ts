@@ -194,6 +194,9 @@ describe("HU-MEM-08 web memory sampler", () => {
       seoMetadataDedupeBypasses: 0,
       peakSeoMetadataDedupeKeys: 0,
       peakSeoMetadataDedupeFollowers: 0,
+      sitemapSingleFlightBuilds: 0,
+      sitemapSingleFlightJoins: 0,
+      sitemapSingleFlightInFlight: 0,
     });
     resetWebMemorySamplerForTests();
   });
@@ -280,6 +283,9 @@ describe("HU-MEM-08 web memory sampler", () => {
     assert.equal(record.seoMetadataDedupeBypasses, 0);
     assert.equal(record.peakSeoMetadataDedupeKeys, 0);
     assert.equal(record.peakSeoMetadataDedupeFollowers, 0);
+    assert.equal(record.sitemapSingleFlightBuilds, 0);
+    assert.equal(record.sitemapSingleFlightJoins, 0);
+    assert.equal(record.sitemapSingleFlightInFlight, 0);
     assert.equal(record.uptimeSeconds, 90);
     assert.equal(record.pressure, "below");
     recordSitemapMemoryBoundary("start");

@@ -67,7 +67,7 @@ describe("SEO Pack 11 — sitemap provider", () => {
 
     const builder = readWeb("lib/seo/sitemap/build-public-sitemap.ts");
     assert.match(builder, /participant-profiles/);
-    assert.match(builder, /collectProviderEntries\("participant-profiles"/);
+    assert.match(builder, /collectProviderEntries\(\s*"participant-profiles",\s*listParticipantProfileSitemapEntries/);
     assert.doesNotMatch(builder, /\/petitions\//);
   });
 

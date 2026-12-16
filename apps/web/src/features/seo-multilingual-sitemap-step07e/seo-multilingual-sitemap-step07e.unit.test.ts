@@ -28,7 +28,8 @@ describe("Step 07E — Registry-driven multilingual sitemap", () => {
   it("architecture: expands via shared SEO perimeter helpers; one Registry path", () => {
     const builder = readWeb("lib/seo/sitemap/build-public-sitemap.ts");
     assert.match(builder, /expandPublicSitemapEntriesForSeoLocales/);
-    assert.match(builder, /listPublicSeoRoutingCatalogForRequest/);
+    assert.match(builder, /loadPublicSeoRoutingCatalogSnapshot/);
+    assert.doesNotMatch(builder, /listPublicSeoRoutingCatalogForRequest/);
     assert.doesNotMatch(builder, /contentTranslationEnabled|languageDataReady|searchEnabled/);
     assert.doesNotMatch(builder, /TranslationProvider|PLP|generateContentTranslation/);
 

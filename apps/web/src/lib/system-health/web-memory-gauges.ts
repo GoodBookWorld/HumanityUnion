@@ -17,6 +17,10 @@ import {
   readWaitingSeoMetadataEligibilityOperations,
 } from "../seo/seo-metadata-eligibility-gate";
 import { readSeoMetadataDedupeSnapshot } from "../seo/seo-metadata-inflight-dedupe";
+import {
+  readSitemapBuildSingleFlightSnapshot,
+  resetSitemapBuildSingleFlightForTests,
+} from "../seo/sitemap/sitemap-build-singleflight";
 
 const ACTIVE_SITEMAP_BUILDS_KEY = "__huActiveSitemapBuilds";
 const SEO_OPERATION_GAUGES_KEY = "__huSeoOperationGauges";
@@ -41,6 +45,12 @@ export interface WebWorkloadGauges {
   readonly seoMetadataDedupeBypasses: number;
   readonly peakSeoMetadataDedupeKeys: number;
   readonly peakSeoMetadataDedupeFollowers: number;
+  /** Aggregate leaders that started an actual public sitemap build. */
+  readonly sitemapSingleFlightBuilds: number;
+  /** Aggregate joiners that shared an in-flight public sitemap build. */
+  readonly sitemapSingleFlightJoins: number;
+  /** Live in-flight single-flight identities (0 when idle). */
+  readonly sitemapSingleFlightInFlight: number;
 }
 
 function seoGauges(): SeoOperationGauges {
@@ -93,6 +103,7 @@ export function leaveSeoEligibilityOperation(): void {
 
 export function readWebWorkloadGauges(): WebWorkloadGauges {
   const gauges = seoGauges();
+  const singleFlight = readSitemapBuildSingleFlightSnapshot();
   return {
     activeSitemapBuilds: readActiveSitemapBuilds(),
     activeSeoMetadataOperations: nonNegativeCount(gauges.metadata),
@@ -109,6 +120,9 @@ export function readWebWorkloadGauges(): WebWorkloadGauges {
     activeSeoEvidenceFetches: nonNegativeCount(readActiveSeoEvidenceFetches()),
     waitingSeoEvidenceFetches: nonNegativeCount(readWaitingSeoEvidenceFetches()),
     ...readSeoMetadataDedupeGauges(),
+    sitemapSingleFlightBuilds: nonNegativeCount(singleFlight.builds),
+    sitemapSingleFlightJoins: nonNegativeCount(singleFlight.joins),
+    sitemapSingleFlightInFlight: nonNegativeCount(singleFlight.activeInFlight),
   };
 }
 
@@ -137,4 +151,5 @@ export function resetSeoOperationGaugesForTests(): void {
   gauges.metadata = 0;
   gauges.eligibility = 0;
   publishActiveSitemapBuilds(0);
+  resetSitemapBuildSingleFlightForTests();
 }

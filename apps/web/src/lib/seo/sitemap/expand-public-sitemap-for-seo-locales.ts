@@ -17,7 +17,7 @@ import { normalizeCanonicalPath } from "../public-site-url";
 import { dedupeSitemapPathEntries } from "./dedupe-sitemap-entries";
 import type { SitemapPathEntry } from "./types";
 
-function listNonDefaultSeoLocales(
+export function listNonDefaultSeoLocales(
   seoIndexableLocales: readonly string[],
   defaultLocale: string = DEFAULT_PLATFORM_LANGUAGE,
 ): string[] {
