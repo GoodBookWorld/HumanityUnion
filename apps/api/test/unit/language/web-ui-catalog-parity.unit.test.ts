@@ -2,7 +2,7 @@
  * HU-LOC-BRAND-02D20B — WEB catalogs and API packaged catalogs stay aligned.
  */
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
@@ -18,8 +18,10 @@ import {
 } from "../../../src/modules/web-ui-message-packs/web-ui-message-pack.validate.js";
 import {
   compareWebUiCatalogParity,
+  flattenWebUiCatalogLeaves,
   formatWebUiCatalogParityReport,
 } from "../../../src/modules/web-ui-message-packs/web-ui-catalog-parity.js";
+import { planSelectedPackagedWebUiUpdates } from "../../../src/modules/web-ui-message-packs/plan-selected-packaged-web-ui-updates.js";
 
 const repoRoot = path.resolve(import.meta.dirname, "../../../../..");
 const webDir = path.join(repoRoot, "apps/web/src/features/i18n/messages");
@@ -131,6 +133,34 @@ describe("WEB/API catalog parity", () => {
       packagedDir,
     });
     assert.equal(report.ok, true, formatWebUiCatalogParityReport(report));
+  });
+
+  it("can prepare all Phase 02C leaves as translated selected updates without altering adjacent keys", () => {
+    const readPack = (locale: string) =>
+      JSON.parse(readFileSync(path.join(packagedDir, `${locale}.json`), "utf8"));
+    const source = flattenWebUiCatalogLeaves(readPack("en"));
+    const paths = [...source.keys()].filter((key) =>
+      /^initiativeExperience\.publicChoice\.(votingMode|candidateBallot)\./.test(key));
+    assert.equal(paths.length, 21);
+    const existing = { initiativeExperience: { publicChoice: { statuses: { OPEN: "Published value" } } } };
+    const publishedLeaves = flattenWebUiCatalogLeaves(existing);
+    for (const locale of ["ar", "de", "es", "fr", "he", "ka", "pt", "uk", "zh-Hant"]) {
+      const pack = readPack(locale);
+      const localized = flattenWebUiCatalogLeaves(pack);
+      const planned = planSelectedPackagedWebUiUpdates({ locale, paths, published: existing, packaged: pack });
+      assert.deepEqual(planned.validationErrors, [], locale);
+      assert.ok(planned.messages, `${locale}: ${JSON.stringify(planned.entries.filter(({ errors }) => errors.length > 0))}`);
+      const updated = flattenWebUiCatalogLeaves(planned.messages);
+      assert.equal(updated.size, publishedLeaves.size + paths.length, locale);
+      for (const key of paths) {
+        assert.ok(localized.get(key), `${locale}: ${key}`);
+        assert.notEqual(localized.get(key), source.get(key), `${locale}: ${key}`);
+        assert.equal(updated.get(key), localized.get(key), `${locale}: ${key}`);
+      }
+      for (const [key, value] of publishedLeaves) {
+        assert.equal(updated.get(key), value, `${locale}: ${key}`);
+      }
+    }
   });
 
   it("keeps admin keys outside readiness and privacy notices inside participant readiness", () => {

@@ -4102,7 +4102,7 @@
         "ballotLoadFailed": "無法載入您的選票。",
         "retryBallot": "重新載入選票",
         "selectMultipleOnOverview": "如要支持候選人或撤回支持，請前往<overviewLink>總覽</overviewLink>。",
-        "totalSelections": "候選人獲選總次數：{count, number}",
+        "totalSelections": "支持候選人的總次數：{count, number}",
         "percentageExplanation": "各百分比均以全體投票者為分母，包括棄權者。每人可支持多位候選人，因此百分比加總可能超過 100%。",
         "supportersCount": "{count, number} 位支持者",
         "supportersMetricAria": "{count, number} 位支持者，佔全體投票者的 {percent}",

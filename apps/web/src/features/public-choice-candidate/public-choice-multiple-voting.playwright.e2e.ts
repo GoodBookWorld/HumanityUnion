@@ -2,7 +2,9 @@ import { createServer } from "node:http";
 import { expect, test } from "@playwright/test";
 
 import arabic from "../i18n/messages/ar.json";
+import german from "../i18n/messages/de.json";
 import english from "../i18n/messages/en.json";
+import hebrew from "../i18n/messages/he.json";
 
 const webOrigin = process.env.PUBLIC_CHOICE_E2E_WEB_ORIGIN;
 const fixtureOrigin = process.env.PUBLIC_CHOICE_E2E_FIXTURE_ORIGIN;
@@ -11,7 +13,22 @@ const decisionId = "collective-decision-browser-fixture";
 const votingMode = "SELECT_MULTIPLE_CANDIDATES";
 let server: ReturnType<typeof createServer> | undefined;
 
-function dataFor(path: string) {
+const cases = [
+  ["en", "ltr", english],
+  ["ar", "rtl", arabic],
+  ["de", "ltr", german],
+  ["he", "rtl", hebrew],
+] as const;
+
+function dataFor(url: URL) {
+  const path = url.pathname;
+  if (path === "/api/v1/web-ui-message-packs") {
+    const locale = url.searchParams.get("locale");
+    const localized = cases.find(([tag]) => tag === locale && (tag === "de" || tag === "he"));
+    if (localized) {
+      return { locale, messages: localized[2] };
+    }
+  }
   const candidates = [
     { candidateId: "a", name: "Candidate A", initiativeId, sortOrder: 0 },
     { candidateId: "b", name: "Candidate B", initiativeId, sortOrder: 1 },
@@ -39,10 +56,9 @@ function dataFor(path: string) {
   const root = `/api/v1/public/initiatives/${initiativeId}`;
   const routes: Record<string, unknown> = {
     "/api/v1/languages": {
-      languages: [
-        { languageId: "lang-en", locale: "en", textDirection: "ltr", aliases: [], seoIndexingEnabled: true },
-        { languageId: "lang-ar", locale: "ar", textDirection: "rtl", aliases: [], seoIndexingEnabled: true },
-      ],
+      languages: cases.map(([locale, textDirection]) => ({
+        languageId: `lang-${locale}`, locale, textDirection, aliases: [], seoIndexingEnabled: true,
+      })),
     },
     [root]: {
       initiativeId, title: "Fixture election", description: "Browser test fixture",
@@ -68,8 +84,7 @@ test.describe("Public Choice Multiple Choice results in Chromium", () => {
       expect(url.port).not.toBe("");
     }
     server = createServer((request, response) => {
-      const path = new URL(request.url!, fixture).pathname;
-      const data = dataFor(path);
+      const data = dataFor(new URL(request.url!, fixture));
       response.setHeader("Access-Control-Allow-Origin", web.origin);
       response.setHeader("Access-Control-Allow-Credentials", "true");
       response.setHeader("Access-Control-Allow-Headers", request.headers["access-control-request-headers"] ?? "");
@@ -89,7 +104,7 @@ test.describe("Public Choice Multiple Choice results in Chromium", () => {
     if (server) await new Promise<void>((resolve) => server!.close(() => resolve()));
   });
 
-  for (const [locale, direction, catalog] of [["en", "ltr", english], ["ar", "rtl", arabic]] as const) {
+  for (const [locale, direction, catalog] of cases) {
     for (const width of [1440, 390]) {
       test(`${locale} ${direction} at ${width}px`, async ({ page, context }) => {
         const apiEvents: string[] = [];

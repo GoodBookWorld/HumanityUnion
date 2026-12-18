@@ -3866,12 +3866,12 @@
     },
     "publicChoice": {
       "votingMode": {
-        "label": "Voting Mode",
-        "single": "Select one candidate",
-        "multiple": "Select multiple candidates",
-        "legacy": "Support or oppose (legacy)",
-        "help": "Choose whether voters can select one or several candidates. This setting locks when you first publish.",
-        "locked": "Voting mode is locked after first publication."
+        "label": "ხმის მიცემის რეჟიმი",
+        "single": "მხოლოდ ერთი კანდიდატის არჩევა",
+        "multiple": "რამდენიმე კანდიდატის არჩევა",
+        "legacy": "მხარდაჭერა ან წინააღმდეგ ხმის მიცემა (წინა რეჟიმი)",
+        "help": "განსაზღვრეთ, შეძლებენ თუ არა ამომრჩევლები რამდენიმე კანდიდატის არჩევას, თუ მხოლოდ ერთის არჩევა შეეძლებათ. პირველი გამოქვეყნების შემდეგ ამ პარამეტრის შეცვლა შეუძლებელია.",
+        "locked": "პირველი გამოქვეყნების შემდეგ ხმის მიცემის რეჟიმის შეცვლა შეუძლებელია."
       },
       "candidateBallot": {
         "multipleInstructions": "შეგიძლიათ მხარი დაუჭიროთ რამდენიმე კანდიდატს. მხოლოდ ერთი კანდიდატისთვის მხარდაჭერის გასაუქმებლად კვლავ დააჭირეთ მის ღილაკს „მხარდაჭერა“.",

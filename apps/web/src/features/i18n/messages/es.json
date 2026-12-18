@@ -3866,12 +3866,12 @@
     },
     "publicChoice": {
       "votingMode": {
-        "label": "Voting Mode",
-        "single": "Select one candidate",
-        "multiple": "Select multiple candidates",
-        "legacy": "Support or oppose (legacy)",
-        "help": "Choose whether voters can select one or several candidates. This setting locks when you first publish.",
-        "locked": "Voting mode is locked after first publication."
+        "label": "Modalidad de votación",
+        "single": "Elegir una sola candidatura",
+        "multiple": "Elegir varias candidaturas",
+        "legacy": "A favor o en contra (modalidad anterior)",
+        "help": "Elige si las personas que votan pueden seleccionar una sola candidatura o varias. Esta opción no se puede cambiar después de la primera publicación.",
+        "locked": "La modalidad de votación no se puede cambiar después de la primera publicación."
       },
       "candidateBallot": {
         "multipleInstructions": "Puedes apoyar a más de una candidatura. Pulsa de nuevo «Apoyar» en una candidatura para retirar solo ese apoyo.",

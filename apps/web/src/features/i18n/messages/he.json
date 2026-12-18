@@ -3866,12 +3866,12 @@
     },
     "publicChoice": {
       "votingMode": {
-        "label": "Voting Mode",
-        "single": "Select one candidate",
-        "multiple": "Select multiple candidates",
-        "legacy": "Support or oppose (legacy)",
-        "help": "Choose whether voters can select one or several candidates. This setting locks when you first publish.",
-        "locked": "Voting mode is locked after first publication."
+        "label": "שיטת ההצבעה",
+        "single": "בחירת מועמד אחד בלבד",
+        "multiple": "בחירת כמה מועמדים",
+        "legacy": "הצבעה בעד או נגד (השיטה הקודמת)",
+        "help": "יש להגדיר אם ניתן לבחור מועמד אחד בלבד או כמה מועמדים. לאחר הפרסום הראשון לא ניתן לשנות הגדרה זו.",
+        "locked": "לא ניתן לשנות את שיטת ההצבעה לאחר הפרסום הראשון."
       },
       "candidateBallot": {
         "multipleInstructions": "אפשר לתמוך ביותר ממועמד אחד. לחיצה נוספת על כפתור התמיכה של מועמד תבטל את התמיכה רק בו.",
@@ -3883,7 +3883,7 @@
         "abstentionRecorded": "ההימנעות נרשמה.",
         "ballotLoadFailed": "לא ניתן היה לטעון את ההצבעה שלך.",
         "retryBallot": "טעינת ההצבעה מחדש",
-        "selectMultipleOnOverview": "כדי לתמוך במועמדים או לבטל תמיכה, יש לעבור ל<overviewLink>סקירה הכללית</overviewLink>.",
+        "selectMultipleOnOverview": "כדי לתמוך במועמדים או לבטל תמיכה, יש לעבור למקטע <overviewLink>סקירה כללית</overviewLink>.",
         "totalSelections": "סך כל הבחירות במועמדים: {count, number}",
         "percentageExplanation": "כל אחוז מחושב מכלל המצביעים, כולל מי שנמנעו. מכיוון שאפשר לתמוך ביותר ממועמד אחד, סכום האחוזים עשוי לעבור את 100%.",
         "supportersCount": "{count, plural, one {תומך אחד} other {# תומכים}}",

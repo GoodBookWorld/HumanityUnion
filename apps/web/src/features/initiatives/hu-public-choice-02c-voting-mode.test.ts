@@ -8,7 +8,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { ApiRequestError } from "../../lib/api-client";
 import ar from "../i18n/messages/ar.json";
+import de from "../i18n/messages/de.json";
 import en from "../i18n/messages/en.json";
+import es from "../i18n/messages/es.json";
+import fr from "../i18n/messages/fr.json";
+import he from "../i18n/messages/he.json";
+import ka from "../i18n/messages/ka.json";
+import pt from "../i18n/messages/pt.json";
 import uk from "../i18n/messages/uk.json";
 import zhHant from "../i18n/messages/zh-Hant.json";
 import {
@@ -23,6 +29,10 @@ import { isInitiativeVotingModeEditable, isInitiativeVotingModeLockedError } fro
 const single = "SELECT_ONE_CANDIDATE";
 const multiple = "SELECT_MULTIPLE_CANDIDATES";
 const legacy = "SUPPORT_OPPOSE";
+const localizedSettings = [
+  ["ar", ar], ["de", de], ["en", en], ["es", es], ["fr", fr],
+  ["he", he], ["ka", ka], ["pt", pt], ["uk", uk], ["zh-Hant", zhHant],
+] as const;
 const metadata: InitiativeMetadata = {
   category: "",
   tags: [],
@@ -57,7 +67,7 @@ function render(
 
 describe("HU-PUBLIC-CHOICE-02C Voting Mode settings", () => {
   it("shows two localized choices in editable Public Choice forms, defaulting to one candidate", () => {
-    for (const [locale, messages] of [["en", en], ["ar", ar], ["uk", uk], ["zh-Hant", zhHant]] as const) {
+    for (const [locale, messages] of localizedSettings) {
       const copy = messages.initiativeExperience.publicChoice.votingMode;
       const html = render(locale, messages, undefined, true);
       assert.ok(html.includes(copy.label));
@@ -70,12 +80,14 @@ describe("HU-PUBLIC-CHOICE-02C Voting Mode settings", () => {
   });
 
   it("shows a saved mode as read-only, including legacy, without a selectable legacy option", () => {
-    for (const mode of [single, multiple, legacy] as const) {
-      const copy = en.initiativeExperience.publicChoice.votingMode;
-      const html = render("en", en, mode, false);
-      assert.ok(html.includes(copy.locked));
-      assert.ok(html.includes(mode === single ? copy.single : mode === multiple ? copy.multiple : copy.legacy));
-      assert.doesNotMatch(html, /name="ballotMode"/);
+    for (const [locale, messages] of localizedSettings) {
+      const copy = messages.initiativeExperience.publicChoice.votingMode;
+      for (const mode of [single, multiple, legacy] as const) {
+        const html = render(locale, messages, mode, false);
+        assert.ok(html.includes(copy.locked), locale);
+        assert.ok(html.includes(mode === single ? copy.single : mode === multiple ? copy.multiple : copy.legacy), locale);
+        assert.doesNotMatch(html, /name="ballotMode"/);
+      }
     }
     assert.match(render("en", en, legacy, true), /value="SUPPORT_OPPOSE" disabled="" selected=""/);
   });

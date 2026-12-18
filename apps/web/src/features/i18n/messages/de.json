@@ -3866,12 +3866,12 @@
     },
     "publicChoice": {
       "votingMode": {
-        "label": "Voting Mode",
-        "single": "Select one candidate",
-        "multiple": "Select multiple candidates",
-        "legacy": "Support or oppose (legacy)",
-        "help": "Choose whether voters can select one or several candidates. This setting locks when you first publish.",
-        "locked": "Voting mode is locked after first publication."
+        "label": "Abstimmungsmodus",
+        "single": "Eine kandidierende Person auswählen",
+        "multiple": "Mehrere Kandidierende auswählen",
+        "legacy": "Unterstützen oder ablehnen (bisheriger Modus)",
+        "help": "Legen Sie fest, ob Abstimmende eine oder mehrere kandidierende Personen auswählen können. Nach der ersten Veröffentlichung lässt sich diese Einstellung nicht mehr ändern.",
+        "locked": "Der Abstimmungsmodus kann nach der ersten Veröffentlichung nicht mehr geändert werden."
       },
       "candidateBallot": {
         "multipleInstructions": "Sie können mehrere Kandidierende unterstützen. Wählen Sie bei einer Person erneut „Unterstützen“, um nur diese Auswahl zurückzunehmen.",
