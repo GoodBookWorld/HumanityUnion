@@ -387,6 +387,12 @@ export function PublicChoiceElectionPage({ initiativeId }: { initiativeId: strin
     <article className="pie-election-page">
       <div className="pie-page pie-election-page__hero-shell">
         <section className="pie-hero pie-election-page__intro" aria-labelledby="pie-election-title">
+          <p className="pie-hero__parent">
+            <Link href={initiativeHref}>
+              <span className="pie-election-page__back-arrow" aria-hidden="true">←</span>
+              <span>{t("publicChoice.election.backToInitiativePlain")}</span>
+            </Link>
+          </p>
           <div className="pie-hero__top">
             <div className="pie-hero__media pie-election-page__intro-media" aria-hidden={cover ? undefined : true}>
               {cover ? (
@@ -398,9 +404,6 @@ export function PublicChoiceElectionPage({ initiativeId }: { initiativeId: strin
               ) : null}
             </div>
             <div className="pie-hero__content">
-              <p className="pie-hero__parent">
-                <Link href={initiativeHref}>{t("publicChoice.election.backToInitiative")}</Link>
-              </p>
               <p className="pie-election-page__eyebrow">
                 {t("publicChoice.election.eyebrow", { siteName })}
               </p>

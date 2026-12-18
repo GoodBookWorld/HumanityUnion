@@ -2196,6 +2196,21 @@
   overflow-wrap: anywhere;
 }
 
+.pie-election-page__intro > .pie-hero__parent {
+  margin: 0;
+  text-align: start;
+}
+
+.pie-election-page__intro > .pie-hero__parent a {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--hu-space-1, 0.25rem);
+}
+
+.pie-election-page__back-arrow:dir(rtl) {
+  transform: scaleX(-1);
+}
+
 .pie-election-page__intro-media {
   aspect-ratio: auto;
   overflow: visible;

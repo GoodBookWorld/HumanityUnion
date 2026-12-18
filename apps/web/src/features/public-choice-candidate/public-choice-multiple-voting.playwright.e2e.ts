@@ -303,6 +303,21 @@ test.describe("Public Choice Multiple Choice results in Chromium", () => {
         await expect(election.getByRole("meter").first()).toHaveAttribute("aria-valuenow", "66.7");
         const hero = election.locator(".pie-election-page__intro");
         const referenceHero = initiativePage.locator(".pie-layout__hero > .pie-hero");
+        const backLink = hero.locator(":scope > .pie-hero__parent").getByRole("link", {
+          name: copy.election.backToInitiativePlain, exact: true,
+        });
+        await expect(backLink).toBeInViewport();
+        await expect(backLink).toHaveAttribute("href", path);
+        const arrow = backLink.locator(".pie-election-page__back-arrow");
+        await expect(arrow).toHaveAttribute("aria-hidden", "true");
+        await expect(arrow).toHaveCSS("transform", direction === "rtl" ? "matrix(-1, 0, 0, 1, 0, 0)" : "none");
+        const linkBox = (await backLink.boundingBox())!;
+        const arrowBox = (await arrow.boundingBox())!;
+        const topBox = (await hero.locator(".pie-hero__top").boundingBox())!;
+        const inlineStart = ({ x, width }: typeof linkBox) => direction === "rtl" ? x + width : x;
+        expect(inlineStart(linkBox)).toBeCloseTo(inlineStart(topBox), 0);
+        expect(inlineStart(arrowBox)).toBeCloseTo(inlineStart(linkBox), 0);
+        expect(topBox.y - (linkBox.y + linkBox.height)).toBeGreaterThanOrEqual(16);
         const metadata = hero.locator(".pie-election-page__meta");
         await expect(metadata.getByText(catalog.initiativeExperience.manage.scopes.world, { exact: true })).toBeVisible();
         await expect(metadata).not.toContainText(/Canada|كندا|Kanada|קנדה/);
