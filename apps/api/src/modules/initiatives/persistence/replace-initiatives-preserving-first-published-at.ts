@@ -21,9 +21,9 @@ import { isValidPublicationTimestamp } from "../resolve-first-published-at.js";
  * forward on this path, so a stale snapshot cannot return a projected
  * initiative to draft or published, or return an archived initiative to
  * projected. Forward transitions, including projected to archived, still
- * apply. A stored, published Public Choice ballot mode (including an omitted
- * legacy value) also wins over later or stale snapshots. Initiative ids absent
- * from the snapshot are still deleted.
+ * apply. A stored, published Public Choice ballot mode and revision (including
+ * omitted legacy values) also win over later or stale snapshots. An already
+ * transitioned election cannot be deleted by an older snapshot that lacks it.
  */
 export async function replaceInitiativesPreservingFirstPublishedAt(
   records: Record<string, object>,
@@ -31,14 +31,11 @@ export async function replaceInitiativesPreservingFirstPublishedAt(
   const collection = getMongoCollection(MONGO_COLLECTIONS.initiatives);
   const ids = Object.keys(records);
 
-  if (ids.length === 0) {
-    await collection.deleteMany({});
-    return;
-  }
-
   await collection.deleteMany({
     _id: { $nin: ids },
+    "metadata.ballotModeRevision": { $not: { $gt: 0 } },
   } as unknown as Filter<Document>);
+  if (ids.length === 0) return;
 
   const operations = ids.map((id) => {
     const incoming = withoutUndefined({
@@ -88,9 +85,15 @@ export async function replaceInitiativesPreservingFirstPublishedAt(
         {
           metadata: {
             $setField: {
-              field: "ballotMode",
-              input: { $literal: incoming.metadata ?? {} },
-              value: { $ifNull: ["$$ROOT.metadata.ballotMode", "$$REMOVE"] },
+              field: "ballotModeRevision",
+              input: {
+                $setField: {
+                  field: "ballotMode",
+                  input: { $literal: incoming.metadata ?? {} },
+                  value: { $ifNull: ["$$ROOT.metadata.ballotMode", "$$REMOVE"] },
+                },
+              },
+              value: { $ifNull: ["$$ROOT.metadata.ballotModeRevision", "$$REMOVE"] },
             },
           },
         },

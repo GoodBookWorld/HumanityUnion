@@ -62,6 +62,36 @@ async function renderWithIntl(
 }
 
 describe("RESET 05A — Initiative live consumer authority closure", () => {
+  it("uses explicit participation scope for both profiles and localizes the World card", async () => {
+    const affiliations = {
+      locale: "en",
+      countryCode: "CA",
+      regionCode: "CA-BC",
+      communitySlug: "16536",
+      knownCommunityName: "Kelowna",
+      communityAssociation: "An election name, not a city",
+    };
+    for (const lifecycleProfile of ["STANDARD", "PUBLIC_CHOICE"]) {
+      for (const [participationScope, expected] of [
+        ["world", "World"],
+        ["country", "Canada"],
+        ["region", "British Columbia · Canada"],
+        ["community", "Kelowna · British Columbia · Canada"],
+      ] as const) {
+        assert.equal(
+          formatInitiativePublicGeography({ ...affiliations, lifecycleProfile, participationScope }),
+          expected,
+        );
+      }
+    }
+
+    const html = await renderWithIntl("ar", createElement(CountryElectionRailCard, {
+      initiative: electionCard({ participationScope: "world", geographyLabel: "Canada" }),
+    }));
+    assert.match(html, /العالم/);
+    assert.doesNotMatch(html, /Canada|كندا|British Columbia/);
+  });
+
   it("1–2: geography specificity preserved; World not used when codes exist", async () => {
     const initiative = electionCard();
     const loaded = await loadUiMessagesForLocale("uk");

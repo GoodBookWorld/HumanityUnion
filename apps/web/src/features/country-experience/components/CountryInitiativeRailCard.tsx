@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
+import { usePublicInitiativeCommunityName } from "../../public-initiative-experience/use-public-initiative-community-name";
 
 import { INITIATIVE_PLP_ENTITY_TYPE, type WorldInitiativeCardProjection } from "@hu/types";
 
@@ -42,6 +43,7 @@ export function CountryInitiativeRailCard({
   const t = useTranslations("publicGeo.shared");
   const tExperience = useTranslations("initiativeExperience");
   const locale = useLocale();
+  const communityName = usePublicInitiativeCommunityName(initiative);
 
   const titleLocalized =
     plpPresentation?.mode === "PUBLISHED_LOCALIZED"
@@ -66,6 +68,7 @@ export function CountryInitiativeRailCard({
     initiative,
     locale,
     tExperience,
+    communityName,
   });
   const statusLabel = resolveInitiativeCardBadgeLabel({
     publicStatus: initiative.publicStatus,

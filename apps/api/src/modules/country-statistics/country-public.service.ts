@@ -110,6 +110,7 @@ export function toCountryInitiativeCardProjection(
     // GEOGRAPHY authority: codes only. For PUBLIC_CHOICE, communityAssociation is
     // election name (MACHINE_CONTENT), not a city — never mix into geographyLabel.
     geographyLabel: formatPublicGeography({
+      participationScope: initiative.metadata.participationScope,
       countryCode: initiative.metadata.countrySlug,
       regionCode: initiative.metadata.regionSlug,
       communitySlug: initiative.metadata.communitySlug,
@@ -118,8 +119,10 @@ export function toCountryInitiativeCardProjection(
         ? {}
         : { communityAssociation: initiative.metadata.communityAssociation }),
     }),
+    participationScope: initiative.metadata.participationScope,
     countryCode: initiative.metadata.countrySlug,
     regionCode: initiative.metadata.regionSlug,
+    regionLabel: initiative.metadata.region,
     communitySlug: initiative.metadata.communitySlug,
     imageUrl: initiative.metadata.imageUrl,
     coverMedia: resolveInitiativeCoverMedia(initiative.metadata),

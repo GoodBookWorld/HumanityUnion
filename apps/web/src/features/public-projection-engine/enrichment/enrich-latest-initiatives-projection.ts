@@ -5,6 +5,7 @@ import type {
 } from "@hu/types";
 
 import { getPublicInitiative } from "../../initiatives/api";
+import { formatInitiativePublicGeography } from "../../public-initiative-experience/format-initiative-public-geography";
 
 /**
  * Engine-level enrichment applied after provider retrieval (all provider modes).
@@ -36,13 +37,23 @@ async function enrichLatestInitiativeCard(
 
   try {
     const projection = await getPublicInitiative(card.initiativeId);
+    const metadata = projection.metadata;
+    const geography = metadata.participationScope ? {
+      participationScope: metadata.participationScope,
+      countryCode: metadata.countrySlug,
+      regionCode: metadata.regionSlug,
+      regionLabel: metadata.region,
+      communitySlug: metadata.communitySlug,
+      lifecycleProfile: card.geography?.lifecycleProfile,
+    } : card.geography;
 
     return {
       ...card,
       title: projection.title,
       summary: summarizeDescription(projection.description),
-      geographicScope: projection.metadata.region
-        ? `${projection.metadata.region}, World`
+      geography,
+      geographicScope: geography?.participationScope
+        ? formatInitiativePublicGeography(geography)
         : card.geographicScope,
       publicStatus: formatPublicStatus(projection.status),
     };

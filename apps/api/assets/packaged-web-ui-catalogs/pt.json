@@ -3253,7 +3253,7 @@
       "vote": {
         "abstain": "Abster-se",
         "alreadyRecorded": "A sua seleção atual já está registada.",
-        "campaignPage": "Página da campanha",
+        "campaignPage": "Página de informações",
         "candidatesAria": "Candidatos",
         "closesMeta": "Encerra {closesAt} · Âmbito {scope}",
         "currentSelection": "A sua seleção atual: {name}",
@@ -3650,6 +3650,7 @@
         "videoPreviewTitle": "Pré-visualização do vídeo de capa da iniciativa",
         "videoUploadUnavailable": "O carregamento de vídeos ainda não está disponível: a digitalização de segurança automatizada e o processamento de arquivos de vídeo enviados ainda não foram implementados. Em vez disso, utilize Adicionar link de vídeo com um URL aprovado do YouTube ou Vimeo.",
         "working": "A processar…",
+        "publicChoiceImageGuidance": "Tamanhos sugeridos: 1200 × 800 px (horizontal), 1000 × 1000 px (quadrado) ou 800 × 1200 px (vertical). A imagem mantém as proporções originais.",
         "zoomHint": "Reduzir · Padrão · Ampliar"
       },
       "createHeading": "Iniciar Nova Iniciativa",
@@ -3870,8 +3871,18 @@
         "single": "Escolher uma única candidatura",
         "multiple": "Escolher várias candidaturas",
         "legacy": "Votar a favor ou contra (modo anterior)",
-        "help": "Defina se quem vota pode escolher uma única candidatura ou várias. Esta definição não pode ser alterada após a primeira publicação.",
-        "locked": "O modo de votação não pode ser alterado após a primeira publicação."
+        "help": "Defina se quem vota pode escolher uma única candidatura ou várias. As alterações após a publicação exigem confirmação. O modo de votação não pode ser alterado depois de terminar o prazo ou de a votação ser encerrada.",
+        "locked": "O modo de votação não pode ser alterado depois de terminar o prazo ou de a votação ser encerrada.",
+        "change": "Alterar o modo de votação",
+        "confirmTitle": "Confirmar a alteração do modo de votação",
+        "confirmBody": "Pretende alterar o modo de votação de «{from}» para «{to}»?",
+        "confirmAction": "Confirmar a alteração",
+        "conflict": "Alguns participantes apoiam mais de uma candidatura. Nada foi alterado. Só os próprios participantes podem alterar as suas escolhas.",
+        "closed": "O prazo de votação terminou ou a votação foi encerrada. O modo de votação não foi alterado.",
+        "stale": "O modo de votação foi alterado. Atualize a página e verifique o modo atual antes de voltar a tentar.",
+        "confirmationRequired": "Confirme a alteração antes de guardar o novo modo de votação.",
+        "loadFailed": "Não foi possível carregar o modo de votação atual.",
+        "saveFailed": "Não foi possível guardar a alteração do modo de votação."
       },
       "candidateBallot": {
         "multipleInstructions": "Pode apoiar mais de uma candidatura. Selecione novamente «Apoiar» numa candidatura para retirar apenas esse apoio.",
@@ -3928,7 +3939,10 @@
       "candidateSubmit": {
         "addTitle": "Adicionar um candidato",
         "atLimit": "Esta eleição atingiu o limite máximo de 20 candidatos.",
-        "campaignUrlLabel": "URL da página da campanha (opcional)",
+        "campaignUrlLabel": "URL da página de informações (opcional)",
+        "informationPageUrlLabel": "URL da página de informações",
+        "invalidInformationPageUrl": "O URL da página de informações deve ser válido e usar HTTP ou HTTPS.",
+        "candidateManagerHelper": "Adicione as pessoas ou opções que os eleitores podem escolher. Use a ferramenta de envio de mídia da iniciativa para adicionar fotos. O URL da página de informações deve usar HTTP ou HTTPS.",
         "cancel": "Cancelar",
         "delete": "Excluir",
         "deleteCandidate": "Excluir candidato",

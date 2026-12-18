@@ -63,6 +63,8 @@ export interface InitiativeMetadata {
    * STANDARD must omit this field.
    */
   ballotMode?: PublicChoiceBallotMode;
+  /** Mirror of the durable election marker; absent on legacy and untouched ballots. */
+  ballotModeRevision?: number;
   /**
    * Pack 02C — tombstone only. Set after temporary election data is purged.
    * Must never contain candidates, tallies, rankings, or voter identities.

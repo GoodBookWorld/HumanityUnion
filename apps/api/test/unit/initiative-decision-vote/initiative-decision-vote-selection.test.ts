@@ -8,7 +8,11 @@ import {
 } from "@hu/types";
 import { toCanonicalEnvelope } from "../../../src/infrastructure/events/event-envelope.js";
 import { createInitiativeDecisionVoteChangedEvent } from "../../../src/modules/initiative-decision-vote/initiative-decision-vote-changed.event.js";
-import { resolveMultipleChoiceBallotTransition } from "../../../src/modules/initiative-decision-vote/initiative-decision-vote-selection.js";
+import {
+  projectCurrentCandidateBallot,
+  resolveCandidateBallotTransition,
+  resolveMultipleChoiceBallotTransition,
+} from "../../../src/modules/initiative-decision-vote/initiative-decision-vote-selection.js";
 import { validateCastInitiativeDecisionVoteInput } from "../../../src/modules/initiative-decision-vote/initiative-decision-vote.validators.js";
 import {
   fromInitiativeDecisionVoteHistoryMongoDocument,
@@ -109,6 +113,28 @@ it("round-trips both Mongo ballot shapes without conflating them", () => {
   }), /invalid/);
 });
 
+it("uses either persisted shape after a switch without rewriting unchanged ballots", () => {
+  const scalar = { ...vote, candidateId: "a" };
+  const array = { ...vote, candidateIds: ["a"] };
+  assert.deepEqual(projectCurrentCandidateBallot(scalar, "SELECT_MULTIPLE_CANDIDATES"), array);
+  assert.deepEqual(projectCurrentCandidateBallot(array, "SELECT_ONE_CANDIDATE"), scalar);
+  assert.deepEqual(resolveMultipleChoiceBallotTransition(scalar, { kind: "add", candidateId: "a" }), {
+    kind: "unchanged",
+  });
+  assert.deepEqual(resolveMultipleChoiceBallotTransition(scalar, { kind: "add", candidateId: "b" }), {
+    kind: "write", ballot: { choice: "candidate", candidateIds: ["a", "b"] },
+  });
+  assert.deepEqual(resolveMultipleChoiceBallotTransition(scalar, { kind: "remove", candidateId: "a" }), {
+    kind: "delete",
+  });
+  assert.deepEqual(resolveCandidateBallotTransition(array, { kind: "select", candidateId: "a" }), {
+    kind: "unchanged",
+  });
+  assert.deepEqual(resolveCandidateBallotTransition(array, { kind: "select", candidateId: "b" }), {
+    kind: "write", ballot: { choice: "candidate", candidateIds: ["b"] },
+  });
+});
+
 it("records same-choice selection changes and a distinct final withdrawal without copying IDs to the ledger", () => {
   const before = {
     voteId: vote.voteId,
@@ -147,4 +173,13 @@ it("records same-choice selection changes and a distinct final withdrawal withou
   assert.deepEqual(history.previousCandidateIds, ["a"]);
   assert.equal(history.newChoice, null);
   assert.equal(history.newCandidateIds, undefined);
+
+  const removedLegacy = createInitiativeDecisionVoteChangedEvent({
+    ...previous, previousCandidateIds: undefined, previousCandidateId: "a", newChoice: null,
+  });
+  assert.equal(removedLegacy.payload.previousCandidateId, "a");
+  assert.equal(
+    mapInitiativeDecisionVoteChangedToParticipantAction(toCanonicalEnvelope(removedLegacy), changedAt).metadata?.kind,
+    "initiative_decision_vote_changed",
+  );
 });

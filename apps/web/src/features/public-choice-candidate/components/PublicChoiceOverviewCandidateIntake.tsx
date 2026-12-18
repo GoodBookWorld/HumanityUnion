@@ -18,7 +18,10 @@ import {
 } from "@hu/types";
 
 import { useClientAuthStatus, type ClientAuthStatus } from "../../auth/use-client-auth-status";
-import { getMyInitiativeDecisionVote } from "../../initiative-collective-decision/api";
+import {
+  getMyInitiativeDecisionVote,
+  isPublicChoiceBallotModeStaleError,
+} from "../../initiative-collective-decision/api";
 import { resolveMediaUrl } from "../../media-upload/media-url";
 import { resolvePublicChoiceElectionVotingStatusDisplayLabel } from "../../public-initiative-experience/initiative-experience-i18n";
 import {
@@ -31,6 +34,7 @@ import {
   notifyPublicChoiceElectionRefresh,
   usePublicChoiceElectionRefresh,
 } from "../public-choice-election-refresh";
+import { PublicChoiceBallotStaleNotice } from "./PublicChoiceBallotStaleNotice";
 import { PublicChoiceCandidateSubmitPanel } from "./PublicChoiceCandidateSubmitPanel";
 
 import "../../public-initiative-experience/public-initiative-experience.css";
@@ -44,6 +48,7 @@ interface PublicChoiceOverviewCandidateIntakeProps {
 
 type PrivateBallotRead = {
   decisionId: string;
+  ballotModeRevision: number;
   authStatus: ClientAuthStatus;
 } & ({ status: "ready"; vote: InitiativeDecisionVote | null } | { status: "error" });
 
@@ -96,6 +101,10 @@ export function PublicChoiceOverviewCandidateIntake({
   const [votingClockTick, refreshVotingClock] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [staleBallot, setStaleBallot] = useState<{
+    decisionId: string;
+    revision: number;
+  } | null>(null);
   const [feedbackAction, setFeedbackAction] = useState<CandidateBallotAction | null>(null);
   const loadGenerationRef = useRef(0);
   const hasCompletedLoadRef = useRef(false);
@@ -173,6 +182,9 @@ export function PublicChoiceOverviewCandidateIntake({
   const electionStatus = resolvePublicChoiceElectionVotingStatus(votingWindow);
   const resultsExpired = electionStatus === "EXPIRED";
   const votingOpen = electionStatus === "OPEN" && !electionBlocked;
+  const ballotModeRevision = projection?.ballotModeRevision;
+  const rejectedRevision = staleBallot !== null &&
+    staleBallot.decisionId === decisionId && staleBallot.revision === ballotModeRevision;
   const closesAt = votingWindow.closesAt;
   useEffect(() => {
     const remaining = Date.parse(closesAt ?? "") - Date.now();
@@ -192,11 +204,12 @@ export function PublicChoiceOverviewCandidateIntake({
     setFeedbackAction(null);
     setError(null);
     setStatusMessage(null);
-    if (!decisionId || !votingOpen || authStatus === "pending") {
+    if (!decisionId || !votingOpen || ballotModeRevision === undefined ||
+        rejectedRevision || authStatus === "pending") {
       return;
     }
     let active = true;
-    const scope = { decisionId, authStatus };
+    const scope = { decisionId, ballotModeRevision, authStatus };
     void getMyInitiativeDecisionVote(decisionId).then(
       (vote) => {
         if (active) setPrivateBallot({ ...scope, status: "ready", vote });
@@ -208,7 +221,7 @@ export function PublicChoiceOverviewCandidateIntake({
     return () => {
       active = false;
     };
-  }, [decisionId, votingOpen, authStatus, ballotReadAttempt]);
+  }, [decisionId, votingOpen, ballotModeRevision, rejectedRevision, authStatus, ballotReadAttempt]);
 
   const electionStatusLabel = resolvePublicChoiceElectionVotingStatusDisplayLabel(
     electionStatus,
@@ -218,8 +231,9 @@ export function PublicChoiceOverviewCandidateIntake({
     ? resolveIntakeUnavailableSuffix(electionStatus, t)
     : t("publicChoice.candidateIntake.votingOpensWhenPublished");
 
-  const ballot = votingOpen &&
+  const ballot = votingOpen && !rejectedRevision &&
     privateBallot?.decisionId === decisionId &&
+    privateBallot?.ballotModeRevision === ballotModeRevision &&
     privateBallot?.authStatus === authStatus ? privateBallot : null;
   const ballotReady = ballot?.status === "ready";
   const currentVote = ballotReady ? ballot.vote : null;
@@ -258,7 +272,8 @@ export function PublicChoiceOverviewCandidateIntake({
 
   async function changeBallot(action: CandidateBallotAction): Promise<void> {
     if (
-      !decisionId || !ballotReady || actionInFlight.current || !votingOpen ||
+      !decisionId || ballotModeRevision === undefined || !ballotReady ||
+      actionInFlight.current || !votingOpen ||
       resolvePublicChoiceElectionVotingStatus(votingWindow) !== "OPEN"
     ) {
       return;
@@ -270,9 +285,10 @@ export function PublicChoiceOverviewCandidateIntake({
     setFeedbackAction(action);
     setError(null);
     setStatusMessage(null);
+    setStaleBallot(null);
 
     try {
-      const vote = await submitCandidateBallotAction(decisionId, action);
+      const vote = await submitCandidateBallotAction(decisionId, action, ballotModeRevision);
       // Adopt the private response, never infer selections from the public tallies
       // or re-read the ballot as part of the public refresh.
       setPrivateBallot((current) => current === ballot ? { ...ballot, vote } : current);
@@ -282,7 +298,16 @@ export function PublicChoiceOverviewCandidateIntake({
           ? t("publicChoice.candidateIntake.selectionRecalled")
           : t("publicChoice.candidateIntake.selectionRecorded"));
       notifyPublicChoiceElectionRefresh(initiativeId);
-    } catch {
+    } catch (submissionError) {
+      if (isPublicChoiceBallotModeStaleError(submissionError)) {
+        // A newly rendered ballot needs a new, explicit vote or withdrawal.
+        // Do not replay an action made under the old voting rules.
+        setStaleBallot({ decisionId, revision: ballotModeRevision });
+        setPrivateBallot(null);
+        void reload();
+        return;
+      }
+
       setError(
         removing
           ? t("publicChoice.candidateIntake.couldNotRecall")
@@ -299,8 +324,14 @@ export function PublicChoiceOverviewCandidateIntake({
     }
   }
 
+  const staleNotice = staleBallot ? (
+    <VoteActionNotice noticeKey={`${staleBallot.decisionId}:${staleBallot.revision}`}>
+      <PublicChoiceBallotStaleNotice className="pie-overview-candidates__error" />
+    </VoteActionNotice>
+  ) : null;
+
   if (loadState === "hidden") {
-    return null;
+    return staleNotice;
   }
 
   if (loadState === "loading") {
@@ -313,9 +344,12 @@ export function PublicChoiceOverviewCandidateIntake({
 
   if (loadState === "error") {
     return (
-      <p className="pie-overview-candidates__status" role="alert">
-        {t("publicChoice.candidateIntake.loadFailed")}
-      </p>
+      <>
+        {staleNotice}
+        <p className="pie-overview-candidates__status" role="alert">
+          {t("publicChoice.candidateIntake.loadFailed")}
+        </p>
+      </>
     );
   }
 
@@ -356,18 +390,22 @@ export function PublicChoiceOverviewCandidateIntake({
         {!projection ? ` — ${t("publicChoice.candidateIntake.votingNotStartedYet")}` : null}
       </p>
 
-      {votingOpen && !ballot ? (
+      {staleNotice}
+      {votingOpen && !ballot && ballotModeRevision !== undefined && !rejectedRevision ? (
         <p className="pie-overview-candidates__status" role="status">
           {t("collaboration.vote.loading")}
         </p>
       ) : null}
-      {votingOpen && ballot?.status === "error" ? (
+      {votingOpen && (ballot?.status === "error" || ballotModeRevision === undefined || rejectedRevision) ? (
         <div>
           <p className="pie-overview-candidates__error" role="alert">
             {t("publicChoice.candidateBallot.ballotLoadFailed")}
           </p>
           <button type="button" className="hu-button hu-button--secondary"
-            onClick={() => setBallotReadAttempt((attempt) => attempt + 1)}>
+            onClick={() => {
+              if (ballotModeRevision === undefined || rejectedRevision) void reload();
+              else setBallotReadAttempt((attempt) => attempt + 1);
+            }}>
             {t("publicChoice.candidateBallot.retryBallot")}
           </button>
         </div>

@@ -15,6 +15,7 @@ import type {
 } from "@hu/types";
 import {
   isPublicChoiceCandidateElectionBallot,
+  resolveInitiativeCoverMedia,
   resolvePublicChoiceBallotMode,
   resolvePublicChoiceElectionVotingStatus,
 } from "@hu/types";
@@ -38,6 +39,7 @@ import {
 } from "../initiative-experience-i18n";
 import { formatInitiativePublicGeography } from "../format-initiative-public-geography";
 import { useInitiativePublicPresentation } from "../use-initiative-public-presentation";
+import { usePublicInitiativeCommunityName } from "../use-public-initiative-community-name";
 
 import "../public-initiative-experience.css";
 
@@ -174,6 +176,13 @@ export function PublicChoiceElectionPage({ initiativeId }: { initiativeId: strin
   const siteName = useBrandSiteName();
   const locale = useLocale();
   const [initiative, setInitiative] = useState<PublicInitiativeProjection | null>(null);
+  const participationScope = initiative?.metadata.participationScope;
+  const communityName = usePublicInitiativeCommunityName({
+    participationScope,
+    countryCode: initiative?.metadata.countrySlug,
+    regionCode: initiative?.metadata.regionSlug,
+    communitySlug: initiative?.metadata.communitySlug,
+  });
   const [candidates, setCandidates] = useState<PublicChoiceCandidatePublicProjection[]>([]);
   const [decision, setDecision] = useState<PublicInitiativeCollectiveDecisionProjection | null>(
     null,
@@ -304,12 +313,11 @@ export function PublicChoiceElectionPage({ initiativeId }: { initiativeId: strin
     initiativePresentation.title ||
     initiative?.title ||
     t("sidebar.election.election");
+  const coverMedia = initiative ? resolveInitiativeCoverMedia(initiative.metadata) : undefined;
   const cover =
-    resolveMediaUrl(
-      initiative?.metadata.imageUrl ??
-        initiative?.metadata.coverMedia?.thumbnailUrl ??
-        initiative?.metadata.coverMedia?.url,
-    ) ?? undefined;
+    coverMedia?.type === "image"
+      ? resolveMediaUrl(coverMedia.url) ?? resolveMediaUrl(initiative?.metadata.imageUrl)
+      : resolveMediaUrl(initiative?.metadata.imageUrl) ?? resolveMediaUrl(coverMedia?.thumbnailUrl);
   const aggregates = decision?.ballotAggregates;
   const initiativeHref = `/initiatives/public/${encodeURIComponent(initiativeId)}`;
   const overviewVoteHref = `${initiativeHref}#overview`;
@@ -322,15 +330,19 @@ export function PublicChoiceElectionPage({ initiativeId }: { initiativeId: strin
     formatDateTime(decision?.closesAt) ??
     formatDateTime(initiative?.metadata.completionDate);
 
-  const geography = formatInitiativePublicGeography({
-    locale,
-    countryCode: initiative?.metadata.countrySlug,
-    regionCode: initiative?.metadata.regionSlug,
-    communitySlug: initiative?.metadata.communitySlug,
-    regionLabel: initiative?.metadata.region,
-    communityAssociation: initiative?.metadata.communityAssociation,
-    lifecycleProfile: "PUBLIC_CHOICE",
-  });
+  const geography = initiative
+    ? formatInitiativePublicGeography({
+        locale,
+        participationScope,
+        worldLabel: participationScope === "world" ? t("manage.scopes.world") : undefined,
+        countryCode: initiative.metadata.countrySlug,
+        regionCode: initiative.metadata.regionSlug,
+        communitySlug: initiative.metadata.communitySlug,
+        regionLabel: initiative.metadata.region,
+        knownCommunityName: communityName,
+        lifecycleProfile: "PUBLIC_CHOICE",
+      })
+    : "—";
 
   const sharePayload = {
     url: resolveAbsoluteCivicShareUrl(electionPath),
@@ -372,48 +384,59 @@ export function PublicChoiceElectionPage({ initiativeId }: { initiativeId: strin
 
   return (
     <article className="pie-election-page">
-      <p>
-        <Link href={initiativeHref}>{t("publicChoice.election.backToInitiative")}</Link>
-      </p>
-
-      <p className="pie-election-page__eyebrow">{t("publicChoice.election.eyebrow", { siteName })}</p>
-      <h1 className="pie-election-page__title">{electionName}</h1>
-
-      <div className="pie-election-page__intro">
-        <div className="pie-election-page__intro-media">
-          {cover ? (
-            <img src={cover} alt={initiative?.metadata.imageAltText || electionName} />
-          ) : (
-            <div className="pie-election-page__intro-media-empty" aria-hidden />
-          )}
-        </div>
-        <div className="pie-election-page__intro-body">
-          {initiativePresentation.description ? (
-            <p>{initiativePresentation.description}</p>
-          ) : null}
-          <ul className="pie-election-page__meta">
-            <li>
-              {t("publicChoice.election.geography", { value: geography || "—" })}
-            </li>
-            <li>
-              {t("publicChoice.election.startOfVoting", { value: startOfVoting ?? "—" })}
-            </li>
-            <li>
-              {t("publicChoice.election.endOfVoting", { value: endOfVoting ?? "—" })}
-            </li>
-            <li>{t("publicChoice.election.status", { status: electionStatusLabel })}</li>
-            {votingModeLabel ? <li>{votingModeLabel}</li> : null}
-            <li>{t("publicChoice.election.totalVotersMeta", { count: totalVoters })}</li>
-          </ul>
-          {votingOpen ? (
-            <p>
-              <Link className="hu-button hu-button--primary" href={overviewVoteHref}>
-                {t("publicChoice.results.voteOnOverview")}
-              </Link>
+      <section className="pie-hero pie-election-page__intro" aria-labelledby="pie-election-title">
+        <div className="pie-hero__top">
+          <div
+            className={cover ? "pie-hero__media pie-election-page__intro-media" : "pie-hero__media"}
+            aria-hidden={cover ? undefined : true}
+          >
+            {cover ? (
+              <img
+                className="pie-hero__image"
+                src={cover}
+                alt={initiative?.metadata.imageAltText || electionName}
+              />
+            ) : null}
+          </div>
+          <div className="pie-hero__content pie-election-page__intro-body">
+            <p className="pie-hero__parent">
+              <Link href={initiativeHref}>{t("publicChoice.election.backToInitiative")}</Link>
             </p>
-          ) : null}
+            <p className="pie-election-page__eyebrow">
+              {t("publicChoice.election.eyebrow", { siteName })}
+            </p>
+            <h1 id="pie-election-title" className="pie-hero__title">
+              <span dir="auto">{electionName}</span>
+            </h1>
+            <ul className="pie-hero__meta-grid pie-election-page__meta" role="list">
+              <li>
+                {t("publicChoice.election.geography", { value: geography || "—" })}
+              </li>
+              <li>
+                {t("publicChoice.election.startOfVoting", { value: startOfVoting ?? "—" })}
+              </li>
+              <li>
+                {t("publicChoice.election.endOfVoting", { value: endOfVoting ?? "—" })}
+              </li>
+              <li>{t("publicChoice.election.status", { status: electionStatusLabel })}</li>
+              {votingModeLabel ? <li>{votingModeLabel}</li> : null}
+              <li>{t("publicChoice.election.totalVotersMeta", { count: totalVoters })}</li>
+            </ul>
+            {votingOpen ? (
+              <p className="pie-election-page__vote">
+                <Link className="hu-button hu-button--primary" href={overviewVoteHref}>
+                  {t("publicChoice.results.voteOnOverview")}
+                </Link>
+              </p>
+            ) : null}
+          </div>
         </div>
-      </div>
+        {initiativePresentation.description ? (
+          <div className="pie-hero__description">
+            <p dir="auto">{initiativePresentation.description}</p>
+          </div>
+        ) : null}
+      </section>
 
       {downloadError ? <p role="alert">{downloadError}</p> : null}
 

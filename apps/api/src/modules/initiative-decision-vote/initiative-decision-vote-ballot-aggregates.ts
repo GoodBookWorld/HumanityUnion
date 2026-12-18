@@ -19,6 +19,8 @@ import {
   resolveDecisionVoteVoterCategory,
 } from "@hu/types";
 
+import { readCandidateSelections } from "./initiative-decision-vote-selection.js";
+
 function incrementChoiceCount(
   counts: InitiativeDecisionVoteChoiceCounts,
   choice: InitiativeDecisionVoteChoice,
@@ -154,8 +156,9 @@ export function aggregateSelectOneVotes(
       continue;
     }
 
-    if (vote.choice === "candidate" && vote.candidateId) {
-      counts.set(vote.candidateId, (counts.get(vote.candidateId) ?? 0) + 1);
+    const [candidateId] = readCandidateSelections(vote, "SELECT_ONE_CANDIDATE");
+    if (candidateId) {
+      counts.set(candidateId, (counts.get(candidateId) ?? 0) + 1);
     }
   }
 
@@ -185,13 +188,13 @@ export function aggregateSelectMultipleVotes(
       abstain += 1;
       countedVotes.push(vote);
     } else if (vote.choice === "candidate") {
-      const selections = new Set(vote.candidateIds?.filter((id) => id.trim().length > 0));
-      if (selections.size === 0) {
+      const selections = readCandidateSelections(vote, "SELECT_MULTIPLE_CANDIDATES");
+      if (selections.length === 0) {
         continue;
       }
 
       countedVotes.push(vote);
-      totalCandidateSelections += selections.size;
+      totalCandidateSelections += selections.length;
       for (const candidateId of selections) {
         // As with Select One, accepted selections are not filtered by current candidate visibility.
         counts.set(candidateId, (counts.get(candidateId) ?? 0) + 1);

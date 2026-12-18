@@ -7,16 +7,19 @@ import type {
 import {
   computePublicChoiceResultsExpireAt,
   createEmptyInitiativeCollectiveDecisionStatistics,
+  isPublicChoiceCandidateElectionBallot,
   isPublicChoiceResultsDownloadAvailable,
   resolveInitiativeLifecycleProfile,
-  resolvePublicChoiceBallotMode,
   resolvePublicChoiceResultsRetentionStatus,
   resolvePublicChoiceVotingCloseAt,
 } from "@hu/types";
 
 import { getMemberById } from "../member/member-access.js";
 import { computeInitiativeDecisionVoteAggregates } from "../initiative-decision-vote/initiative-decision-vote-aggregates.js";
-import { computePublicChoiceBallotAggregatesForDecision } from "../initiative-decision-vote/initiative-decision-vote.service.js";
+import {
+  readPublicChoiceDecisionBallotResults,
+  readPublicChoiceDecisionBallotState,
+} from "../initiative-decision-vote/initiative-decision-vote.service.js";
 import { getInitiativeById } from "../initiatives/initiative.store.js";
 import { findPublicChoiceResultsSnapshotByDecision } from "../public-choice-results-retention/public-choice-results-snapshot.repository.js";
 import { isMongoConfigured } from "../../infrastructure/mongodb/mongo-config.js";
@@ -59,7 +62,21 @@ function isVotingWindowOpen(decision: InitiativeCollectiveDecision, nowIso: stri
   return !Number.isNaN(now) && !Number.isNaN(opened) && !Number.isNaN(closes) && opened <= now && closes >= now;
 }
 
-async function buildPublicChoiceBallotFields(decision: InitiativeCollectiveDecision) {
+function publicBallotModeFields(
+  ballotMode: NonNullable<PublicInitiativeCollectiveDecisionProjection["ballotMode"]>,
+  ballotModeRevision: number,
+) {
+  return isPublicChoiceCandidateElectionBallot(ballotMode)
+    ? { ballotMode, ballotModeRevision }
+    : { ballotMode };
+}
+
+async function buildPublicChoiceBallotFields(
+  decision: InitiativeCollectiveDecision,
+): Promise<Pick<
+  PublicInitiativeCollectiveDecisionProjection,
+  "ballotMode" | "ballotModeRevision" | "ballotAggregates" | "resultsRetention"
+>> {
   const initiative = getInitiativeById(decision.initiativeId);
   if (
     !initiative ||
@@ -107,8 +124,10 @@ async function buildPublicChoiceBallotFields(decision: InitiativeCollectiveDecis
 
   // After retention purge / policy expiry: do not reconstruct deleted tallies.
   if (retentionStatus === "results_expired") {
-    const ballotMode = resolvePublicChoiceBallotMode(initiative.metadata.ballotMode);
-    return { ballotMode, resultsRetention };
+    const { ballotMode, ballotModeRevision } = await readPublicChoiceDecisionBallotState(
+      decision.decisionId, initiative,
+    );
+    return { ...publicBallotModeFields(ballotMode, ballotModeRevision), resultsRetention };
   }
 
   // Prefer frozen Final Results snapshot during retention window when available.
@@ -122,7 +141,7 @@ async function buildPublicChoiceBallotFields(decision: InitiativeCollectiveDecis
       const snapshot = await findPublicChoiceResultsSnapshotByDecision(decision.decisionId);
       if (snapshot) {
         return {
-          ballotMode: snapshot.ballotMode,
+          ...publicBallotModeFields(snapshot.ballotMode, snapshot.ballotModeRevision ?? 0),
           ballotAggregates: snapshot.ballotAggregates,
           resultsRetention,
         };
@@ -132,12 +151,11 @@ async function buildPublicChoiceBallotFields(decision: InitiativeCollectiveDecis
     }
   }
 
-  const ballotAggregates = await computePublicChoiceBallotAggregatesForDecision(
-    decision.decisionId,
-    initiative,
+  const { ballotMode, ballotModeRevision, ballotAggregates } = await readPublicChoiceDecisionBallotResults(
+    decision.decisionId, initiative,
   );
 
-  return { ballotMode: ballotAggregates.ballotMode, ballotAggregates, resultsRetention };
+  return { ...publicBallotModeFields(ballotMode, ballotModeRevision), ballotAggregates, resultsRetention };
 }
 
 async function buildPublicResultFields(decision: InitiativeCollectiveDecision) {

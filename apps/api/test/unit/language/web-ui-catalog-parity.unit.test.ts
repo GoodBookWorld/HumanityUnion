@@ -135,15 +135,37 @@ describe("WEB/API catalog parity", () => {
     assert.equal(report.ok, true, formatWebUiCatalogParityReport(report));
   });
 
-  it("can prepare all Phase 02C leaves as translated selected updates without altering adjacent keys", () => {
+  const phase02CPaths = [
+    ...["label", "single", "multiple", "legacy", "help", "locked"]
+      .map((key) => `initiativeExperience.publicChoice.votingMode.${key}`),
+    ...[
+      "multipleInstructions", "support", "supportCandidate", "abstain", "singleAbstainHelp",
+      "multipleAbstainHelp", "abstentionRecorded", "ballotLoadFailed", "retryBallot",
+      "selectMultipleOnOverview", "totalSelections", "percentageExplanation",
+      "supportersCount", "supportersMetricAria", "candidateShareAria",
+    ].map((key) => `initiativeExperience.publicChoice.candidateBallot.${key}`),
+  ];
+  const phase02DPaths = readFileSync(
+    path.join(repoRoot, "docs/hu-public-choice-02d-selected-translation-keys.txt"),
+    "utf8",
+  ).trim().split(/\r?\n/);
+
+  function assertTranslatedSelectedUpdates(paths: string[]) {
+    assert.ok(paths.length > 0);
+    assert.equal(new Set(paths).size, paths.length, "each publication key should appear once");
     const readPack = (locale: string) =>
       JSON.parse(readFileSync(path.join(packagedDir, `${locale}.json`), "utf8"));
     const source = flattenWebUiCatalogLeaves(readPack("en"));
-    const paths = [...source.keys()].filter((key) =>
-      /^initiativeExperience\.publicChoice\.(votingMode|candidateBallot)\./.test(key));
-    assert.equal(paths.length, 21);
-    const existing = { initiativeExperience: { publicChoice: { statuses: { OPEN: "Published value" } } } };
+    const existing = {
+      initiativeExperience: {
+        publicChoice: {
+          statuses: { OPEN: "Published value" },
+          votingMode: { locked: "Previous lock explanation" },
+        },
+      },
+    };
     const publishedLeaves = flattenWebUiCatalogLeaves(existing);
+    const selected = new Set(paths);
     for (const locale of ["ar", "de", "es", "fr", "he", "ka", "pt", "uk", "zh-Hant"]) {
       const pack = readPack(locale);
       const localized = flattenWebUiCatalogLeaves(pack);
@@ -151,16 +173,25 @@ describe("WEB/API catalog parity", () => {
       assert.deepEqual(planned.validationErrors, [], locale);
       assert.ok(planned.messages, `${locale}: ${JSON.stringify(planned.entries.filter(({ errors }) => errors.length > 0))}`);
       const updated = flattenWebUiCatalogLeaves(planned.messages);
-      assert.equal(updated.size, publishedLeaves.size + paths.length, locale);
+      assert.equal(updated.size, new Set([...publishedLeaves.keys(), ...paths]).size, locale);
       for (const key of paths) {
+        assert.ok(source.get(key), `English: ${key}`);
         assert.ok(localized.get(key), `${locale}: ${key}`);
         assert.notEqual(localized.get(key), source.get(key), `${locale}: ${key}`);
         assert.equal(updated.get(key), localized.get(key), `${locale}: ${key}`);
       }
       for (const [key, value] of publishedLeaves) {
-        assert.equal(updated.get(key), value, `${locale}: ${key}`);
+        if (!selected.has(key)) assert.equal(updated.get(key), value, `${locale}: ${key}`);
       }
     }
+  }
+
+  it("can prepare the original Phase 02C selected keys without assuming their namespaces are frozen", () => {
+    assertTranslatedSelectedUpdates(phase02CPaths);
+  });
+
+  it("can add and replace translations from the Phase 02D publication manifest without changing unrelated copy", () => {
+    assertTranslatedSelectedUpdates(phase02DPaths);
   });
 
   it("keeps admin keys outside readiness and privacy notices inside participant readiness", () => {

@@ -3,7 +3,7 @@
 import type { RefObject, ReactNode } from "react";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import type {
   InitiativeLifecycleProfile,
   PublicInitiativeExperienceProjection,
@@ -165,6 +165,7 @@ function OverviewAuthorItem({
 
 function PublicInitiativeOverview({
   initiative,
+  communityName,
   lifecycleProfile,
   currentStageId,
   currentStageLabel,
@@ -176,6 +177,7 @@ function PublicInitiativeOverview({
   stageStatusLabel,
 }: {
   initiative: PublicInitiativeProjection;
+  communityName?: string;
   lifecycleProfile?: InitiativeLifecycleProfile | string | null;
   currentStageId: string;
   currentStageLabel: string;
@@ -188,6 +190,7 @@ function PublicInitiativeOverview({
 }) {
   const t = useTranslations("initiativeExperience");
   const locale = useControlledLifecyclePreferredTermsLocale();
+  const geographyLocale = useLocale();
   const metadata = initiative.metadata;
   const activityAreaRaw =
     metadata.activityArea === "Other" && metadata.activityAreaOther
@@ -210,11 +213,14 @@ function PublicInitiativeOverview({
     { locale },
   );
   const geographicScope = formatInitiativePublicGeography({
-    locale,
+    locale: geographyLocale,
+    participationScope: metadata.participationScope,
+    worldLabel: metadata.participationScope === "world" ? t("manage.scopes.world") : undefined,
     countryCode: metadata.countrySlug,
     regionCode: metadata.regionSlug,
     communitySlug: metadata.communitySlug,
     regionLabel: metadata.region,
+    knownCommunityName: communityName,
     communityAssociation: metadata.communityAssociation,
     lifecycleProfile,
   });
@@ -440,6 +446,7 @@ const DEFAULT_PETITION_SELECTION: PetitionViewerSelection = { kind: "default" };
 
 interface PublicInitiativeCenterPanelProps {
   experience: PublicInitiativeExperienceProjection;
+  communityName?: string;
   activeTab: CenterTab;
   activeStageId: string;
   showLifecyclePanel: boolean;
@@ -506,6 +513,7 @@ interface PublicInitiativeCenterPanelProps {
 
 export function PublicInitiativeCenterPanel({
   experience,
+  communityName,
   activeTab,
   activeStageId,
   showLifecyclePanel,
@@ -940,6 +948,7 @@ export function PublicInitiativeCenterPanel({
               return (
                 <PublicInitiativeOverview
                   initiative={experience.initiative}
+                  communityName={communityName}
                   lifecycleProfile={experience.lifecycleProfile}
                   currentStageId={facingStageId}
                   currentStageLabel={facingLabel}

@@ -6,7 +6,7 @@ import type {
   PublicInitiativeCollectiveDecisionProjection,
 } from "@hu/types";
 
-import { apiRequest, fetchPublicInitiativeList } from "../../lib/api-client";
+import { ApiRequestError, apiRequest, fetchPublicInitiativeList } from "../../lib/api-client";
 
 export interface PublicInitiativeCollectiveDecisionsResponse {
   decisions: PublicInitiativeCollectiveDecisionListItem[];
@@ -65,6 +65,17 @@ export async function getMyInitiativeDecisionVote(
   );
 }
 
+export function isPublicChoiceBallotModeStaleError(error: unknown): boolean {
+  return error instanceof ApiRequestError && error.meta?.code === "PUBLIC_CHOICE_BALLOT_MODE_STALE";
+}
+
+function decisionVotePath(decisionId: string, ballotModeRevision?: number, candidateId?: string): string {
+  const root = `/api/v1/initiative-collective-decisions/${encodeURIComponent(decisionId)}/vote`;
+  const candidate = candidateId === undefined ? "" : `/candidates/${encodeURIComponent(candidateId)}`;
+  const revision = ballotModeRevision === undefined ? "" : `?ballotModeRevision=${ballotModeRevision}`;
+  return `${root}${candidate}${revision}`;
+}
+
 /**
  * Lifecycle UX Pack 01 / Pack 02A — cast or change vote.
  * credentials:include carries auth cookies and visitor cookie when present.
@@ -73,12 +84,13 @@ export async function getMyInitiativeDecisionVote(
 export async function castOrUpdateInitiativeDecisionVote(
   decisionId: string,
   payload: CastInitiativeDecisionVotePayload | InitiativeDecisionVote["choice"],
+  ballotModeRevision?: number,
 ): Promise<InitiativeDecisionVote> {
   const body: CastInitiativeDecisionVotePayload =
     typeof payload === "string" ? { choice: payload } : payload;
 
   return apiRequest<InitiativeDecisionVote>(
-    `/api/v1/initiative-collective-decisions/${encodeURIComponent(decisionId)}/vote`,
+    decisionVotePath(decisionId, ballotModeRevision),
     {
       method: "POST",
       headers: {
@@ -94,9 +106,12 @@ export async function castOrUpdateInitiativeDecisionVote(
  * Backend: DELETE /api/v1/initiative-collective-decisions/:decisionId/vote
  * credentials:include (auth cookies / visitor cookie).
  */
-export async function recallInitiativeDecisionVote(decisionId: string): Promise<void> {
+export async function recallInitiativeDecisionVote(
+  decisionId: string,
+  ballotModeRevision?: number,
+): Promise<void> {
   await apiRequest<null>(
-    `/api/v1/initiative-collective-decisions/${encodeURIComponent(decisionId)}/vote`,
+    decisionVotePath(decisionId, ballotModeRevision),
     { method: "DELETE" },
   );
 }
@@ -105,9 +120,10 @@ export async function recallInitiativeDecisionVote(decisionId: string): Promise<
 export async function removeInitiativeDecisionCandidateVote(
   decisionId: string,
   candidateId: string,
+  ballotModeRevision?: number,
 ): Promise<InitiativeDecisionVote | null> {
   return apiRequest<InitiativeDecisionVote | null>(
-    `/api/v1/initiative-collective-decisions/${encodeURIComponent(decisionId)}/vote/candidates/${encodeURIComponent(candidateId)}`,
+    decisionVotePath(decisionId, ballotModeRevision, candidateId),
     { method: "DELETE" },
   );
 }

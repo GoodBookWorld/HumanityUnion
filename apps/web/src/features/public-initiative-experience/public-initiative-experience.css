@@ -1441,16 +1441,10 @@
   gap: 0.75rem;
 }
 
-.pie-election-page__header img {
-  width: 100%;
-  max-height: 18rem;
-  object-fit: cover;
-  border-radius: var(--hu-radius-sm);
-}
-
 .pie-election-page__meta {
+  list-style: none;
   margin: 0;
-  padding-left: 1.1rem;
+  padding: 0;
   color: var(--hu-color-text-muted);
   min-width: 0;
 }
@@ -2202,35 +2196,30 @@
 }
 
 .pie-election-page__intro {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  gap: var(--hu-space-5);
-  align-items: start;
-  margin-bottom: var(--hu-space-6);
+  overflow-wrap: anywhere;
 }
 
 .pie-election-page__intro-media {
-  min-width: 0;
+  aspect-ratio: auto;
 }
 
-.pie-election-page__intro-media img,
-.pie-election-page__intro-media-empty {
+.pie-election-page__intro-media .pie-hero__image {
   display: block;
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  object-fit: cover;
-  border-radius: var(--hu-radius-sm);
-  background: color-mix(in srgb, var(--hu-color-accent) 18%, var(--hu-color-surface));
+  height: auto;
+  max-height: 24rem;
+  object-fit: contain;
 }
 
 .pie-election-page__intro-body {
-  display: grid;
-  gap: var(--hu-space-3);
   min-width: 0;
 }
 
-.pie-election-page__intro-body > p {
-  margin: 0;
+.pie-election-page__vote {
+  margin: var(--hu-space-4, 1rem) 0 0;
+}
+
+.pie-election-page__vote .hu-button {
+  white-space: normal;
 }
 
 .pie-election-results__heading-actions {
@@ -2251,10 +2240,6 @@
 }
 
 @media (max-width: 767px) {
-  .pie-election-page__intro {
-    grid-template-columns: 1fr;
-  }
-
   .pc-overview-vote-row {
     grid-template-columns: 1fr;
   }

@@ -2,7 +2,7 @@
 
 import type { Initiative } from "@hu/types";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { submitInitiativeVideoLink, uploadInitiativeImage } from "../../media-upload/media-upload-api";
 import {
@@ -20,12 +20,13 @@ import {
   type InitiativeFormValues,
 } from "./InitiativeFormFields";
 import { InitiativeVotingModeField } from "./InitiativeVotingModeField";
+import { PublishedInitiativeVotingModeField } from "./PublishedInitiativeVotingModeField";
 
 import "./initiative-draft-editor.css";
 
 interface InitiativePublishedEditorProps {
   initiative: Initiative;
-  onUpdated: (initiative: Initiative) => void;
+  onUpdated: (initiative: Initiative, update?: "votingMode") => void;
 }
 
 interface PublishedFormState {
@@ -56,10 +57,16 @@ export function InitiativePublishedEditor({
   const [republishing, setRepublishing] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const [closingElection, setClosingElection] = useState(false);
+  const [coverUploadPending, setCoverUploadPending] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [savingVotingMode, setSavingVotingMode] = useState(false);
+  const [votingModeRefresh, setVotingModeRefresh] = useState(0);
+  const votingModeUpdate = useRef<Initiative | null>(null);
 
   useEffect(() => {
+    // The dedicated update does not submit or discard unsaved editorial fields.
+    if (votingModeUpdate.current === initiative) return;
     setForm(buildFormState(initiative));
     setMessage(null);
   }, [initiative]);
@@ -141,6 +148,7 @@ export function InitiativePublishedEditor({
     try {
       await closePublicChoiceElection(initiative.initiativeId);
       setConfirmClose(false);
+      setVotingModeRefresh((revision) => revision + 1);
       setMessage(t("manage.messages.electionClosed"));
     } catch (error) {
       setMessage(
@@ -162,7 +170,8 @@ export function InitiativePublishedEditor({
     );
   }
 
-  const busy = saving || republishing || archiving || closingElection;
+  const editorialBusy = saving || republishing || archiving || closingElection || coverUploadPending;
+  const busy = editorialBusy || savingVotingMode;
 
   return (
     <div className="initiative-draft-editor">
@@ -191,6 +200,23 @@ export function InitiativePublishedEditor({
       <InitiativeFormFields
         values={form.fields}
         lifecycleProfile={initiative.lifecycleProfile}
+        publishedVotingModeField={isPublicChoice ? (
+          <PublishedInitiativeVotingModeField
+            key={initiative.initiativeId}
+            initiativeId={initiative.initiativeId}
+            refreshKey={`${initiative.updatedAt}:${votingModeRefresh}`}
+            disabled={editorialBusy || confirmClose}
+            onSavingChange={setSavingVotingMode}
+            onUpdated={({ ballotMode, ballotModeRevision }) => {
+              const updated = {
+                ...initiative,
+                metadata: { ...initiative.metadata, ballotMode, ballotModeRevision },
+              };
+              votingModeUpdate.current = updated;
+              onUpdated(updated, "votingMode");
+            }}
+          />
+        ) : undefined}
         initiativeId={initiative.initiativeId}
         onChange={(patch) =>
           setForm((current) => ({
@@ -202,6 +228,7 @@ export function InitiativePublishedEditor({
           const uploaded = await uploadInitiativeImage(initiative.initiativeId, file);
           return uploaded.mediaUrl;
         }}
+        onUncroppedImageUploadPendingChange={setCoverUploadPending}
         onVideoLinkSubmit={(url) => submitInitiativeVideoLink(initiative.initiativeId, url)}
       />
 

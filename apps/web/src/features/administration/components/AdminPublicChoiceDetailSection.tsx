@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 
 import type {
@@ -15,6 +16,7 @@ import { ConfirmDialog } from "../../../design-system/components/ConfirmDialog";
 import { StatusBanner } from "../../../design-system/components/StatusBanner";
 import { WorkspaceStatusBadge } from "../../initiative-workspace-ux/components/WorkspaceStatusBadge";
 import { resolveMediaUrl } from "../../media-upload/media-url";
+import { isInvalidPublicChoiceInformationPageUrlError } from "../../public-choice-candidate/api";
 import { formatAuthFormError, isForbiddenError } from "../../../lib/api-client";
 import {
   blockAdminPublicChoiceCandidate,
@@ -65,6 +67,7 @@ export function AdminPublicChoiceDetailSection({
   user: _user,
   initiativeId,
 }: AdminPublicChoiceDetailSectionProps) {
+  const t = useTranslations("initiativeExperience");
   const [detail, setDetail] = useState<AdminPublicChoiceDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -145,7 +148,11 @@ export function AdminPublicChoiceDetailSection({
       cancelEdit();
       await loadDetail();
     } catch (commandError: unknown) {
-      setActionError(formatAuthFormError(commandError));
+      setActionError(
+        isInvalidPublicChoiceInformationPageUrlError(commandError)
+          ? t("publicChoice.candidateSubmit.invalidInformationPageUrl")
+          : formatAuthFormError(commandError),
+      );
     } finally {
       setEditPending(false);
     }
@@ -332,7 +339,7 @@ export function AdminPublicChoiceDetailSection({
                   <tr>
                     <th scope="col">Photo</th>
                     <th scope="col">Name</th>
-                    <th scope="col">Campaign page</th>
+                    <th scope="col">{t("collaboration.vote.campaignPage")}</th>
                     <th scope="col">Votes</th>
                     <th scope="col">Blocked</th>
                     <th scope="col">Actions</th>
@@ -384,9 +391,9 @@ export function AdminPublicChoiceDetailSection({
                                     />
                                   </label>
                                   <label>
-                                    Campaign page URL
+                                    {t("publicChoice.candidateSubmit.informationPageUrlLabel")}
                                     <input
-                                      type="url"
+                                      inputMode="url"
                                       value={editCampaignPageUrl}
                                       onChange={(event) =>
                                         setEditCampaignPageUrl(event.target.value)
@@ -431,7 +438,7 @@ export function AdminPublicChoiceDetailSection({
                                 target="_blank"
                                 rel="noreferrer"
                               >
-                                Open
+                                {t("collaboration.vote.campaignPage")}
                               </a>
                             ) : (
                               "—"

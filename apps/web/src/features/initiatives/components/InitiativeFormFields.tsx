@@ -30,6 +30,7 @@ import {
   type SelectableInitiativeBallotMode,
 } from "../initiative-voting-mode";
 import { useTranslations } from "next-intl";
+import type { ReactElement } from "react";
 
 import {
   CitySelect,
@@ -72,8 +73,10 @@ interface InitiativeFormFieldsProps {
   /** Public Choice Experience Pack 01 — profile-aware labels/validation presentation. */
   lifecycleProfile?: InitiativeLifecycleProfile | string | null;
   canEditVotingMode?: boolean;
+  publishedVotingModeField?: ReactElement;
   initiativeId?: string;
   onImageUpload: (file: File) => Promise<string>;
+  onUncroppedImageUploadPendingChange?: (pending: boolean) => void;
   onVideoLinkSubmit: (url: string) => Promise<InitiativeCoverMedia>;
   onImageRemove?: () => Promise<void> | void;
   sourceArticle?: PublicNewsArticleItem | null;
@@ -85,8 +88,10 @@ export function InitiativeFormFields({
   onChange,
   lifecycleProfile,
   canEditVotingMode = false,
+  publishedVotingModeField,
   initiativeId: _initiativeId,
   onImageUpload,
+  onUncroppedImageUploadPendingChange,
   onVideoLinkSubmit,
   onImageRemove,
   sourceArticle,
@@ -122,10 +127,10 @@ export function InitiativeFormFields({
           <p className="initiative-form-fields__helper" role="status">
             {t("manage.fields.electionCreateHelper")}
           </p>
-          <InitiativeVotingModeField
+          {publishedVotingModeField ?? <InitiativeVotingModeField
             mode={values.ballotMode}
             onChange={canEditVotingMode ? (ballotMode) => onChange({ ballotMode }) : undefined}
-          />
+          />}
         </>
       ) : null}
 
@@ -293,9 +298,12 @@ export function InitiativeFormFields({
         ) : null}
 
         <InitiativeCoverMediaField
+          key={presentation.isPublicChoice ? "public-choice" : "standard"}
           coverMedia={values.coverMedia}
+          preserveImageAspectRatio={presentation.isPublicChoice}
           altText={values.imageAltText}
           onAltTextChange={(imageAltText) => onChange({ imageAltText })}
+          onUncroppedImageUploadPendingChange={onUncroppedImageUploadPendingChange}
           onImageUpload={async (file) => {
             const mediaUrl = await onImageUpload(file);
             const coverMedia: InitiativeCoverMedia = {

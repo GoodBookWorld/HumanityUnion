@@ -38,6 +38,7 @@ export function resolveCountryInitiativeRailMeta(input: {
   readonly initiative: WorldInitiativeCardProjection;
   readonly locale: string;
   readonly tExperience: InitiativeExperienceTranslator;
+  readonly communityName?: string;
 }): CountryInitiativeRailMetaView {
   const { initiative, locale, tExperience } = input;
   const activityAreaLabel = resolveActivityAreaDisplayLabel(
@@ -62,16 +63,22 @@ export function resolveCountryInitiativeRailMeta(input: {
   );
 
   const fromCodes = formatInitiativePublicGeography({
+    participationScope: initiative.participationScope,
+    worldLabel: initiative.participationScope === "world"
+      ? tExperience("manage.scopes.world")
+      : undefined,
     countryCode: initiative.countryCode,
     regionCode: initiative.regionCode,
+    regionLabel: initiative.regionLabel,
     communitySlug: initiative.communitySlug,
+    knownCommunityName: input.communityName,
     locale,
     lifecycleProfile: initiative.lifecycleProfile,
   });
 
   // Never treat sentinel "World" as a successful resolve that blocks projection fallback.
   let geographyLabel = fromCodes;
-  if (isPublicGeographyWorldFallback(fromCodes)) {
+  if (initiative.participationScope !== "world" && isPublicGeographyWorldFallback(fromCodes)) {
     const projected = initiative.geographyLabel?.trim();
     if (projected && !isPublicGeographyWorldFallback(projected)) {
       geographyLabel = projected;
@@ -79,6 +86,7 @@ export function resolveCountryInitiativeRailMeta(input: {
   }
 
   const geographyCollapsedToWorld =
+    initiative.participationScope !== "world" &&
     hasSpecificCodes && isPublicGeographyWorldFallback(geographyLabel);
 
   const geographyLocalized =

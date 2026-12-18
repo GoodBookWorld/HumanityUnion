@@ -119,7 +119,16 @@ function assertCandidateSubmissionAllowed(initiative: NonNullable<ReturnType<typ
   }
 }
 
-function validateCampaignPageUrl(value: string | undefined): string | undefined {
+export class PublicChoiceInformationPageUrlError extends Error {
+  readonly code = "PUBLIC_CHOICE_INFORMATION_PAGE_URL_INVALID";
+  readonly status = 400;
+
+  constructor() {
+    super("Information page must be a valid http or https URL.");
+  }
+}
+
+function validateInformationPageUrl(value: string | undefined): string | undefined {
   if (!value?.trim()) {
     return undefined;
   }
@@ -128,11 +137,11 @@ function validateCampaignPageUrl(value: string | undefined): string | undefined 
   try {
     parsed = new URL(value.trim());
   } catch {
-    throw new Error("Campaign page must be a valid http or https URL.");
+    throw new PublicChoiceInformationPageUrlError();
   }
 
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new Error("Campaign page must be a valid http or https URL.");
+    throw new PublicChoiceInformationPageUrlError();
   }
 
   return parsed.toString();
@@ -222,7 +231,7 @@ export async function createPublicChoiceCandidateForInitiative(
     initiativeId,
     name,
     photoUrl: input.photoUrl?.trim() || undefined,
-    campaignPageUrl: validateCampaignPageUrl(input.campaignPageUrl),
+    campaignPageUrl: validateInformationPageUrl(input.campaignPageUrl),
     sortOrder: existing.length,
     submittedByParticipantId: participantId,
     createdAt: now,
@@ -266,7 +275,7 @@ export async function updatePublicChoiceCandidateForInitiative(
     input.campaignPageUrl === null
       ? undefined
       : input.campaignPageUrl !== undefined
-        ? validateCampaignPageUrl(input.campaignPageUrl)
+        ? validateInformationPageUrl(input.campaignPageUrl)
         : existing.campaignPageUrl;
 
   const updated: PublicChoiceCandidate = {
@@ -543,7 +552,7 @@ export async function updatePublicChoiceCandidateAsAdmin(input: {
     input.campaignPageUrl === null
       ? undefined
       : input.campaignPageUrl !== undefined
-        ? validateCampaignPageUrl(input.campaignPageUrl)
+        ? validateInformationPageUrl(input.campaignPageUrl)
         : existing.campaignPageUrl;
 
   const updated: PublicChoiceCandidate = {

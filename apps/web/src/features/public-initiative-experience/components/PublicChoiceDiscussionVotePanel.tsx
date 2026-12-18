@@ -22,6 +22,7 @@ import {
   castOrUpdateInitiativeDecisionVote,
   getMyInitiativeDecisionVote,
   getPublicInitiativeCollectiveDecision,
+  isPublicChoiceBallotModeStaleError,
   listPublicInitiativeCollectiveDecisions,
 } from "../../initiative-collective-decision/api";
 import {
@@ -31,6 +32,7 @@ import {
 import { getPublicInitiative } from "../../initiatives/api";
 import { resolveMediaUrl } from "../../media-upload/media-url";
 import { listPublicChoiceCandidates } from "../../public-choice-candidate/api";
+import { PublicChoiceBallotStaleNotice } from "../../public-choice-candidate/components/PublicChoiceBallotStaleNotice";
 import { useClientAuthStatus } from "../../auth/use-client-auth-status";
 import { resolveParticipationScopeDisplayLabel } from "../initiative-experience-i18n";
 import {
@@ -77,6 +79,7 @@ function PublicChoiceDiscussionVotePanelLive({ initiativeId }: { initiativeId: s
   const [pendingKey, setPendingKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [stale, setStale] = useState(false);
 
   const reload = useCallback(async () => {
     setLoadState("loading");
@@ -161,7 +164,9 @@ function PublicChoiceDiscussionVotePanelLive({ initiativeId }: { initiativeId: s
   }
 
   async function handleCast(payload: CastInitiativeDecisionVotePayload, pending: string) {
-    if (!decisionId || busy || !votingOpen) {
+    const revision = projection?.ballotModeRevision;
+    if (!decisionId || busy || !votingOpen ||
+        (isPublicChoiceCandidateElectionBallot(ballotMode) && revision === undefined)) {
       return;
     }
 
@@ -179,13 +184,19 @@ function PublicChoiceDiscussionVotePanelLive({ initiativeId }: { initiativeId: s
     setPendingKey(pending);
     setError(null);
     setStatusMessage(null);
+    setStale(false);
 
     try {
-      const vote = await castOrUpdateInitiativeDecisionVote(decisionId, payload);
+      const vote = await castOrUpdateInitiativeDecisionVote(decisionId, payload, revision);
       setCurrentVote(vote);
       setStatusMessage(t("collaboration.vote.voteRecorded"));
       await reload();
     } catch (submissionError) {
+      if (isPublicChoiceBallotModeStaleError(submissionError)) {
+        setStale(true);
+        await reload();
+        return;
+      }
       setError(
         submissionError instanceof Error
           ? submissionError.message
@@ -224,6 +235,7 @@ function PublicChoiceDiscussionVotePanelLive({ initiativeId }: { initiativeId: s
         <h3 id="pie-public-choice-vote-title" className="pie-public-choice-vote__title">
           {t(multiple ? "publicChoice.votingMode.multiple" : "collaboration.vote.titleSelectOne")}
         </h3>
+        {stale ? <PublicChoiceBallotStaleNotice /> : null}
         <p className="pie-public-choice-vote__help">
           {multiple ? t.rich("publicChoice.candidateBallot.selectMultipleOnOverview", {
             overviewLink: (chunks) => (
@@ -244,6 +256,7 @@ function PublicChoiceDiscussionVotePanelLive({ initiativeId }: { initiativeId: s
       <p className="pie-public-choice-vote__help">
         {t("collaboration.vote.helpSupportOppose")}
       </p>
+      {stale ? <PublicChoiceBallotStaleNotice /> : null}
 
       {loadState === "loading" || authStatus === "pending" ? (
         <p role="status">{t("collaboration.vote.loading")}</p>

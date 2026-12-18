@@ -13,6 +13,13 @@ const decisionId = "collective-decision-browser-fixture";
 const votingMode = "SELECT_MULTIPLE_CANDIDATES";
 let server: ReturnType<typeof createServer> | undefined;
 
+const coverSizes = {
+  en: [640, 360],
+  ar: [300, 500],
+  de: [400, 400],
+  he: [640, 360],
+} as const;
+
 const cases = [
   ["en", "ltr", english],
   ["ar", "rtl", arabic],
@@ -63,7 +70,20 @@ function dataFor(url: URL) {
     [root]: {
       initiativeId, title: "Fixture election", description: "Browser test fixture",
       lifecycleProfile: "PUBLIC_CHOICE",
-      metadata: { ballotMode: votingMode, participationScope: "world", communitySlug: "" },
+      metadata: {
+        ballotMode: votingMode,
+        participationScope: "world",
+        countrySlug: "CA",
+        regionSlug: "CA-BC",
+        communitySlug: "16536",
+        imageUrl: "/images/legacy-election-thumbnail.png",
+        imageAltText: "Election cover fixture",
+        coverMedia: {
+          type: "image",
+          url: "/images/full-election-cover.svg",
+          verificationStatus: "approved",
+        },
+      },
     },
     [`${root}/candidates`]: { candidates },
     [`${root}/collective-decisions`]: [decision],
@@ -73,6 +93,7 @@ function dataFor(url: URL) {
 }
 
 test.describe("Public Choice Multiple Choice results in Chromium", () => {
+  test.use({ serviceWorkers: "block" });
   test.skip(!webOrigin || !fixtureOrigin,
     "Set both loopback origins and point the WEB build at PUBLIC_CHOICE_E2E_FIXTURE_ORIGIN.");
   test.beforeAll(async () => {
@@ -104,6 +125,126 @@ test.describe("Public Choice Multiple Choice results in Chromium", () => {
     if (server) await new Promise<void>((resolve) => server!.close(() => resolve()));
   });
 
+  for (const [locale, direction, catalog] of [cases[0], cases[1]] as const) {
+    test(`live Voting Mode confirmation from workspace and Manage Initiative in ${locale}`, async ({ page, context }) => {
+      const singleMode = "SELECT_ONE_CANDIDATE";
+      let mode: typeof singleMode | typeof votingMode = votingMode;
+      let revision = 2;
+      const patches: unknown[] = [];
+      const now = new Date().toISOString();
+      const root = `/api/v1/public/initiatives/${initiativeId}`;
+      const ownerRoot = `/api/v1/initiatives/${initiativeId}`;
+      const source = dataFor(new URL(root, fixtureOrigin!)) as {
+        title: string; description: string; metadata: Record<string, unknown>;
+      };
+      await context.addCookies([{ name: "hu_lang", value: locale, url: webOrigin! }]);
+      await page.route(`${fixtureOrigin}/api/v1/**`, (route) => {
+        const request = route.request();
+        const { pathname } = new URL(request.url());
+        const initiative = {
+          ...source, initiativeId, stewardId: "owner", lifecycleProfile: "PUBLIC_CHOICE",
+          lifecyclePhase: "projected", status: "discussion", visibility: { policy: "public" },
+          createdAt: now, updatedAt: now, firstPublishedAt: now, revisions: [], contributions: [], timeline: [],
+          metadata: { ...source.metadata, ballotMode: mode, ballotModeRevision: revision, tags: [], communitySlug: "" },
+        };
+        const headers = {
+          "Access-Control-Allow-Origin": webOrigin!,
+          "Access-Control-Allow-Credentials": "true",
+          "Access-Control-Allow-Headers": "content-type",
+          "Access-Control-Allow-Methods": "GET, PATCH, OPTIONS",
+        };
+        const reply = (data: unknown) => route.fulfill({ headers, json: { success: true, data } });
+        if (request.method() === "OPTIONS") return route.fulfill({ headers, status: 204 });
+        if (pathname === "/api/v1/initiatives/mine") return reply([initiative]);
+        if (pathname === `${ownerRoot}/owner-access`) return reply({ canManage: true, initiative });
+        if (pathname === `${root}/experience`) {
+          return reply({
+            initiativeId, initiative, viewerIsSteward: true, lifecycleProfile: "PUBLIC_CHOICE",
+            currentStageId: "initiative", lifecycleStages: [], stageContent: [],
+            hero: {
+              title: source.title, summary: source.description, status: "discussion",
+              geography: { activityArea: "", label: "" }, activityArea: "", currentStageLabel: "",
+              firstPublishedAt: now, lastUpdatedAt: now, stewardDisplayName: "Owner",
+            },
+            supportStatistics: { currentUserSignal: "none" },
+            revisionHistory: { initiative, versions: [], revisions: [] },
+            relatedCivicRecords: [], relatedInitiatives: [], latestInitiatives: [],
+            discussion: { commentCount: 0, initialComments: [], hasMoreComments: false },
+          });
+        }
+        if (pathname !== `${ownerRoot}/voting-mode`) return route.fallback();
+        if (request.method() === "PATCH") {
+          patches.push(request.postDataJSON());
+          if (patches.length === 1) {
+            return route.fulfill({
+              headers, status: 409,
+              json: { success: false, message: "Conflict", meta: { code: "PUBLIC_CHOICE_BALLOT_MODE_CONFLICT" } },
+            });
+          }
+          mode = singleMode;
+          revision++;
+        }
+        return reply({ ballotMode: mode, ballotModeRevision: revision, editable: true });
+      });
+
+      const copy = catalog.initiativeExperience.publicChoice.votingMode;
+      await page.goto(`${webOrigin}/workspace/initiatives`);
+      await page.locator('input[name="lifecycleProfile"][value="PUBLIC_CHOICE"]').check();
+      const draftSelector = page.getByRole("combobox", { name: copy.label });
+      await expect(draftSelector).toHaveValue(singleMode);
+      await expect(draftSelector.locator("option")).toHaveText([copy.single, copy.multiple]);
+      await page.locator(`a[href="/initiatives/public/${initiativeId}"]`).first().click();
+      await page.getByRole("tab", { name: catalog.initiativeExperience.tabs.manage, exact: true }).click();
+      await expect(page.locator("html")).toHaveAttribute("dir", direction);
+
+      const change = page.getByRole("button", { name: copy.change, exact: true });
+      const chooseSingle = async () => {
+        await change.click();
+        const selector = page.getByRole("combobox", { name: copy.label });
+        await expect(selector).toHaveValue(votingMode);
+        await expect(selector.locator("option")).toHaveText([copy.single, copy.multiple]);
+        await selector.selectOption(singleMode);
+      };
+      await chooseSingle();
+      const dialog = page.getByRole("dialog", { name: copy.confirmTitle });
+      await expect(dialog).toContainText(copy.single);
+      await expect(dialog).toContainText(copy.multiple);
+      await dialog.getByRole("button", { name: catalog.common.cancel }).click();
+      expect(patches).toHaveLength(0);
+      await chooseSingle();
+      await dialog.getByRole("button", { name: copy.confirmAction }).click();
+      await expect(page.getByRole("alert").filter({ hasText: copy.conflict })).toBeVisible();
+      await chooseSingle();
+      await dialog.getByRole("button", { name: copy.confirmAction }).click();
+      await expect(page.locator("#manage-initiative")).toContainText(copy.single);
+      await expect(page.getByRole("alert").filter({ hasText: copy.conflict })).toHaveCount(0);
+      expect(patches).toEqual(Array(2).fill({ ballotMode: singleMode, expectedBallotModeRevision: 2, confirmed: true }));
+    });
+  }
+
+  test("Community geography resolves the city name from a cold browser", async ({ page }) => {
+    const root = `/api/v1/public/initiatives/${initiativeId}`;
+    await page.route(`${fixtureOrigin}${root}`, (route) => {
+      const fixture = dataFor(new URL(route.request().url())) as {
+        metadata: Record<string, unknown>;
+      };
+      return route.fulfill({
+        headers: {
+          "Access-Control-Allow-Origin": webOrigin!,
+          "Access-Control-Allow-Credentials": "true",
+        },
+        json: { success: true, data: {
+          ...fixture,
+          metadata: { ...fixture.metadata, participationScope: "community" },
+        } },
+      });
+    });
+    await page.goto(`${webOrigin}/initiatives/public/${initiativeId}/election`);
+    await expect(page.locator(".pie-election-page__meta")).toContainText(
+      "Kelowna · British Columbia · Canada",
+    );
+  });
+
   for (const [locale, direction, catalog] of cases) {
     for (const width of [1440, 390]) {
       test(`${locale} ${direction} at ${width}px`, async ({ page, context }) => {
@@ -116,6 +257,13 @@ test.describe("Public Choice Multiple Choice results in Chromium", () => {
         });
         await context.addCookies([{ name: "hu_lang", value: locale, url: webOrigin! }]);
         await page.setViewportSize({ width, height: 900 });
+        const [coverWidth, coverHeight] = coverSizes[locale];
+        await page.route("**/images/full-election-cover.svg", (route) =>
+          route.fulfill({
+            contentType: "image/svg+xml",
+            body: `<svg xmlns="http://www.w3.org/2000/svg" width="${coverWidth}" height="${coverHeight}"><rect width="100%" height="100%" fill="green"/></svg>`,
+          }),
+        );
         const path = `/initiatives/public/${initiativeId}`;
         const response = await page.goto(`${webOrigin}${path}/election`);
         expect(response?.status()).toBe(200);
@@ -131,6 +279,27 @@ test.describe("Public Choice Multiple Choice results in Chromium", () => {
         }
         await expect(election).toContainText(copy.candidateBallot.percentageExplanation);
         await expect(election.getByRole("meter").first()).toHaveAttribute("aria-valuenow", "66.7");
+        const hero = election.locator(".pie-election-page__intro");
+        await expect(hero).toContainText(copy.election.geography.replace(
+          "{value}", catalog.initiativeExperience.manage.scopes.world,
+        ));
+        await expect(hero.locator(".pie-election-page__meta")).not.toContainText(/Canada|كندا|Kanada|קנדה/);
+        const cover = hero.getByRole("img", { name: "Election cover fixture" });
+        await expect(cover).toHaveAttribute("src", "/images/full-election-cover.svg");
+        await expect(cover).toHaveCSS("object-fit", "contain");
+        await expect.poll(() => cover.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight]))
+          .toEqual([coverWidth, coverHeight]);
+        const coverBox = await cover.boundingBox();
+        const titleBox = await hero.getByRole("heading", { name: "Fixture election", level: 1 }).boundingBox();
+        expect(coverBox).not.toBeNull();
+        expect(titleBox).not.toBeNull();
+        if (width === 390) {
+          expect(titleBox!.y).toBeGreaterThanOrEqual(coverBox!.y + coverBox!.height);
+        } else if (direction === "rtl") {
+          expect(coverBox!.x).toBeGreaterThanOrEqual(titleBox!.x + titleBox!.width);
+        } else {
+          expect(titleBox!.x).toBeGreaterThanOrEqual(coverBox!.x + coverBox!.width);
+        }
         expect(await election.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
         const overview = election.getByRole("link", { name: copy.results.voteOnOverview }).first();
         await overview.focus();

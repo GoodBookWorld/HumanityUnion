@@ -12,7 +12,7 @@ const { buildSearchMetadata } =
   await import("../../../src/modules/capability02-integration/capability02-integration.service.js");
 const { civicNominationToSearchMetadata } =
   await import("../../../src/modules/civic-nomination/civic-nomination.projection.js");
-const { listCountryCodesWithPublicInitiatives, listCountryInitiativeCardProjections } =
+const { listCountryCodesWithPublicInitiatives, listCountryInitiativeCardProjections, toCountryInitiativeCardProjection } =
   await import("../../../src/modules/country-statistics/country-public.service.js");
 const { getCountryStatisticsPayload } =
   await import("../../../src/modules/country-statistics/country-statistics.service.js");
@@ -290,6 +290,7 @@ it("keeps eligible Public Choice in the mixed World feed without classifying ret
     [worldChoice.initiativeId, standardWorld.initiativeId],
   );
   for (const card of cards) {
+    assert.equal(card.participationScope, "world");
     assert.equal(card.geographyLabel, "World");
     assert.equal(card.countryCode, undefined);
     assert.equal(card.regionCode, undefined);
@@ -301,4 +302,30 @@ it("keeps eligible Public Choice in the mixed World feed without classifying ret
   );
   assert.equal(getInitiativeById(worldChoice.initiativeId)?.metadata.countrySlug, "US");
   assert.equal(getInitiativeById(worldChoice.initiativeId)?.metadata.regionSlug, "US-CA");
+});
+
+it("formats Country, Region and Community cards without changing retained affiliations", () => {
+  for (const lifecycleProfile of ["STANDARD", "PUBLIC_CHOICE"] as const) {
+    for (const [participationScope, expected] of [
+      ["country", "Canada"],
+      ["region", "British Columbia · Canada"],
+      ["community", "Nelson Community Garden · British Columbia · Canada"],
+    ] as const) {
+      const local = {
+        ...regionalChoice,
+        lifecycleProfile,
+        metadata: {
+          ...regionalChoice.metadata,
+          participationScope,
+          communitySlug: "nelson-community-garden",
+          communityAssociation: "An election name, not a city",
+        },
+      };
+      const card = toCountryInitiativeCardProjection(local);
+      assert.equal(card.geographyLabel, expected);
+      assert.equal(card.participationScope, participationScope);
+      assert.equal(card.communitySlug, "nelson-community-garden");
+      assert.equal(local.metadata.regionSlug, "CA-BC");
+    }
+  }
 });

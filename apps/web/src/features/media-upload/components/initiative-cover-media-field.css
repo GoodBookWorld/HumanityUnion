@@ -34,6 +34,16 @@
   object-fit: cover;
 }
 
+.initiative-cover-media-field__preview--uncropped {
+  aspect-ratio: auto;
+}
+
+.initiative-cover-media-field__preview--uncropped .initiative-cover-media-field__image {
+  height: auto;
+  max-height: 20rem;
+  object-fit: contain;
+}
+
 .initiative-cover-media-field__video {
   width: 100%;
   height: 100%;

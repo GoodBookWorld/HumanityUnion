@@ -21,6 +21,7 @@ import {
   removeVisitorInitiativeDecisionVoteCandidate,
 } from "../initiative-decision-vote/initiative-decision-vote.service.js";
 import { validateCastInitiativeDecisionVoteInput } from "../initiative-decision-vote/initiative-decision-vote.validators.js";
+import { PublicChoiceBallotModeStaleError } from "./public-choice-election-write-boundary.js";
 
 const initiativeCollectiveDecisionVoteRouter = Router();
 
@@ -28,11 +29,11 @@ initiativeCollectiveDecisionVoteRouter.use(cookieParser());
 
 const VISITOR_COOKIE = "hu_initiative_visitor";
 
-function createFailureResponse(message: string) {
+function createFailureResponse(message: string, meta: { code?: string } = {}) {
   return {
     success: false,
     data: null,
-    meta: {},
+    meta,
     links: {},
     message,
   };
@@ -63,6 +64,11 @@ function resolveErrorStatus(message: string): number {
 }
 
 function handleServiceError(res: Response, error: unknown): void {
+  if (error instanceof PublicChoiceBallotModeStaleError) {
+    res.status(error.status).json(createFailureResponse(error.message, { code: error.code }));
+    return;
+  }
+
   if (error instanceof InitiativeNotFoundError) {
     res.status(404).json(createFailureResponse(error.message));
     return;
@@ -80,6 +86,15 @@ function handleServiceError(res: Response, error: unknown): void {
 function getDecisionId(req: Request): string {
   const decisionId = req.params.decisionId;
   return Array.isArray(decisionId) ? (decisionId[0] ?? "") : (decisionId ?? "");
+}
+
+function getBallotModeRevision(req: Request): number | undefined {
+  const raw = req.query.ballotModeRevision;
+  if (raw === undefined) return undefined;
+  if (typeof raw !== "string" || !/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw))) {
+    throw new Error("ballotModeRevision must be a non-negative integer.");
+  }
+  return Number(raw);
 }
 
 /** Fix 07A — never expose visitorKey in HTTP vote payloads (cookie remains httpOnly). */
@@ -122,7 +137,10 @@ initiativeCollectiveDecisionVoteRouter.post(
   async (req, res) => {
     res.set("Cache-Control", "private, no-store");
     try {
-      const input = validateCastInitiativeDecisionVoteInput(req.body);
+      const input = {
+        ...validateCastInitiativeDecisionVoteInput(req.body),
+        ballotModeRevision: getBallotModeRevision(req),
+      };
 
       if (req.auth?.id) {
         const identity = await resolveRequestIdentity(req);
@@ -187,14 +205,17 @@ initiativeCollectiveDecisionVoteRouter.delete(
   async (req, res) => {
     res.set("Cache-Control", "private, no-store");
     try {
+      const ballotModeRevision = getBallotModeRevision(req);
       if (req.auth?.id) {
         const identity = await resolveRequestIdentity(req);
-        await recallInitiativeDecisionVote(identity, getDecisionId(req));
+        await recallInitiativeDecisionVote(identity, getDecisionId(req), undefined, ballotModeRevision);
         res.json(createSuccessResponse(null, "Vote recalled."));
         return;
       }
 
-      await recallVisitorInitiativeDecisionVote(resolveVisitorKey(req), getDecisionId(req));
+      await recallVisitorInitiativeDecisionVote(
+        resolveVisitorKey(req), getDecisionId(req), undefined, ballotModeRevision,
+      );
       res.json(createSuccessResponse(null, "Visitor vote recalled."));
     } catch (error) {
       handleServiceError(res, error);
@@ -209,16 +230,17 @@ initiativeCollectiveDecisionVoteRouter.delete(
   async (req, res) => {
     res.set("Cache-Control", "private, no-store");
     try {
+      const ballotModeRevision = getBallotModeRevision(req);
       const { candidateId: routeCandidateId } = req.params;
       const candidateId = Array.isArray(routeCandidateId)
         ? (routeCandidateId[0] ?? "")
         : (routeCandidateId ?? "");
       const vote = req.auth?.id
         ? await removeInitiativeDecisionVoteCandidate(
-            await resolveRequestIdentity(req), getDecisionId(req), candidateId,
+            await resolveRequestIdentity(req), getDecisionId(req), candidateId, undefined, ballotModeRevision,
           )
         : await removeVisitorInitiativeDecisionVoteCandidate(
-            resolveVisitorKey(req), getDecisionId(req), candidateId,
+            resolveVisitorKey(req), getDecisionId(req), candidateId, undefined, ballotModeRevision,
           );
       res.json(createSuccessResponse(toClientVoteProjection(vote), "Vote updated."));
     } catch (error) {
@@ -234,8 +256,11 @@ initiativeCollectiveDecisionVoteRouter.post(
   async (req, res) => {
     res.set("Cache-Control", "private, no-store");
     try {
+      const input = {
+        ...validateCastInitiativeDecisionVoteInput(req.body),
+        ballotModeRevision: getBallotModeRevision(req),
+      };
       const identity = await resolveRequestIdentity(req);
-      const input = validateCastInitiativeDecisionVoteInput(req.body);
       const vote = await castOrUpdateInitiativeDecisionVote(identity, getDecisionId(req), input);
 
       res.status(201).json(createSuccessResponse(toClientVoteProjection(vote), "Vote recorded."));

@@ -7,14 +7,18 @@ import type {
 import {
   PUBLIC_CHOICE_COMMUNITY_RESULTS_DISCLAIMER,
   computePublicChoiceResultsExpireAt,
+  isPublicChoiceCandidateElectionBallot,
   resolveInitiativeLifecycleProfile,
   resolvePublicChoiceVotingCloseAt,
   toPublicChoiceCandidatePublicProjection,
 } from "@hu/types";
 
 import { isMongoConfigured } from "../../infrastructure/mongodb/mongo-config.js";
+import { connectMongoClient } from "../../infrastructure/mongodb/mongo-connection.js";
+import { formatPublicGeography } from "../../shared/format-public-geography.js";
+import { terminateCandidateVoting } from "../initiative-collective-decision/public-choice-election-write-boundary.js";
 import { getInitiativeById, updateInitiative } from "../initiatives/initiative.store.js";
-import { computePublicChoiceBallotAggregatesForDecision } from "../initiative-decision-vote/initiative-decision-vote.service.js";
+import { readPublicChoiceDecisionBallotResults } from "../initiative-decision-vote/initiative-decision-vote.service.js";
 import {
   stampInitiativeDecisionVoteExpireAtForDecision,
   deleteInitiativeDecisionVotesAndHistoryForDecision,
@@ -33,12 +37,14 @@ import {
 } from "./public-choice-results-snapshot.repository.js";
 
 function geographyLabel(initiative: Initiative): string {
-  const parts = [
-    initiative.metadata.communityAssociation,
-    initiative.metadata.region,
-    initiative.metadata.countrySlug,
-  ].filter((part): part is string => Boolean(part?.trim()));
-  return parts.join(" · ") || "—";
+  const metadata = initiative.metadata;
+  return formatPublicGeography({
+    participationScope: metadata.participationScope,
+    countryCode: metadata.countrySlug,
+    regionCode: metadata.regionSlug,
+    regionLabel: metadata.region,
+    communitySlug: metadata.communitySlug,
+  });
 }
 
 export function buildPublicChoiceResultsSnapshotId(decisionId: string): string {
@@ -58,11 +64,21 @@ export async function freezePublicChoiceResultsSnapshot(input: {
     return null;
   }
 
-  const expiresAt = computePublicChoiceResultsExpireAt(input.votingCloseAt);
-  const ballotAggregates = await computePublicChoiceBallotAggregatesForDecision(
-    input.decision.decisionId,
-    input.initiative,
+  let { votingCloseAt } = input;
+  const isCandidateElection = isPublicChoiceCandidateElectionBallot(input.initiative.metadata.ballotMode);
+  if (isCandidateElection && (input.decision.status === "opened" || input.decision.status === "closed")) {
+    // The download/scheduler fallback can reach here before a due decision's
+    // status is persisted. Take the same terminal fence as explicit close.
+    const terminal = await terminateCandidateVoting(input.decision, { status: "closed", at: votingCloseAt });
+    if (terminal.status === "closed") votingCloseAt = terminal.at;
+  }
+
+  // Unlike display reads, freezing must fail and retry if the marker is temporarily unavailable.
+  const client = await connectMongoClient();
+  const { ballotMode, ballotModeRevision, ballotAggregates } = await client.withSession((session) =>
+    readPublicChoiceDecisionBallotResults(input.decision.decisionId, input.initiative, session),
   );
+  const expiresAt = computePublicChoiceResultsExpireAt(votingCloseAt);
   const candidates = (await listPublicChoiceCandidatesByInitiative(input.initiative.initiativeId)).map(
     (candidate) => toPublicChoiceCandidatePublicProjection(candidate),
   );
@@ -77,11 +93,12 @@ export async function freezePublicChoiceResultsSnapshot(input: {
     initiativeId: input.initiative.initiativeId,
     decisionId: input.decision.decisionId,
     ballotMode: ballotAggregates.ballotMode,
+    ...(isPublicChoiceCandidateElectionBallot(ballotMode) ? { ballotModeRevision } : {}),
     electionTitle:
       input.initiative.metadata.communityAssociation?.trim() || input.initiative.title,
     electionDescription: input.initiative.description,
     geographyLabel: geographyLabel(input.initiative),
-    votingCloseAt: input.votingCloseAt,
+    votingCloseAt,
     expiresAt,
     totalEffectiveVoters,
     ballotAggregates,
@@ -95,21 +112,10 @@ export async function freezePublicChoiceResultsSnapshot(input: {
   await stampInitiativeDecisionVoteExpireAtForDecision(input.decision.decisionId, expiresAt);
   await stampPublicChoiceCandidateExpireAtForInitiative(input.initiative.initiativeId, expiresAt);
 
+  // Only update retention metadata; the mode and revision belong to the election fence.
   updateInitiative(input.initiative.initiativeId, {
-    metadata: {
-      ...input.initiative.metadata,
-      publicChoiceResultsExpireAt: expiresAt,
-    },
+    metadata: { publicChoiceResultsExpireAt: expiresAt },
   });
-
-  // Clear any prior tombstone if re-freezing (should be rare).
-  const refreshed = getInitiativeById(input.initiative.initiativeId);
-  if (refreshed?.metadata.publicChoiceResultsExpiredAt) {
-    const metadata = { ...refreshed.metadata };
-    delete metadata.publicChoiceResultsExpiredAt;
-    metadata.publicChoiceResultsExpireAt = expiresAt;
-    updateInitiative(input.initiative.initiativeId, { metadata });
-  }
 
   return snapshot;
 }

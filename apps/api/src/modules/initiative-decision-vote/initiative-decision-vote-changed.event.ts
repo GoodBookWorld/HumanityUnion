@@ -47,10 +47,17 @@ export function assertValidInitiativeDecisionVoteChangedPayload(
   assertValidEventChoice(payload.previousChoice, "previousChoice", EVENT_NAME);
   if (payload.newChoice !== null) {
     assertValidEventChoice(payload.newChoice, "newChoice", EVENT_NAME);
-  } else if (payload.previousCandidateIds?.length !== 1 || payload.newCandidateId !== undefined) {
-    throw new InitiativeDecisionVoteEventValidationError(
-      `${EVENT_NAME} payload can only clear a ballot by withdrawing its last selection.`,
+  } else {
+    // Multi-mode withdrawal may clear a last selection cast while the ballot used a scalar.
+    const hadOneSelection = payload.previousChoice === "candidate" && (
+      payload.previousCandidateIds?.length === 1 ||
+      (typeof payload.previousCandidateId === "string" && payload.previousCandidateId.trim().length > 0)
     );
+    if (!hadOneSelection || payload.newCandidateId !== undefined) {
+      throw new InitiativeDecisionVoteEventValidationError(
+        `${EVENT_NAME} payload can only clear a ballot by withdrawing its last selection.`,
+      );
+    }
   }
   assertValidEventCandidateSelection(
     payload.previousCandidateIds, payload.previousCandidateId, payload.previousChoice,

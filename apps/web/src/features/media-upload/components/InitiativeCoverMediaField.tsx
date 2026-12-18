@@ -12,6 +12,7 @@ import {
   INITIATIVE_COVER_OUTPUT_WIDTH,
   initiativeCoverCropBlobToFile,
   loadInitiativeCoverCropSource,
+  validateUncroppedInitiativeCoverSource,
   type InitiativeCoverCropSource,
 } from "../initiative-cover-crop";
 import { resolveMediaUrl } from "../media-url";
@@ -38,11 +39,13 @@ function resolveYouTubePosterUrl(providerVideoId: string): string {
 
 export interface InitiativeCoverMediaFieldProps {
   coverMedia?: InitiativeCoverMedia;
+  preserveImageAspectRatio?: boolean;
   altText?: string;
   onAltTextChange?: (value: string) => void;
   onImageUpload: (file: File) => Promise<InitiativeCoverMedia>;
   onVideoLinkSubmit: (url: string) => Promise<InitiativeCoverMedia>;
   onRemove: () => Promise<void> | void;
+  onUncroppedImageUploadPendingChange?: (pending: boolean) => void;
 }
 
 /**
@@ -53,15 +56,18 @@ export interface InitiativeCoverMediaFieldProps {
  */
 export function InitiativeCoverMediaField({
   coverMedia,
+  preserveImageAspectRatio = false,
   altText,
   onAltTextChange,
   onImageUpload,
   onVideoLinkSubmit,
   onRemove,
+  onUncroppedImageUploadPendingChange,
 }: InitiativeCoverMediaFieldProps) {
   const t = useTranslations("initiativeExperience");
   const inputRef = useRef<HTMLInputElement>(null);
   const groupName = useId();
+  const imageGuidanceId = useId();
   const [selectedOption, setSelectedOption] = useState<CoverMediaOption>(
     resolveInitialOption(coverMedia),
   );
@@ -87,16 +93,37 @@ export function InitiativeCoverMediaField({
   }
 
   async function handleFileSelected(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+    const originalFile = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
 
-    if (!file) {
+    if (!originalFile) {
       return;
     }
 
     setError(null);
 
+    if (preserveImageAspectRatio) {
+      setBusy(true);
+      onUncroppedImageUploadPendingChange?.(true);
+      try {
+        await validateUncroppedInitiativeCoverSource(originalFile);
+        await onImageUpload(originalFile);
+        setShowPlayer(false);
+      } catch (uploadError) {
+        setError(
+          uploadError instanceof Error && uploadError.message.trim()
+            ? uploadError.message
+            : t("manage.cover.imageUploadFailed"),
+        );
+      } finally {
+        setBusy(false);
+        onUncroppedImageUploadPendingChange?.(false);
+      }
+      return;
+    }
+
     try {
-      const source = await loadInitiativeCoverCropSource(file);
+      const source = await loadInitiativeCoverCropSource(originalFile);
       setCropSource(source);
     } catch (validationError) {
       // Client validation / upload errors without stable codes: preserve message when present.
@@ -105,8 +132,6 @@ export function InitiativeCoverMediaField({
           ? validationError.message
           : t("manage.cover.imageUploadFailed"),
       );
-    } finally {
-      event.target.value = "";
     }
   }
 
@@ -177,7 +202,13 @@ export function InitiativeCoverMediaField({
       <span className="initiative-cover-media-field__label">{t("manage.cover.label")}</span>
       <p className="initiative-cover-media-field__helper">{t("manage.cover.helper")}</p>
 
-      <div className="initiative-cover-media-field__preview">
+      <div
+        className={`initiative-cover-media-field__preview${
+          preserveImageAspectRatio && coverMedia?.type === "image"
+            ? " initiative-cover-media-field__preview--uncropped"
+            : ""
+        }`}
+      >
         {coverMedia?.type === "image" ? (
           <img
             src={resolveMediaUrl(coverMedia.url)}
@@ -219,7 +250,7 @@ export function InitiativeCoverMediaField({
         )}
       </div>
 
-      {cropSource ? (
+      {!preserveImageAspectRatio && cropSource ? (
         <ImageCropZoomEditor
           source={cropSource}
           frame={INITIATIVE_COVER_CROP_FRAME}
@@ -245,6 +276,7 @@ export function InitiativeCoverMediaField({
             type="radio"
             name={groupName}
             checked={selectedOption === "image"}
+            disabled={busy}
             onChange={() => setSelectedOption("image")}
           />
           {t("manage.cover.uploadImage")}
@@ -254,6 +286,7 @@ export function InitiativeCoverMediaField({
             type="radio"
             name={groupName}
             checked={selectedOption === "video_upload"}
+            disabled={busy}
             onChange={() => setSelectedOption("video_upload")}
           />
           {t("manage.cover.uploadVideo")}
@@ -263,6 +296,7 @@ export function InitiativeCoverMediaField({
             type="radio"
             name={groupName}
             checked={selectedOption === "video_external"}
+            disabled={busy}
             onChange={() => setSelectedOption("video_external")}
           />
           {t("manage.cover.addVideoLink")}
@@ -277,6 +311,7 @@ export function InitiativeCoverMediaField({
             accept={ACCEPTED_IMAGE_TYPES}
             aria-label={t("manage.cover.chooseImageFileAria")}
             className="initiative-cover-media-field__input"
+            disabled={busy}
             onChange={(event) => void handleFileSelected(event)}
           />
           <div className="initiative-cover-media-field__actions">
@@ -284,6 +319,7 @@ export function InitiativeCoverMediaField({
               type="button"
               className="hu-button hu-button--secondary hu-button--sm"
               disabled={busy || Boolean(cropSource)}
+              aria-describedby={preserveImageAspectRatio ? imageGuidanceId : undefined}
               onClick={() => inputRef.current?.click()}
             >
               {coverMedia?.type === "image"
@@ -291,6 +327,11 @@ export function InitiativeCoverMediaField({
                 : t("manage.cover.chooseImage")}
             </button>
           </div>
+          {preserveImageAspectRatio ? (
+            <p id={imageGuidanceId} className="initiative-cover-media-field__helper">
+              {t("manage.cover.publicChoiceImageGuidance")}
+            </p>
+          ) : null}
           {onAltTextChange ? (
             <label className="initiative-cover-media-field__alt">
               <span>{t("manage.cover.imageAltText")}</span>
@@ -346,7 +387,9 @@ export function InitiativeCoverMediaField({
         </div>
       ) : null}
 
-      {busy ? <p className="initiative-cover-media-field__status">{t("manage.cover.working")}</p> : null}
+      {busy ? (
+        <p className="initiative-cover-media-field__status" role="status">{t("manage.cover.working")}</p>
+      ) : null}
       {error ? (
         <p className="initiative-cover-media-field__error" role="alert">
           {error}

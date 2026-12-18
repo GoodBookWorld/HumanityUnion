@@ -1,9 +1,19 @@
 import { Router, type Request, type Response } from "express";
 
+import { MongoTransactionUnavailableError } from "../../infrastructure/mongodb/mongo-transaction.js";
 import { authenticatedWorkspaceWriteMiddleware } from "../auth/auth-workspace-gate.js";
+import { AuthenticationRequiredError } from "../auth/auth.errors.js";
+import {
+  AdministrationForbiddenError,
+  AdministrationInsufficientCapabilityError,
+  AdministrationUnauthorizedError,
+  AdministrationValidationError,
+} from "../administration/administration.errors.js";
+import { PublicChoiceBallotModeError } from "../initiative-collective-decision/public-choice-election-write-boundary.js";
 import { createSuccessResponse } from "../../shared/http-response.js";
 import { resolveRequestIdentity } from "./identity/resolve-request-identity.js";
 import { InitiativeBallotModeError } from "./initiative-ballot-mode.js";
+import { getInitiativeVotingMode, updateInitiativeVotingMode } from "./initiative-voting-mode.service.js";
 import {
   archiveInitiative,
   createInitiativeDraft,
@@ -63,7 +73,7 @@ function resolveErrorStatus(message: string): number {
 }
 
 function handleServiceError(res: Response, error: unknown): void {
-  if (error instanceof InitiativeBallotModeError) {
+  if (error instanceof InitiativeBallotModeError || error instanceof PublicChoiceBallotModeError) {
     res.status(error.status).json({
       ...createFailureResponse(error.message),
       meta: { code: error.code },
@@ -72,6 +82,25 @@ function handleServiceError(res: Response, error: unknown): void {
   }
   const message = error instanceof Error ? error.message : "Initiative request failed.";
   res.status(resolveErrorStatus(message)).json(createFailureResponse(message));
+}
+
+function handleVotingModeError(res: Response, error: unknown): void {
+  if (error instanceof AuthenticationRequiredError || error instanceof AdministrationUnauthorizedError) {
+    res.status(401).json(createFailureResponse(error.message));
+  } else if (error instanceof AdministrationForbiddenError || error instanceof AdministrationInsufficientCapabilityError) {
+    res.status(403).json({ ...createFailureResponse(error.message), meta: { code: error.code } });
+  } else if (error instanceof MongoTransactionUnavailableError) {
+    res.status(503).json(createFailureResponse("Voting mode changes are currently unavailable."));
+  } else if (
+    error instanceof AdministrationValidationError ||
+    error instanceof InitiativeBallotModeError ||
+    error instanceof PublicChoiceBallotModeError ||
+    (error instanceof Error && error.message === "Public Choice election not found.")
+  ) {
+    handleServiceError(res, error);
+  } else {
+    res.status(500).json(createFailureResponse("Voting mode request failed."));
+  }
 }
 
 function getInitiativeId(req: Request): string {
@@ -167,6 +196,43 @@ initiativesRouter.get(
       res.json(createSuccessResponse(access, "Initiative owner access resolved."));
     } catch (error) {
       handleServiceError(res, error);
+    }
+  },
+);
+
+initiativesRouter.get(
+  "/:initiativeId/voting-mode",
+  ...authenticatedWorkspaceWriteMiddleware,
+  async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const identity = await resolveRequestIdentity(req);
+      const state = await getInitiativeVotingMode(
+        { identity, actorUserId: req.auth?.id },
+        getInitiativeId(req),
+      );
+      res.json(createSuccessResponse(state, "Voting mode loaded."));
+    } catch (error) {
+      handleVotingModeError(res, error);
+    }
+  },
+);
+
+initiativesRouter.patch(
+  "/:initiativeId/voting-mode",
+  ...authenticatedWorkspaceWriteMiddleware,
+  async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const identity = await resolveRequestIdentity(req);
+      const state = await updateInitiativeVotingMode(
+        { identity, actorUserId: req.auth?.id },
+        getInitiativeId(req),
+        req.body,
+      );
+      res.json(createSuccessResponse(state, "Voting mode saved."));
+    } catch (error) {
+      handleVotingModeError(res, error);
     }
   },
 );

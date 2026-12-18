@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 
 import type { PublicChoiceCandidatePublicProjection } from "@hu/types";
@@ -9,9 +10,10 @@ import { resolveMediaUrl } from "../../media-upload/media-url";
 import {
   createPublicChoiceCandidate,
   deletePublicChoiceCandidate,
+  isInvalidPublicChoiceInformationPageUrlError,
   listPublicChoiceCandidates,
   updatePublicChoiceCandidate,
-} from "../../public-choice-candidate/api";
+} from "../api";
 
 interface PublicChoiceCandidateManagerProps {
   initiativeId: string;
@@ -22,6 +24,7 @@ interface PublicChoiceCandidateManagerProps {
  * Reuses initiative image upload for candidate photos.
  */
 export function PublicChoiceCandidateManager({ initiativeId }: PublicChoiceCandidateManagerProps) {
+  const t = useTranslations("initiativeExperience");
   const [candidates, setCandidates] = useState<PublicChoiceCandidatePublicProjection[]>([]);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [name, setName] = useState("");
@@ -64,7 +67,13 @@ export function PublicChoiceCandidateManager({ initiativeId }: PublicChoiceCandi
       await reload();
       setMessage("Candidate added.");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not add candidate.");
+      setMessage(
+        isInvalidPublicChoiceInformationPageUrlError(error)
+          ? t("publicChoice.candidateSubmit.invalidInformationPageUrl")
+          : error instanceof Error
+            ? error.message
+            : "Could not add candidate.",
+      );
     } finally {
       setBusy(false);
     }
@@ -86,7 +95,13 @@ export function PublicChoiceCandidateManager({ initiativeId }: PublicChoiceCandi
       await reload();
       setMessage("Candidate updated.");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not update candidate.");
+      setMessage(
+        isInvalidPublicChoiceInformationPageUrlError(error)
+          ? t("publicChoice.candidateSubmit.invalidInformationPageUrl")
+          : error instanceof Error
+            ? error.message
+            : "Could not update candidate.",
+      );
     } finally {
       setBusy(false);
     }
@@ -145,8 +160,7 @@ export function PublicChoiceCandidateManager({ initiativeId }: PublicChoiceCandi
     <fieldset className="initiative-form-fields__candidates">
       <legend>Candidates</legend>
       <p className="initiative-form-fields__helper">
-        Add the people or options voters can choose. Photo uses the Initiative media upload; Campaign
-        page must be an http(s) URL.
+        {t("publicChoice.candidateSubmit.candidateManagerHelper")}
       </p>
 
       {loadState === "loading" ? <p role="status">Loading candidates…</p> : null}
@@ -190,8 +204,8 @@ export function PublicChoiceCandidateManager({ initiativeId }: PublicChoiceCandi
                       className="hu-form-control"
                       value={editCampaignPageUrl}
                       onChange={(event) => setEditCampaignPageUrl(event.target.value)}
-                      placeholder="https://campaign.example"
-                      aria-label="Campaign page URL"
+                      placeholder="https://"
+                      aria-label={t("publicChoice.candidateSubmit.informationPageUrlLabel")}
                     />
                     <div className="initiative-form-fields__candidate-actions">
                       <button
@@ -215,7 +229,7 @@ export function PublicChoiceCandidateManager({ initiativeId }: PublicChoiceCandi
                         target="_blank"
                         rel="noopener noreferrer"
                       >
-                        Campaign page
+                        {t("collaboration.vote.campaignPage")}
                       </a>
                     ) : null}
                     <div className="initiative-form-fields__candidate-actions">
@@ -283,7 +297,7 @@ export function PublicChoiceCandidateManager({ initiativeId }: PublicChoiceCandi
           />
         </label>
         <label className="initiative-form-fields__field">
-          <span>Campaign page URL (optional)</span>
+          <span>{t("publicChoice.candidateSubmit.campaignUrlLabel")}</span>
           <input
             type="url"
             className="hu-form-control"

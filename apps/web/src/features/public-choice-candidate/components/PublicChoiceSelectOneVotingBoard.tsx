@@ -20,6 +20,7 @@ import {
   castOrUpdateInitiativeDecisionVote,
   getMyInitiativeDecisionVote,
   getPublicInitiativeCollectiveDecision,
+  isPublicChoiceBallotModeStaleError,
 } from "../../initiative-collective-decision/api";
 import {
   describeCollectiveDecisionVotingUnavailable,
@@ -29,6 +30,7 @@ import { resolveMediaUrl } from "../../media-upload/media-url";
 import { listPublicChoiceCandidates } from "../api";
 import { useClientAuthStatus } from "../../auth/use-client-auth-status";
 import { buildInitiativeExperienceHref } from "../../initiative-owner-studio/initiative-experience-routes";
+import { PublicChoiceBallotStaleNotice } from "./PublicChoiceBallotStaleNotice";
 
 import "../../public-initiative-experience/public-initiative-experience.css";
 
@@ -58,8 +60,12 @@ export function PublicChoiceSelectOneVotingBoard({
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [staleRevision, setStaleRevision] = useState<number | null>(null);
 
-  const votingOpen = isCollectiveDecisionVotingWindowOpen(projection);
+  const ballotModeRevision = projection.ballotModeRevision;
+  const votingOpen = isCollectiveDecisionVotingWindowOpen(projection) &&
+    projection.ballotMode === "SELECT_ONE_CANDIDATE";
+  const canWrite = ballotModeRevision !== undefined && ballotModeRevision !== staleRevision;
   const unavailableReason = describeCollectiveDecisionVotingUnavailable(projection);
   const aggregates =
     projection.ballotAggregates?.ballotMode === "SELECT_ONE_CANDIDATE"
@@ -100,10 +106,10 @@ export function PublicChoiceSelectOneVotingBoard({
 
   useEffect(() => {
     void reloadVoteAndCandidates();
-  }, [reloadVoteAndCandidates]);
+  }, [reloadVoteAndCandidates, ballotModeRevision]);
 
   async function cast(payload: CastInitiativeDecisionVotePayload, pending: string): Promise<void> {
-    if (!votingOpen || busy) {
+    if (!votingOpen || busy || !canWrite) {
       return;
     }
 
@@ -111,9 +117,10 @@ export function PublicChoiceSelectOneVotingBoard({
     setPendingId(pending);
     setError(null);
     setStatusMessage(null);
+    setStaleRevision(null);
 
     try {
-      const vote = await castOrUpdateInitiativeDecisionVote(decisionId, payload);
+      const vote = await castOrUpdateInitiativeDecisionVote(decisionId, payload, ballotModeRevision);
       setCurrentVote(vote);
       setChanging(false);
       setStatusMessage("Vote recorded.");
@@ -124,6 +131,13 @@ export function PublicChoiceSelectOneVotingBoard({
       }
       await reloadVoteAndCandidates();
     } catch (submissionError) {
+      if (isPublicChoiceBallotModeStaleError(submissionError)) {
+        setStaleRevision(ballotModeRevision);
+        setChanging(false);
+        onProjectionRefresh?.();
+        await reloadVoteAndCandidates();
+        return;
+      }
       setError(
         submissionError instanceof Error ? submissionError.message : "Could not record vote.",
       );
@@ -137,6 +151,7 @@ export function PublicChoiceSelectOneVotingBoard({
     const electionHref = `${buildInitiativeExperienceHref(initiativeId)}/election`;
     return (
       <section className="pc-vote-board" aria-label="Candidate voting closed">
+        {staleRevision !== null ? <PublicChoiceBallotStaleNotice className="pc-vote-board__error" /> : null}
         <p className="pc-vote-board__closed" role="status">
           Voting is closed. {unavailableReason ?? "View final results on the election page."}
         </p>
@@ -151,6 +166,7 @@ export function PublicChoiceSelectOneVotingBoard({
 
   return (
     <section className="pc-vote-board" aria-label="Candidate voting">
+      {staleRevision !== null ? <PublicChoiceBallotStaleNotice className="pc-vote-board__error" /> : null}
       <p className="pc-vote-board__lead">
         Choose one candidate. Your previous selection is replaced if you change your vote.
         {authStatus === "unauthenticated" ? " Visitors may vote without registering." : null}
@@ -214,7 +230,7 @@ export function PublicChoiceSelectOneVotingBoard({
                     <button
                       type="button"
                       className="hu-button hu-button--primary"
-                      disabled={busy || disabledOthers}
+                      disabled={busy || !canWrite || disabledOthers}
                       aria-disabled={disabledOthers}
                       onClick={() =>
                         void cast(
@@ -278,7 +294,7 @@ export function PublicChoiceSelectOneVotingBoard({
               <button
                 type="button"
                 className="hu-button hu-button--secondary"
-                disabled={busy || (rosterLocked && !selectedAbstain)}
+                disabled={busy || !canWrite || (rosterLocked && !selectedAbstain)}
                 onClick={() => void cast({ choice: "abstain" }, "abstain")}
               >
                 {pendingId === "abstain" ? "Saving…" : "Abstain"}

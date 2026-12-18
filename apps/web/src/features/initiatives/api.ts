@@ -2,6 +2,7 @@ import type {
   Initiative,
   InitiativeCoverMedia,
   ParticipationScope,
+  PublicChoiceBallotMode,
   PublicInitiativeProjection,
 } from "@hu/types";
 
@@ -129,6 +130,34 @@ export async function updatePublishedInitiative(
       body: JSON.stringify(input),
     },
   );
+}
+
+export interface PublishedInitiativeVotingMode {
+  ballotMode: PublicChoiceBallotMode;
+  ballotModeRevision: number;
+  editable: boolean;
+}
+
+function initiativeVotingModePath(initiativeId: string): string {
+  return `/api/v1/initiatives/${encodeURIComponent(initiativeId)}/voting-mode`;
+}
+
+export async function getPublishedInitiativeVotingMode(
+  initiativeId: string,
+): Promise<PublishedInitiativeVotingMode> {
+  return apiRequest<PublishedInitiativeVotingMode>(initiativeVotingModePath(initiativeId));
+}
+
+export async function changePublishedInitiativeVotingMode(
+  initiativeId: string,
+  ballotMode: SelectableInitiativeBallotMode,
+  expectedBallotModeRevision: number,
+): Promise<PublishedInitiativeVotingMode> {
+  return apiRequest<PublishedInitiativeVotingMode>(initiativeVotingModePath(initiativeId), {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ballotMode, expectedBallotModeRevision, confirmed: true }),
+  });
 }
 
 export async function publishInitiative(initiativeId: string): Promise<Initiative> {

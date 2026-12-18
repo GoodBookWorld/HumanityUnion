@@ -88,7 +88,7 @@ describe("HU-PUBLIC-CHOICE-02C initiative voting mode", () => {
     );
   });
 
-  it("allows only the author to change an unpublished mode and locks it permanently at publication", () => {
+  it("allows the author to set a draft mode but never changes a published mode through ordinary saves", () => {
     const { initiativeId } = createChoice();
     assert.throws(() => saveInitiativeDraft(stranger, initiativeId, { ballotMode: multiple }), /do not have access/);
     assert.throws(() => updateManagedInitiative(owner, initiativeId, { ballotMode: legacy }), invalid);

@@ -38,6 +38,18 @@ export function validateInitiativeCoverSourceFile(file: File): void {
 export async function loadInitiativeCoverCropSource(
   file: File,
 ): Promise<InitiativeCoverCropSource> {
+  return loadInitiativeCoverSource(file, INITIATIVE_COVER_MIN_SOURCE_DIMENSION);
+}
+
+export async function validateUncroppedInitiativeCoverSource(file: File): Promise<void> {
+  const { objectUrl } = await loadInitiativeCoverSource(file);
+  URL.revokeObjectURL(objectUrl);
+}
+
+async function loadInitiativeCoverSource(
+  file: File,
+  minimumDimension?: number,
+): Promise<InitiativeCoverCropSource> {
   validateInitiativeCoverSourceFile(file);
 
   const objectUrl = URL.createObjectURL(file);
@@ -46,12 +58,10 @@ export async function loadInitiativeCoverCropSource(
     const image = await loadImage(objectUrl);
 
     if (
-      image.naturalWidth < INITIATIVE_COVER_MIN_SOURCE_DIMENSION ||
-      image.naturalHeight < INITIATIVE_COVER_MIN_SOURCE_DIMENSION
+      minimumDimension !== undefined &&
+      (image.naturalWidth < minimumDimension || image.naturalHeight < minimumDimension)
     ) {
-      throw new Error(
-        `Image must be at least ${INITIATIVE_COVER_MIN_SOURCE_DIMENSION}×${INITIATIVE_COVER_MIN_SOURCE_DIMENSION} pixels.`,
-      );
+      throw new Error(`Image must be at least ${minimumDimension}×${minimumDimension} pixels.`);
     }
 
     return {

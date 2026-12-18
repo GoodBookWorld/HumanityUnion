@@ -45,6 +45,8 @@ export interface PublicInitiativeCollectiveDecisionProjection {
    * STANDARD projections omit these fields.
    */
   ballotMode?: PublicChoiceBallotMode;
+  /** Candidate elections only. Legacy ballots and unchanged modes start at revision 0. */
+  ballotModeRevision?: number;
   ballotAggregates?: InitiativeDecisionBallotAggregates;
   /**
    * Pack 02C — temporary results retention presentation.
@@ -75,6 +77,8 @@ export interface PublicInitiativeCollectiveDecisionListItem {
   transparencyNote: string;
   /** Pack 02A — PUBLIC_CHOICE only. */
   ballotMode?: PublicChoiceBallotMode;
+  /** Candidate elections only. Legacy ballots and unchanged modes start at revision 0. */
+  ballotModeRevision?: number;
   ballotAggregates?: InitiativeDecisionBallotAggregates;
   /**
    * Pack 02C — temporary results retention presentation.

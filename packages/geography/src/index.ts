@@ -72,6 +72,7 @@ export {
   formatPublicGeography,
   formatPublicGeographyLabel,
   resolvePublicGeography,
+  selectPublicGeographyByScope,
 } from "./format-public-geography.js";
 export type { PublicGeographyInput, ResolvedPublicGeography } from "./format-public-geography.js";
 

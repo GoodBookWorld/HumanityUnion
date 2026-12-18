@@ -138,7 +138,7 @@ describe("Public Choice Pack 02B — production authority (no memory merge)", ()
     const results = readSrc(
       "modules/initiative-collective-decision/initiative-collective-decision-results.ts",
     );
-    assert.match(projection, /computePublicChoiceBallotAggregatesForDecision/);
+    assert.match(projection, /readPublicChoiceDecisionBallotResults/);
     assert.match(results, /computeInitiativeDecisionVoteAggregates/);
   });
 });

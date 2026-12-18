@@ -23,7 +23,7 @@ interface InitiativeOwnerManagePanelProps {
 
 function renderManagementEditor(
   initiative: Initiative,
-  onUpdated: (initiative: Initiative) => void,
+  onUpdated: (initiative: Initiative, update?: "votingMode") => void,
 ) {
   if (initiative.lifecyclePhase === "draft") {
     return <InitiativeDraftEditor initiative={initiative} onUpdated={onUpdated} />;
@@ -47,14 +47,14 @@ export function InitiativeOwnerManagePanel({
   const t = useTranslations("initiativeExperience");
   const [currentInitiative, setCurrentInitiative] = useState(initiative);
 
-  async function handleUpdated(updated: Initiative) {
+  async function handleUpdated(updated: Initiative, update?: "votingMode") {
     setCurrentInitiative(updated);
     onInitiativeUpdated(updated);
 
     if (updated.lifecyclePhase === "projected") {
       try {
         await getPublicInitiativeExperience(updated.initiativeId);
-        window.location.reload();
+        if (update !== "votingMode") window.location.reload();
       } catch {
         // Public projection may lag; owner view remains authoritative.
       }
@@ -68,7 +68,7 @@ export function InitiativeOwnerManagePanel({
       </p>
 
       <ProfileSection title={t("manage.title")} id="manage-initiative">
-        {renderManagementEditor(currentInitiative, (updated) => void handleUpdated(updated))}
+        {renderManagementEditor(currentInitiative, (updated, update) => void handleUpdated(updated, update))}
         <ViewCollaborativeAnalysisLink
           initiativeId={currentInitiative.initiativeId}
           label={t("manage.links.viewCollaborativeAnalysis")}

@@ -36,6 +36,7 @@ function resolveGeographyLabel(initiative: Initiative): string {
     resolveInitiativeLifecycleProfile(initiative.lifecycleProfile) === "PUBLIC_CHOICE";
 
   return formatPublicGeography({
+    participationScope: metadata.participationScope,
     countryCode: metadata.countrySlug,
     regionCode: metadata.regionSlug,
     communitySlug: metadata.communitySlug,
@@ -62,7 +63,8 @@ export function toWorldInitiativeCardProjection(
     title: initiative.title,
     summary: summarizeText(initiative.description),
     activityArea,
-    geographyLabel: isWorld ? formatPublicGeography({}) : resolveGeographyLabel(initiative),
+    geographyLabel: resolveGeographyLabel(initiative),
+    participationScope: metadata.participationScope,
     ...(!isWorld && {
       countryCode: metadata.countrySlug,
       regionCode: metadata.regionSlug,

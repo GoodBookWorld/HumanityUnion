@@ -6,7 +6,7 @@ import {
   resolveParticipantFacingCurrentStageId,
 } from "@hu/types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 import { toggleInitiativeBookmark, updateInitiativeSupportSignal } from "../api";
 import { InitiativeExperienceRefreshProvider } from "../initiative-experience-refresh-context";
@@ -45,6 +45,7 @@ import { getPublicInitiativePetitions } from "../../petition/api";
 import { buildInitiativeExperienceHref } from "../../initiative-owner-studio/initiative-experience-routes";
 import { selectInitiativeDetailDescription } from "../select-initiative-detail-description";
 import { useInitiativePublicPresentation } from "../use-initiative-public-presentation";
+import { usePublicInitiativeCommunityName } from "../use-public-initiative-community-name";
 
 import "../public-initiative-experience.css";
 
@@ -79,6 +80,7 @@ export function PublicInitiativeExperiencePage({
 }: PublicInitiativeExperiencePageProps) {
   const t = useTranslations("initiativeExperience");
   const locale = useControlledLifecyclePreferredTermsLocale();
+  const geographyLocale = useLocale();
   const [experience, setExperience] = useState(initialExperience);
   const [showManageTab, setShowManageTab] = useState(false);
   const [activeTab, setActiveTab] = useState<CenterTab>("overview");
@@ -521,6 +523,13 @@ export function PublicInitiativeExperiencePage({
     },
     initialPresentation,
   });
+  const { participationScope, countrySlug, regionSlug, communitySlug } = experience.initiative.metadata;
+  const communityName = usePublicInitiativeCommunityName({
+    participationScope,
+    countryCode: countrySlug ?? experience.hero.geography.countryCode,
+    regionCode: regionSlug ?? experience.hero.geography.regionCode,
+    communitySlug,
+  }) ?? experience.hero.geography.city;
 
   return (
     <InitiativeExperienceRefreshProvider value={refreshApi}>
@@ -535,8 +544,11 @@ export function PublicInitiativeExperiencePage({
               {
                 t,
                 locale,
+                geographyLocale,
                 currentStageId: presentationCurrentStageId,
                 lifecycleProfile: experience.lifecycleProfile,
+                participationScope,
+                communityName,
               },
             )}
             presentation={initiativePresentation}
@@ -583,6 +595,7 @@ export function PublicInitiativeExperiencePage({
             ) : null}
             <PublicInitiativeCenterPanel
               experience={experience}
+              communityName={communityName}
               activeTab={activeTab}
               activeStageId={selectedStageId}
               showLifecyclePanel={showLifecyclePanel}

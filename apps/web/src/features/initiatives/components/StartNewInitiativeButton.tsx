@@ -76,6 +76,7 @@ export function StartNewInitiativeButton({ onCreated }: StartNewInitiativeButton
   const [lifecycleProfile, setLifecycleProfile] = useState<"STANDARD" | "PUBLIC_CHOICE">("STANDARD");
   const [formValues, setFormValues] = useState<InitiativeFormValues>(DEFAULT_FORM_VALUES);
   const [pendingImageFile, setPendingImageFile] = useState<File | null>(null);
+  const [coverUploadPending, setCoverUploadPending] = useState(false);
   const [overlapItems, setOverlapItems] = useState<CommunityInitiativeRelationshipProjection[]>(
     [],
   );
@@ -88,6 +89,13 @@ export function StartNewInitiativeButton({ onCreated }: StartNewInitiativeButton
     ReturnType<typeof fetchPublicNewsArticleById>
   > | null>(null);
   const [sourcePrefillApplied, setSourcePrefillApplied] = useState(false);
+
+  const coverPreviewUrl = formValues.coverMedia?.url;
+  useEffect(() => {
+    if (coverPreviewUrl?.startsWith("blob:")) {
+      return () => URL.revokeObjectURL(coverPreviewUrl);
+    }
+  }, [coverPreviewUrl]);
 
   function formatInitiativeError(error: unknown): string {
     if (isInitiativeVotingModeLockedError(error)) {
@@ -387,7 +395,10 @@ export function StartNewInitiativeButton({ onCreated }: StartNewInitiativeButton
         />
       </label>
 
-      <fieldset className="start-new-initiative-button__profile" disabled={creating || draftId !== null}>
+      <fieldset
+        className="start-new-initiative-button__profile"
+        disabled={creating || coverUploadPending || draftId !== null}
+      >
         <legend>{t("lifecycleRoute.legend")}</legend>
         <label className="start-new-initiative-button__profile-option">
           <input
@@ -425,13 +436,15 @@ export function StartNewInitiativeButton({ onCreated }: StartNewInitiativeButton
         onChange={(patch) => setFormValues((current) => ({ ...current, ...patch }))}
         sourceArticle={sourceRemoved ? null : sourceArticle}
         onSourceRemove={sourceArticle && !sourceRemoved ? handleRemoveSource : undefined}
+        onUncroppedImageUploadPendingChange={setCoverUploadPending}
         onImageUpload={async (file) => {
           setPendingImageFile(file);
           return URL.createObjectURL(file);
         }}
-        onVideoLinkSubmit={(url) => {
+        onVideoLinkSubmit={async (url) => {
+          const coverMedia = await submitInitiativeVideoLink(draftId ?? "", url);
           setPendingImageFile(null);
-          return submitInitiativeVideoLink(draftId ?? "", url);
+          return coverMedia;
         }}
         onImageRemove={() => {
           setPendingImageFile(null);
@@ -453,7 +466,7 @@ export function StartNewInitiativeButton({ onCreated }: StartNewInitiativeButton
           type="button"
           className="start-new-initiative-button__action"
           onClick={() => void handleSaveDraft()}
-          disabled={creating}
+          disabled={creating || coverUploadPending}
         >
           {creating ? t("actions.saving") : t("actions.saveDraft")}
         </button>
@@ -461,7 +474,7 @@ export function StartNewInitiativeButton({ onCreated }: StartNewInitiativeButton
           type="button"
           className="start-new-initiative-button__action start-new-initiative-button__action--primary"
           onClick={() => void handlePublish()}
-          disabled={creating}
+          disabled={creating || coverUploadPending}
         >
           {creating ? t("actions.publishing") : t("actions.publish")}
         </button>

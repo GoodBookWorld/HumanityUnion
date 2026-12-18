@@ -12,7 +12,9 @@ import { enqueueDomainEvent } from "../../infrastructure/outbox/outbox.repositor
 import { createInitiativeDecisionVoteCastEvent } from "./initiative-decision-vote-cast.event.js";
 import { createInitiativeDecisionVoteChangedEvent } from "./initiative-decision-vote-changed.event.js";
 import {
-  resolveMultipleChoiceBallotTransition,
+  projectCurrentCandidateBallot,
+  resolveCandidateBallotTransition,
+  type CandidateBallotMutation,
   type MultipleChoiceBallotMutation,
 } from "./initiative-decision-vote-selection.js";
 import {
@@ -366,22 +368,33 @@ export async function castOrChangeInitiativeDecisionVote(
   );
 }
 
-interface MutateMultipleChoiceBallotInput
+interface MutateCandidateBallotInput
   extends Omit<CastOrChangeInitiativeDecisionVoteInput, "choice" | "candidateId"> {
-  mutation: MultipleChoiceBallotMutation;
   assertWritable: (session: ClientSession, selectedCandidateId?: string) => Promise<void>;
+}
+
+type CandidateBallotWriteInput = MutateCandidateBallotInput & (
+  | { ballotMode: "SELECT_ONE_CANDIDATE"; mutation: Exclude<CandidateBallotMutation, { kind: "add" | "remove" }> }
+  | { ballotMode: "SELECT_MULTIPLE_CANDIDATES"; mutation: MultipleChoiceBallotMutation }
+);
+
+export function mutateMultipleChoiceBallot(
+  input: MutateCandidateBallotInput & { mutation: MultipleChoiceBallotMutation },
+): Promise<InitiativeDecisionVote | null> {
+  return mutateCandidateBallot({ ...input, ballotMode: "SELECT_MULTIPLE_CANDIDATES" });
 }
 
 /**
  * Apply the operation to the authoritative ballot inside the transaction.
  * Both the driver's callback retries and our explicit conflict retries
- * re-read the ballot and recompute the set instead of replaying a snapshot.
+ * re-read the ballot and assert the same client mode/revision before deciding
+ * whether a change is needed. Idempotent votes still pass through the fence.
  */
-export async function mutateMultipleChoiceBallot(
-  input: MutateMultipleChoiceBallotInput,
+export async function mutateCandidateBallot(
+  input: CandidateBallotWriteInput,
 ): Promise<InitiativeDecisionVote | null> {
   assertDecisionVoteVoterIdentity(input);
-  const { decisionId, initiativeId, participantId, visitorKey, mutation } = input;
+  const { decisionId, initiativeId, participantId, visitorKey, ballotMode, mutation } = input;
   const voteId = buildInitiativeDecisionVoteIdForVoter(input);
 
   for (let attempt = 0; attempt < MAX_CONCURRENT_MUTATION_ATTEMPTS; attempt += 1) {
@@ -389,20 +402,27 @@ export async function mutateMultipleChoiceBallot(
       return await runMongoTransaction(async (session) => {
         const options = { session };
         const existing = await findExistingVoteForVoter(input, options);
-        const transition = resolveMultipleChoiceBallotTransition(existing, mutation);
+        const transition = resolveCandidateBallotTransition(existing, mutation);
         await input.assertWritable(
           session,
-          mutation.kind === "add" && transition.kind === "write" ? mutation.candidateId : undefined,
+          mutation.kind === "select" || (mutation.kind === "add" && transition.kind === "write")
+            ? mutation.candidateId
+            : undefined,
         );
         if (transition.kind === "unchanged") {
-          return existing ? toVoteResponse(existing) : null;
+          if (ballotMode === "SELECT_ONE_CANDIDATE" && mutation.kind === "recall") {
+            throw new Error("No vote to recall.");
+          }
+          return existing ? projectCurrentCandidateBallot(toVoteResponse(existing), ballotMode) : null;
         }
 
         const timestamp = new Date().toISOString();
         const voterCategory = input.voterCategory ?? existing?.voterCategory;
         const transparencyCohort = input.transparencyCohort;
         const next = transition.kind === "write" ? transition.ballot : null;
-        const nextCandidateIds = next?.choice === "candidate" ? next.candidateIds : undefined;
+        const nextSelections = next?.choice === "candidate" ? next.candidateIds : undefined;
+        const nextCandidateId = ballotMode === "SELECT_ONE_CANDIDATE" ? nextSelections?.[0] : undefined;
+        const nextCandidateIds = ballotMode === "SELECT_MULTIPLE_CANDIDATES" ? nextSelections : undefined;
         const nextVersion = existing
           ? existing.version + 1
           : await resolveNextVoteVersionForNewCast(voteId, options);
@@ -413,6 +433,7 @@ export async function mutateMultipleChoiceBallot(
             voteId,
             expectedVersion: existing.version,
             choice: next.choice,
+            candidateId: nextCandidateId,
             candidateIds: nextCandidateIds,
             voterCategory,
             transparencyCohort,
@@ -425,6 +446,7 @@ export async function mutateMultipleChoiceBallot(
           updated = {
             voteId, decisionId, initiativeId, participantId, visitorKey,
             choice: next.choice,
+            candidateId: nextCandidateId,
             candidateIds: nextCandidateIds,
             voterCategory,
             transparencyCohort,
@@ -452,8 +474,10 @@ export async function mutateMultipleChoiceBallot(
           historyId: buildInitiativeDecisionVoteHistoryIdForVoter({ ...input, newVersion: nextVersion }),
           voteId, decisionId, participantId, visitorKey,
           previousChoice: existing?.choice,
+          previousCandidateId: existing?.candidateId,
           previousCandidateIds: existing?.candidateIds,
           newChoice: next?.choice ?? null,
+          newCandidateId: nextCandidateId,
           newCandidateIds: nextCandidateIds,
           changedAt: timestamp,
           voterCategory,
@@ -464,8 +488,10 @@ export async function mutateMultipleChoiceBallot(
           ? createInitiativeDecisionVoteChangedEvent({
               voteId, decisionId, participantId, initiativeId,
               previousChoice: existing.choice,
+              previousCandidateId: existing.candidateId,
               previousCandidateIds: existing.candidateIds,
               newChoice: next?.choice ?? null,
+              newCandidateId: nextCandidateId,
               newCandidateIds: nextCandidateIds,
               changedAt: timestamp,
               previousVoteVersion: existing.version,
@@ -474,6 +500,7 @@ export async function mutateMultipleChoiceBallot(
           : createInitiativeDecisionVoteCastEvent({
               voteId, decisionId, participantId, initiativeId,
               choice: updated!.choice,
+              candidateId: nextCandidateId,
               candidateIds: nextCandidateIds,
               votedAt: timestamp,
               voteVersion: nextVersion,
@@ -523,7 +550,6 @@ export async function getActiveVoteForVisitor(
   visitorKey: string,
 ): Promise<InitiativeDecisionVote | null> {
   const record = await findInitiativeDecisionVoteByDecisionAndVisitor(decisionId, visitorKey);
-
   return record ? toVoteResponse(record) : null;
 }
 

@@ -207,18 +207,15 @@ describe("Public Choice Fix 07A — source contracts", () => {
       /PUBLIC_CHOICE candidate Select\/Recall does NOT require Participation Area/,
     );
     assert.match(service, /lifecycle === "PUBLIC_CHOICE"/);
-    assert.match(service, /return writeSingleChoiceVote[\s\S]*?castPublicChoiceParticipantVote/);
-    assert.match(service, /if \(isMultipleChoiceElection\(initiative\)\) \{\s*return castMultipleChoiceVote/);
+    assert.match(service, /if \(isCandidateElection\(initiative\)\) \{\s*return castCandidateVote/);
     assert.match(service, /STANDARD ternary voting still uses evaluateVoteEligibility/);
     assert.match(service, /const eligibility = await evaluateVoteEligibility/);
-    assert.match(
-      service,
-      /async function castPublicChoiceParticipantVote[\s\S]*?assertPublicChoiceAuthenticatedVoter[\s\S]*?return castOrChangeInitiativeDecisionVote/,
+    const candidateWrite = service.slice(
+      service.indexOf("async function applyCandidateVoteRequest"),
+      service.indexOf("async function castCandidateVote"),
     );
-    assert.doesNotMatch(
-      service,
-      /async function castPublicChoiceParticipantVote[\s\S]*?evaluateVoteEligibility[\s\S]*?return castOrChangeInitiativeDecisionVote/,
-    );
+    assert.match(candidateWrite, /assertPublicChoiceAuthenticatedVoter[\s\S]*?mutateCandidateBallot/);
+    assert.doesNotMatch(candidateWrite, /evaluateVoteEligibility/);
   });
 
   it("Participation Area rejection message remains for STANDARD eligibility", () => {

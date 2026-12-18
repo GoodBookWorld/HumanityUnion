@@ -3253,7 +3253,7 @@
       "vote": {
         "abstain": "Abstenerse",
         "alreadyRecorded": "Su selección actual ya está registrada.",
-        "campaignPage": "Página de campaña",
+        "campaignPage": "Página de información",
         "candidatesAria": "Candidatos",
         "closesMeta": "Cierra {closesAt} · Alcance {scope}",
         "currentSelection": "Su selección actual: {name}",
@@ -3650,6 +3650,7 @@
         "videoPreviewTitle": "Vista previa del video de portada de la iniciativa",
         "videoUploadUnavailable": "La subida de videos aún no está disponible: el análisis de seguridad automatizado y el procesamiento de archivos de video subidos no se han implementado. Utilice Añadir enlace de video con una URL aprobada de YouTube o Vimeo en su lugar.",
         "working": "Trabajando…",
+        "publicChoiceImageGuidance": "Tamaños recomendados: 1200 × 800 px (horizontal), 1000 × 1000 px (cuadrado) u 800 × 1200 px (vertical). La imagen conserva sus proporciones originales.",
         "zoomHint": "Alejar · Predeterminado · Acercar"
       },
       "createHeading": "Iniciar Nueva Iniciativa",
@@ -3870,8 +3871,18 @@
         "single": "Elegir una sola candidatura",
         "multiple": "Elegir varias candidaturas",
         "legacy": "A favor o en contra (modalidad anterior)",
-        "help": "Elige si las personas que votan pueden seleccionar una sola candidatura o varias. Esta opción no se puede cambiar después de la primera publicación.",
-        "locked": "La modalidad de votación no se puede cambiar después de la primera publicación."
+        "help": "Elige si las personas que votan pueden seleccionar una sola candidatura o varias. Los cambios después de la publicación requieren confirmación. La modalidad no se puede cambiar cuando termina el plazo o se cierra la votación.",
+        "locked": "La modalidad de votación no se puede cambiar una vez que termina el plazo o se cierra la votación.",
+        "change": "Cambiar la modalidad de votación",
+        "confirmTitle": "Confirmar el cambio de modalidad de votación",
+        "confirmBody": "¿Quieres cambiar la modalidad de votación de «{from}» a «{to}»?",
+        "confirmAction": "Confirmar el cambio",
+        "conflict": "Hay participantes que apoyan a más de una candidatura. No se ha cambiado nada. Solo cada participante puede modificar sus propias selecciones.",
+        "closed": "El plazo de votación ha terminado o se ha cerrado la votación. La modalidad no se ha cambiado.",
+        "stale": "La modalidad de votación ha cambiado. Recarga la página y revisa la modalidad actual antes de volver a intentarlo.",
+        "confirmationRequired": "Confirma el cambio antes de guardar la nueva modalidad de votación.",
+        "loadFailed": "No se pudo cargar la modalidad de votación actual.",
+        "saveFailed": "No se pudo guardar el cambio de modalidad de votación."
       },
       "candidateBallot": {
         "multipleInstructions": "Puedes apoyar a más de una candidatura. Pulsa de nuevo «Apoyar» en una candidatura para retirar solo ese apoyo.",
@@ -3928,7 +3939,10 @@
       "candidateSubmit": {
         "addTitle": "Agregar un candidato",
         "atLimit": "Esta elección ha alcanzado el límite máximo de 20 candidatos.",
-        "campaignUrlLabel": "URL de la página de campaña (opcional)",
+        "campaignUrlLabel": "URL de la página de información (opcional)",
+        "informationPageUrlLabel": "URL de la página de información",
+        "invalidInformationPageUrl": "La URL de la página de información debe ser válida y usar HTTP o HTTPS.",
+        "candidateManagerHelper": "Añade las personas u opciones que los votantes pueden elegir. Sube las fotos con la herramienta de carga de archivos multimedia de la iniciativa. La URL de la página de información debe usar HTTP o HTTPS.",
         "cancel": "Cancelar",
         "delete": "Eliminar",
         "deleteCandidate": "Eliminar candidato",

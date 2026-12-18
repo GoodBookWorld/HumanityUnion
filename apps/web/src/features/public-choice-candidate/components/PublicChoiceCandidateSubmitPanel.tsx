@@ -12,6 +12,7 @@ import { resolveMediaUrl } from "../../media-upload/media-url";
 import {
   createPublicChoiceCandidate,
   deletePublicChoiceCandidate,
+  isInvalidPublicChoiceInformationPageUrlError,
   updatePublicChoiceCandidate,
 } from "../api";
 
@@ -108,7 +109,11 @@ export function PublicChoiceCandidateSubmitPanel({
       onSubmitted?.();
     } catch (error) {
       setMessage(
-        error instanceof Error ? error.message : t("publicChoice.candidateSubmit.saveFailed"),
+        isInvalidPublicChoiceInformationPageUrlError(error)
+          ? t("publicChoice.candidateSubmit.invalidInformationPageUrl")
+          : error instanceof Error
+            ? error.message
+            : t("publicChoice.candidateSubmit.saveFailed"),
       );
     } finally {
       setBusy(false);

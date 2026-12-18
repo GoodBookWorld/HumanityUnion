@@ -5,6 +5,7 @@ import {
   authenticationMiddleware,
   requireAuthenticationMiddleware,
 } from "../auth/auth.middleware.js";
+import { PublicChoiceInformationPageUrlError } from "../public-choice-candidate/public-choice-candidate.service.js";
 import {
   AdministrationForbiddenError,
   AdministrationUnauthorizedError,
@@ -27,11 +28,11 @@ import { toPublicChoiceCandidatePublicProjection } from "@hu/types";
 
 const adminPublicChoiceRouter = Router();
 
-function createFailureResponse(message: string) {
+function createFailureResponse(message: string, meta: Record<string, unknown> = {}) {
   return {
     success: false,
     data: null,
-    meta: {},
+    meta,
     links: {},
     message,
   };
@@ -55,6 +56,10 @@ function resolveErrorStatus(error: unknown): number {
 }
 
 function handleError(res: Response, error: unknown): void {
+  if (error instanceof PublicChoiceInformationPageUrlError) {
+    res.status(error.status).json(createFailureResponse(error.message, { code: error.code }));
+    return;
+  }
   const message =
     error instanceof Error ? error.message : "Admin Public Choice request failed.";
   res.status(resolveErrorStatus(error)).json(createFailureResponse(message));

@@ -9,6 +9,7 @@ import type {
   InitiativeStatus,
   InitiativeTitle,
   InitiativeVisibility,
+  PublicChoiceBallotMode,
   TimelineEvent,
 } from "@hu/types";
 
@@ -158,6 +159,22 @@ export function getInitiativeById(initiativeId: string): Initiative | null {
   return initiative ? structuredClone(initiative) : null;
 }
 
+/**
+ * Refresh only the fields committed by the election transaction. The ballot
+ * fence and the targeted Mongo update are already durable; do not enqueue a
+ * whole-store snapshot here.
+ */
+export function applyCommittedInitiativeBallotMode(
+  initiativeId: string,
+  state: { ballotMode: PublicChoiceBallotMode; ballotModeRevision: number },
+): void {
+  const initiative = initiatives.get(initiativeId);
+  if (!initiative || state.ballotModeRevision <= (initiative.metadata.ballotModeRevision ?? 0)) return;
+  initiative.metadata.ballotMode = state.ballotMode;
+  initiative.metadata.ballotModeRevision = state.ballotModeRevision;
+  rebuildProjectedInitiativeCards(Array.from(initiatives.values()));
+}
+
 export function listInitiatives(): Initiative[] {
   return Array.from(initiatives.values(), (initiative) => structuredClone(initiative));
 }
@@ -252,7 +269,14 @@ export function updateInitiative(
   }
 
   if (update.metadata !== undefined) {
+    const { ballotMode, ballotModeRevision } = initiative.metadata;
     Object.assign(initiative.metadata, update.metadata);
+    if (ballotModeRevision && ballotModeRevision > 0) {
+      // An older content update may still carry mode metadata from its input
+      // snapshot. Only the dedicated committed-mode path can replace it.
+      initiative.metadata.ballotMode = ballotMode;
+      initiative.metadata.ballotModeRevision = ballotModeRevision;
+    }
   }
 
   if (update.revisions !== undefined) {

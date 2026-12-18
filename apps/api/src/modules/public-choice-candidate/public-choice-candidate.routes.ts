@@ -8,6 +8,7 @@ import { resolveRequestIdentity } from "../initiatives/identity/resolve-request-
 import { getInitiativeById } from "../initiatives/initiative.store.js";
 import { canExposePublicInitiativeProjection } from "../initiatives/public-initiative.projection.js";
 import {
+  PublicChoiceInformationPageUrlError,
   createPublicChoiceCandidateForInitiative,
   deletePublicChoiceCandidateForInitiative,
   listPublicChoiceCandidatesForInitiative,
@@ -19,11 +20,11 @@ export const publicChoiceCandidateRouter = Router();
 /** Fix 06 — Visitor-safe public roster (same service as authenticated list). */
 export const publicChoiceCandidatesByInitiativeRouter = Router();
 
-function createFailureResponse(message: string) {
+function createFailureResponse(message: string, meta: Record<string, unknown> = {}) {
   return {
     success: false,
     data: null,
-    meta: {},
+    meta,
     links: {},
     message,
   };
@@ -94,6 +95,10 @@ publicChoiceCandidateRouter.post(
       );
       res.status(201).json(createSuccessResponse(candidate, "Candidate created."));
     } catch (error) {
+      if (error instanceof PublicChoiceInformationPageUrlError) {
+        res.status(error.status).json(createFailureResponse(error.message, { code: error.code }));
+        return;
+      }
       const message = error instanceof Error ? error.message : "Create candidate failed.";
       const status = message.includes("not found")
         ? 404
@@ -136,6 +141,10 @@ publicChoiceCandidateRouter.patch(
       );
       res.json(createSuccessResponse(candidate, "Candidate updated."));
     } catch (error) {
+      if (error instanceof PublicChoiceInformationPageUrlError) {
+        res.status(error.status).json(createFailureResponse(error.message, { code: error.code }));
+        return;
+      }
       const message = error instanceof Error ? error.message : "Update candidate failed.";
       const status =
         message.includes("not found")

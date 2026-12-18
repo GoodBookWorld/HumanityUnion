@@ -3253,7 +3253,7 @@
       "vote": {
         "abstain": "Enthalten",
         "alreadyRecorded": "Ihre aktuelle Auswahl wurde bereits gespeichert.",
-        "campaignPage": "Kampagnenseite",
+        "campaignPage": "Informationsseite",
         "candidatesAria": "Kandidaten",
         "closesMeta": "Schließt {closesAt} · Geltungsbereich {scope}",
         "currentSelection": "Ihre aktuelle Auswahl: {name}",
@@ -3650,6 +3650,7 @@
         "videoPreviewTitle": "Vorschau des Initiative-Titelsvideos",
         "videoUploadUnavailable": "Das Hochladen von Videos ist noch nicht verfügbar: Die automatisierte Sicherheitsprüfung und Verarbeitung für hochgeladene Videodateien wurde noch nicht implementiert. Bitte stattdessen die Option Videolink hinzufügen mit einer genehmigten YouTube- oder Vimeo-URL verwenden.",
         "working": "Wird bearbeitet...",
+        "publicChoiceImageGuidance": "Empfohlene Größen: 1200 × 800 px (Querformat), 1000 × 1000 px (quadratisch) oder 800 × 1200 px (Hochformat). Das ursprüngliche Seitenverhältnis bleibt erhalten.",
         "zoomHint": "Verkleinern · Standard · Vergrößern"
       },
       "createHeading": "Neue Initiative starten",
@@ -3870,8 +3871,18 @@
         "single": "Eine kandidierende Person auswählen",
         "multiple": "Mehrere Kandidierende auswählen",
         "legacy": "Unterstützen oder ablehnen (bisheriger Modus)",
-        "help": "Legen Sie fest, ob Abstimmende eine oder mehrere kandidierende Personen auswählen können. Nach der ersten Veröffentlichung lässt sich diese Einstellung nicht mehr ändern.",
-        "locked": "Der Abstimmungsmodus kann nach der ersten Veröffentlichung nicht mehr geändert werden."
+        "help": "Legen Sie fest, ob Abstimmende eine oder mehrere kandidierende Personen auswählen können. Nach der Veröffentlichung müssen Sie Änderungen bestätigen. Sobald die Abstimmungsfrist abläuft oder die Abstimmung geschlossen wird, lässt sich der Modus nicht mehr ändern.",
+        "locked": "Nach Ablauf der Abstimmungsfrist oder nach Schließung der Abstimmung lässt sich der Modus nicht mehr ändern.",
+        "change": "Abstimmungsmodus ändern",
+        "confirmTitle": "Änderung des Abstimmungsmodus bestätigen",
+        "confirmBody": "Möchten Sie den Abstimmungsmodus von „{from}“ auf „{to}“ ändern?",
+        "confirmAction": "Änderung bestätigen",
+        "conflict": "Einige Teilnehmende unterstützen mehrere Kandidierende. Es wurde nichts geändert. Nur die Teilnehmenden selbst können ihre Auswahl ändern.",
+        "closed": "Die Abstimmungsfrist ist abgelaufen oder die Abstimmung wurde geschlossen. Der Abstimmungsmodus wurde nicht geändert.",
+        "stale": "Der Abstimmungsmodus hat sich geändert. Laden Sie die Seite neu und prüfen Sie den aktuellen Modus, bevor Sie es erneut versuchen.",
+        "confirmationRequired": "Bestätigen Sie die Änderung, bevor Sie den neuen Abstimmungsmodus speichern.",
+        "loadFailed": "Der aktuelle Abstimmungsmodus konnte nicht geladen werden.",
+        "saveFailed": "Die Änderung des Abstimmungsmodus konnte nicht gespeichert werden."
       },
       "candidateBallot": {
         "multipleInstructions": "Sie können mehrere Kandidierende unterstützen. Wählen Sie bei einer Person erneut „Unterstützen“, um nur diese Auswahl zurückzunehmen.",
@@ -3928,7 +3939,10 @@
       "candidateSubmit": {
         "addTitle": "Kandidaten hinzufügen",
         "atLimit": "Diese Wahl hat das Maximum von 20 Kandidaten erreicht.",
-        "campaignUrlLabel": "URL zur Kampagnenseite (optional)",
+        "campaignUrlLabel": "URL der Informationsseite (optional)",
+        "informationPageUrlLabel": "URL der Informationsseite",
+        "invalidInformationPageUrl": "Die URL der Informationsseite muss eine gültige HTTP- oder HTTPS-Adresse sein.",
+        "candidateManagerHelper": "Fügen Sie Personen oder Optionen hinzu, die zur Wahl stehen. Laden Sie Fotos über den Medien-Upload der Initiative hoch. Die URL der Informationsseite muss HTTP oder HTTPS verwenden.",
         "cancel": "Abbrechen",
         "delete": "Löschen",
         "deleteCandidate": "Kandidat löschen",

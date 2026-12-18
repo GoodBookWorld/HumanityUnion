@@ -89,6 +89,7 @@ function resolveGeography(initiative: Initiative) {
     resolveInitiativeLifecycleProfile(initiative.lifecycleProfile) === "PUBLIC_CHOICE";
 
   const resolved = resolvePublicGeography({
+    participationScope: metadata.participationScope,
     countryCode: metadata.countrySlug ?? community?.countrySlug,
     regionCode: metadata.regionSlug ?? community?.regionSlug,
     communitySlug: metadata.communitySlug,
@@ -105,7 +106,9 @@ function resolveGeography(initiative: Initiative) {
     label: resolved.label,
     countryCode: resolved.countryCode,
     regionCode: resolved.regionCode,
-    communitySlug: metadata.communitySlug,
+    communitySlug: !metadata.participationScope || metadata.participationScope === "community"
+      ? metadata.communitySlug
+      : undefined,
   };
 }
 

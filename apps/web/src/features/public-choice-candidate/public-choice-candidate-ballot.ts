@@ -25,19 +25,20 @@ export function selectedPublicChoiceCandidateIds(
 export async function submitCandidateBallotAction(
   decisionId: string,
   action: CandidateBallotAction,
+  ballotModeRevision?: number,
 ): Promise<InitiativeDecisionVote | null> {
   switch (action.kind) {
     case "select":
       return castOrUpdateInitiativeDecisionVote(decisionId, {
         choice: "candidate",
         candidateId: action.candidateId,
-      });
+      }, ballotModeRevision);
     case "remove":
-      return removeInitiativeDecisionCandidateVote(decisionId, action.candidateId);
+      return removeInitiativeDecisionCandidateVote(decisionId, action.candidateId, ballotModeRevision);
     case "abstain":
-      return castOrUpdateInitiativeDecisionVote(decisionId, { choice: "abstain" });
+      return castOrUpdateInitiativeDecisionVote(decisionId, { choice: "abstain" }, ballotModeRevision);
     case "recall":
-      await recallInitiativeDecisionVote(decisionId);
+      await recallInitiativeDecisionVote(decisionId, ballotModeRevision);
       return null;
   }
 }

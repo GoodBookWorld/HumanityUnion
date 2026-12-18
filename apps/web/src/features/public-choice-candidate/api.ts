@@ -4,7 +4,15 @@ import type {
   PublicChoiceCandidatePublicProjection,
 } from "@hu/types";
 
-import { apiRequest } from "../../lib/api-client";
+import { ApiRequestError, apiRequest } from "../../lib/api-client";
+import { castOrUpdateInitiativeDecisionVote } from "../initiative-collective-decision/api";
+
+export function isInvalidPublicChoiceInformationPageUrlError(error: unknown): boolean {
+  return (
+    error instanceof ApiRequestError &&
+    error.meta?.code === "PUBLIC_CHOICE_INFORMATION_PAGE_URL_INVALID"
+  );
+}
 
 export interface ListPublicChoiceCandidatesResponse {
   candidates: PublicChoiceCandidatePublicProjection[];
@@ -82,13 +90,7 @@ export async function deletePublicChoiceCandidate(
 export async function castOrUpdatePublicChoiceDecisionVote(
   decisionId: string,
   payload: CastInitiativeDecisionVotePayload,
+  ballotModeRevision: number,
 ): Promise<InitiativeDecisionVote> {
-  return apiRequest<InitiativeDecisionVote>(
-    `/api/v1/initiative-collective-decisions/${encodeURIComponent(decisionId)}/vote`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    },
-  );
+  return castOrUpdateInitiativeDecisionVote(decisionId, payload, ballotModeRevision);
 }

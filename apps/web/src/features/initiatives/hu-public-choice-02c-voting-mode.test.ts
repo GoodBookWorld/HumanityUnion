@@ -106,7 +106,7 @@ describe("HU-PUBLIC-CHOICE-02C Voting Mode settings", () => {
     assert.equal("ballotMode" in initiativeFormValuesToSaveInput({ ...world, ballotMode: legacy }, editable), false);
   });
 
-  it("does not re-enable the selector after publication and identifies a server-side lock conflict", () => {
+  it("keeps live mode changes out of standard draft metadata saves", () => {
     const draft = { lifecyclePhase: "draft", lifecycleProfile: "PUBLIC_CHOICE", timeline: [] } as const;
     assert.equal(isInitiativeVotingModeEditable({ ...draft, timeline: [] }), true);
     for (const lifecyclePhase of ["published", "projected", "archived"] as const) {

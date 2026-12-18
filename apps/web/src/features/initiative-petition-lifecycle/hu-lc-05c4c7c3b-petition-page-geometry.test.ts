@@ -122,17 +122,15 @@ describe("HU-LC-05C.4C.7C.3B — Petition page geometry", () => {
     assert.equal(resolvePetitionDocumentView("editing", true), "editing");
   });
 
-  it("does not change Preferences or the sibling record pages", () => {
+  it("uses Membership's shared workspace shell for Preferences without changing sibling record pages", () => {
+    const preferences = readWeb("app/preferences/page.tsx");
+    assert.match(preferences, /<main className="humanity-workspace-page preferences-page">/);
+    assert.doesNotMatch(preferences, /import .*\.css/);
+    assert.match(preferences, /<MemberWorkspace\b/);
     assert.match(
-      readWeb("app/preferences/page.tsx"),
-      /<main className="preferences-page humanity-workspace-page">/,
+      readWeb("app/membership/page.tsx"),
+      /<main className="humanity-workspace-page membership-route">/,
     );
-    // HU-UI-07C.4 later removed the Preferences width override (its own task).
-    assert.deepEqual(properties(ruleBody(readWeb("app/preferences/preferences-page.css"), ".preferences-page")), [
-      "text-align",
-      "min-width",
-      "box-sizing",
-    ]);
     for (const [pagePath, cssPath, className] of [
       ["app/collective-decisions/[decisionId]/page.tsx", "app/collective-decisions/collective-decision-page.css", "collective-decision-page"],
       ["app/implementation-commitments/[commitmentId]/page.tsx", "app/implementation-commitments/commitment-page.css", "commitment-page"],

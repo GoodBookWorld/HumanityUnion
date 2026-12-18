@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 
-import type { InitiativeCoverMedia, PublicInitiativeExperienceHero } from "@hu/types";
+import type { InitiativeCoverMedia, ParticipationScope, PublicInitiativeExperienceHero } from "@hu/types";
 
 import {
   TranslatedContentSharedChrome,
@@ -201,20 +201,27 @@ export function buildInitiativeHeroProps(
   options: {
     readonly t: (key: string, values?: Record<string, string | number | Date>) => string;
     readonly locale: string;
+    readonly geographyLocale?: string;
     readonly currentStageId?: string;
     readonly lifecycleProfile?: string | null;
+    readonly participationScope?: ParticipationScope;
+    readonly communityName?: string;
   },
 ): PublicExperienceHeroProps {
-  const { t, locale, currentStageId, lifecycleProfile } = options;
+  const { t, locale, currentStageId, lifecycleProfile, participationScope } = options;
   const stageId =
     currentStageId || inferStageIdFromEnglishLabel(hero.currentStageLabel) || hero.currentStageLabel;
 
   const geographyLabel =
     formatInitiativePublicGeography({
-      locale,
+      locale: options.geographyLocale ?? locale,
+      participationScope,
+      worldLabel: participationScope === "world" ? t("manage.scopes.world") : undefined,
       countryCode: hero.geography.countryCode,
       regionCode: hero.geography.regionCode,
+      regionLabel: hero.geography.region,
       communitySlug: hero.geography.communitySlug,
+      knownCommunityName: options.communityName,
       lifecycleProfile,
     }) || hero.geography.label;
 

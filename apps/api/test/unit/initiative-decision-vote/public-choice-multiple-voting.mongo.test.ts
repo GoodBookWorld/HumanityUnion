@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import { after, before, describe, it } from "node:test";
 
-import type { Initiative, InitiativeDecisionVote } from "@hu/types";
+import type { EditorCapabilityId, EditorGeographicScope, Initiative, InitiativeDecisionVote } from "@hu/types";
+import cookieParser from "cookie-parser";
 import express from "express";
 import { MongoMemoryReplSet } from "mongodb-memory-server-core";
 
@@ -17,6 +18,9 @@ import { getMongoDatabase } from "../../../src/infrastructure/mongodb/mongo-data
 import { ensureMongoIndexes } from "../../../src/infrastructure/mongodb/mongo-indexes.js";
 import { MONGO_COLLECTIONS } from "../../../src/infrastructure/mongodb/mongo-collections.js";
 import { runMongoTransaction } from "../../../src/infrastructure/mongodb/mongo-transaction.js";
+import { createAccessToken } from "../../../src/modules/auth/auth-tokens.js";
+import { insertAuthUser, markAuthUserEmailVerified } from "../../../src/modules/auth/auth-user.repository.js";
+import { insertEditorGrant } from "../../../src/modules/editor-grants/editor-grant.repository.js";
 import {
   closeInitiativeCollectiveDecision,
   closeInitiativeCollectiveDecisionAtScheduledEnd,
@@ -38,18 +42,24 @@ import {
   mutateMultipleChoiceBallot,
 } from "../../../src/modules/initiative-decision-vote/initiative-decision-vote.store.js";
 import { createInitiative } from "../../../src/modules/initiatives/initiative.store.js";
+import initiativesRouter from "../../../src/modules/initiatives/initiative.routes.js";
 import { replaceInitiativesPreservingFirstPublishedAt } from "../../../src/modules/initiatives/persistence/replace-initiatives-preserving-first-published-at.js";
 import {
   createPublicChoiceCandidateForInitiative,
   deletePublicChoiceCandidateForInitiative,
 } from "../../../src/modules/public-choice-candidate/public-choice-candidate.service.js";
 import { updatePublicChoiceCandidate } from "../../../src/modules/public-choice-candidate/persistence/public-choice-candidate.repository.js";
+import { findPublicChoiceResultsSnapshotByDecision } from "../../../src/modules/public-choice-results-retention/public-choice-results-snapshot.repository.js";
 
 const database = `hu_test_multi_vote_${randomUUID().replaceAll("-", "").slice(0, 12)}`;
 const owner = { participantId: "multi-vote-fixture-owner" };
 let replSet: MongoMemoryReplSet | undefined;
 let server: ReturnType<ReturnType<typeof express>["listen"]> | undefined;
 let baseUrl: string;
+let ownerToken: string;
+const previousInitiativePersistence = process.env.INITIATIVE_PERSISTENCE;
+const singleMode = "SELECT_ONE_CANDIDATE";
+const multipleMode = "SELECT_MULTIPLE_CANDIDATES";
 
 async function fixture(options: {
   mode?: Initiative["metadata"]["ballotMode"];
@@ -67,7 +77,7 @@ async function fixture(options: {
     title: "Test election",
     description: "Test election description",
     status: "discussion",
-    lifecyclePhase: "discussion",
+    lifecyclePhase: "projected",
     lifecycleProfile: "PUBLIC_CHOICE",
     visibility: { policy: "public" },
     metadata: {
@@ -89,6 +99,8 @@ async function fixture(options: {
     timeline: [],
   };
   createInitiative(initiative);
+  await getMongoDatabase().collection<Initiative & { _id: string }>(MONGO_COLLECTIONS.initiatives)
+    .updateOne({ _id: initiativeId }, { $setOnInsert: initiative }, { upsert: true });
   const decision = createDecision({
     decisionId: `collective-decision-${randomUUID()}`,
     decisionSessionId: null,
@@ -113,14 +125,16 @@ async function fixture(options: {
 async function voteRequest(
   decisionId: string,
   visitorKey: string,
-  request: "select" | "withdraw" | "abstain" | "support" | "read",
+  request: "select" | "withdraw" | "abstain" | "support" | "read" | "recall",
   candidateId?: string,
+  ballotModeRevision?: number,
 ) {
   const path = request === "read" ? "/my-vote"
     : request === "withdraw" ? `/vote/candidates/${encodeURIComponent(candidateId ?? "")}`
     : "/vote";
-  const method = request === "read" ? "GET" : request === "withdraw" ? "DELETE" : "POST";
-  const response = await fetch(`${baseUrl}/${decisionId}${path}`, {
+  const method = request === "read" ? "GET" : request === "withdraw" || request === "recall" ? "DELETE" : "POST";
+  const revision = ballotModeRevision === undefined ? "" : `?ballotModeRevision=${ballotModeRevision}`;
+  const response = await fetch(`${baseUrl}/${decisionId}${path}${revision}`, {
     method,
     headers: {
       cookie: `hu_initiative_visitor=${visitorKey}`,
@@ -130,7 +144,7 @@ async function voteRequest(
       ? { body: JSON.stringify({ choice: request === "select" ? "candidate" : request, candidateId }) }
       : {}),
   });
-  const body = await response.json() as { data: InitiativeDecisionVote | null; message: string };
+  const body = await response.json() as { data: InitiativeDecisionVote | null; message: string; meta?: { code?: string } };
   assert.equal(body.data?.visitorKey, undefined, "visitor identity must stay private");
   return { status: response.status, ...body };
 }
@@ -139,6 +153,45 @@ const visitor = "multiple-vote-visitor";
 const secondVisitor = "different-vote-visitor";
 const candidateSet = (ballot: InitiativeDecisionVote | null) => new Set(ballot?.candidateIds);
 
+async function authenticatedActor(
+  participantId: string,
+  capabilities?: EditorCapabilityId[],
+  geographicScope: EditorGeographicScope = { level: "WORLD" },
+) {
+  const email = `${participantId}@fixture.invalid`;
+  const user = await insertAuthUser({ email, displayName: "Voting mode fixture", password: "Fixture-only-password1!" }, participantId);
+  await markAuthUserEmailVerified(user.userId);
+  if (capabilities) {
+    const now = new Date().toISOString();
+    await insertEditorGrant({
+      editorGrantId: randomUUID(), participantId, status: "ACTIVE", capabilities, geographicScope,
+      assignedByAdminParticipantId: "fixture-admin", createdAt: now, updatedAt: now,
+    });
+  }
+  return createAccessToken({ sub: user.userId, memberId: participantId, role: "member", displayName: user.displayName, email });
+}
+
+async function modeRequest(
+  initiativeId: string,
+  token?: string,
+  input?: { ballotMode: typeof singleMode | typeof multipleMode; expectedBallotModeRevision: number; confirmed?: boolean },
+) {
+  const response = await fetch(`${baseUrl}/api/v1/initiatives/${initiativeId}/voting-mode`, {
+    method: input ? "PATCH" : "GET",
+    headers: {
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...(input ? { "content-type": "application/json" } : {}),
+    },
+    ...(input ? { body: JSON.stringify(input) } : {}),
+  });
+  const body = await response.json() as {
+    data: { ballotMode: string; ballotModeRevision: number; editable: boolean } | null;
+    meta?: { code?: string };
+    message?: string;
+  };
+  return { status: response.status, ...body };
+}
+
 describe("Public Choice voting on a real MongoDB replica set", {
   skip: getLockedMongoConfigForTests() !== null
     ? "Run separately to use the suite-owned loopback replica set."
@@ -146,6 +199,8 @@ describe("Public Choice voting on a real MongoDB replica set", {
 }, () => {
   before(async () => {
     process.env.NODE_TEST_ENV = "true";
+    process.env.JWT_ACCESS_SECRET ??= "isolated-mode-test-access-secret";
+    process.env.JWT_REFRESH_SECRET ??= "isolated-mode-test-refresh-secret";
     replSet = await MongoMemoryReplSet.create({
       replSet: { count: 1, storageEngine: "wiredTiger" },
       instanceOpts: [{ ip: "127.0.0.1" }],
@@ -156,8 +211,13 @@ describe("Public Choice voting on a real MongoDB replica set", {
     await connectMongoClient();
     assert.equal(getMongoDatabase().databaseName, database);
     await ensureMongoIndexes();
+    // Exercise the Production transaction's targeted initiative update. The
+    // fixture explicitly seeds the initiative collection alongside the store.
+    process.env.INITIATIVE_PERSISTENCE = "mongodb";
+    ownerToken = await authenticatedActor(owner.participantId);
     const app = express();
-    app.use(express.json(), voteRouter);
+    app.use(express.json(), cookieParser(), voteRouter);
+    app.use("/api/v1/initiatives", initiativesRouter);
     await new Promise<void>((resolve, reject) => {
       server = app.listen(0, "127.0.0.1", resolve);
       server.on("error", reject);
@@ -166,6 +226,8 @@ describe("Public Choice voting on a real MongoDB replica set", {
   });
 
   after(async () => {
+    if (previousInitiativePersistence === undefined) delete process.env.INITIATIVE_PERSISTENCE;
+    else process.env.INITIATIVE_PERSISTENCE = previousInitiativePersistence;
     try {
       if (server) await new Promise<void>((resolve) => server?.close(() => resolve()));
     } finally {
@@ -345,8 +407,208 @@ describe("Public Choice voting on a real MongoDB replica set", {
     }), /voting window has closed/);
   });
 
-  it("keeps the first-publication voting mode through stale Mongo snapshot replacements", async () => {
+  it("changes a live Voting Mode without rewriting ballots or history, and rejects stale submissions", async () => {
+    const { initiative, decision, candidates } = await fixture({ mode: singleMode });
+    const { initiativeId } = initiative;
+    const { decisionId } = decision;
+    const first = candidates[0]!.candidateId;
+    const second = candidates[1]!.candidateId;
+    const patch = (ballotMode: typeof singleMode | typeof multipleMode, revision: number) =>
+      modeRequest(initiativeId, ownerToken, { ballotMode, expectedBallotModeRevision: revision, confirmed: true });
+
+    assert.deepEqual((await modeRequest(initiativeId, ownerToken)).data, {
+      ballotMode: singleMode, ballotModeRevision: 0, editable: true,
+    });
+    assert.equal((await voteRequest(decisionId, visitor, "select", first, 0)).status, 201);
+    assert.equal((await voteRequest(decisionId, secondVisitor, "abstain")).status, 201);
+    const history = getMongoDatabase().collection(MONGO_COLLECTIONS.initiativeDecisionVoteHistory);
+    const originalHistory = await history.find({ decisionId }).sort({ _id: 1 }).toArray();
+    const originals = await listVotesForDecision(decisionId);
+    assert.equal(originals.length, 2);
+
+    const missingConfirmation = await modeRequest(initiativeId, ownerToken, {
+      ballotMode: multipleMode, expectedBallotModeRevision: 0,
+    });
+    assert.equal(missingConfirmation.meta?.code, "PUBLIC_CHOICE_BALLOT_MODE_CONFIRMATION_REQUIRED");
+    const widened = await patch(multipleMode, 0);
+    assert.equal(widened.status, 200, widened.message);
+    assert.deepEqual(widened.data, { ballotMode: multipleMode, ballotModeRevision: 1, editable: true });
+    assert.deepEqual(await listVotesForDecision(decisionId), originals);
+    assert.deepEqual(await history.find({ decisionId }).sort({ _id: 1 }).toArray(), originalHistory);
+
+    const publicResult = await getPublicInitiativeCollectiveDecision(decisionId);
+    assert.equal(publicResult?.ballotMode, multipleMode);
+    assert.equal(publicResult?.ballotModeRevision, 1);
+    assert.equal(publicResult?.ballotAggregates?.ballotMode, multipleMode);
+    if (publicResult?.ballotAggregates?.ballotMode !== multipleMode) assert.fail("Wrong voting mode");
+    assert.equal(publicResult.ballotAggregates.totalEffectiveVoters, 2);
+    assert.equal(publicResult.ballotAggregates.abstain, 1);
+    assert.equal(publicResult.ballotAggregates.candidates.find((c) => c.candidateId === first)?.count, 1);
+    assert.deepEqual(candidateSet((await voteRequest(decisionId, visitor, "read")).data), new Set([first]));
+    assert.equal((await voteRequest(decisionId, secondVisitor, "read")).data?.choice, "abstain");
+    for (const [request, revision] of [["select", 0], ["abstain", 0], ["recall", 0], ["withdraw", undefined]] as const) {
+      const stale = await voteRequest(decisionId, visitor, request, first, revision);
+      assert.equal(stale.status, 409, stale.message);
+      assert.equal(stale.meta?.code, "PUBLIC_CHOICE_BALLOT_MODE_STALE");
+    }
+    assert.deepEqual(await history.find({ decisionId }).sort({ _id: 1 }).toArray(), originalHistory);
+
+    assert.equal((await voteRequest(decisionId, visitor, "select", second, 1)).status, 201);
+    const conflict = await patch(singleMode, 1);
+    assert.equal(conflict.status, 409, conflict.message);
+    assert.equal(conflict.meta?.code, "PUBLIC_CHOICE_BALLOT_MODE_CONFLICT");
+    assert.deepEqual(candidateSet((await voteRequest(decisionId, visitor, "read")).data), new Set([first, second]));
+
+    assert.equal((await voteRequest(decisionId, visitor, "withdraw", second, 1)).status, 200);
+    const narrowed = await patch(singleMode, 1);
+    assert.equal(narrowed.status, 200, narrowed.message);
+    assert.equal(narrowed.data?.ballotModeRevision, 2);
+    const ballot = (await voteRequest(decisionId, visitor, "read")).data;
+    assert.equal(ballot?.candidateId, first);
+    assert.equal(ballot?.candidateIds, undefined);
+    assert.equal((await voteRequest(decisionId, secondVisitor, "read")).data?.choice, "abstain");
+    assert.equal((await patch(multipleMode, 0)).meta?.code, "PUBLIC_CHOICE_BALLOT_MODE_STALE");
+    const final = await getPublicInitiativeCollectiveDecision(decisionId);
+    assert.equal(final?.ballotMode, singleMode);
+    assert.equal(final?.ballotModeRevision, 2);
+    if (final?.ballotAggregates?.ballotMode !== singleMode) assert.fail("Wrong voting mode");
+    assert.equal(final.ballotAggregates.totalEffectiveVoters, 2);
+    assert.equal(final.ballotAggregates.candidates.find((c) => c.candidateId === first)?.count, 1);
+  });
+
+  it("requires ownership or explicitly scoped PUBLIC_CHOICE_EDIT authority for a live Voting Mode change", async () => {
+    const { initiativeId } = (await fixture({ mode: singleMode })).initiative;
+    const plain = await authenticatedActor("mode-test-ordinary-user");
+    const ordinaryEditor = await authenticatedActor("mode-test-ordinary-editor", ["INITIATIVE_EDIT"]);
+    const localEditor = await authenticatedActor("mode-test-local-editor", ["PUBLIC_CHOICE_EDIT"], {
+      level: "COUNTRY", countryCode: "CA",
+    });
+    const electionEditor = await authenticatedActor("mode-test-election-editor", ["PUBLIC_CHOICE_EDIT"]);
+    const input = { ballotMode: multipleMode, expectedBallotModeRevision: 0, confirmed: true } as const;
+    assert.equal((await modeRequest(initiativeId, undefined, input)).status, 401);
+    for (const token of [plain, ordinaryEditor, localEditor]) {
+      const denied = await modeRequest(initiativeId, token, input);
+      assert.equal(denied.status, 403, denied.message);
+    }
+    assert.equal((await modeRequest(initiativeId, electionEditor)).data?.editable, true);
+    const allowed = await modeRequest(initiativeId, electionEditor, input);
+    assert.equal(allowed.status, 200, allowed.message);
+    assert.equal((await modeRequest(initiativeId, ownerToken)).data?.ballotMode, multipleMode);
+  });
+
+  it("serializes live Voting Mode against an in-flight second selection under the Mongo fence", async () => {
+    const { initiative, decision, candidates } = await fixture({ mode: multipleMode });
+    const first = candidates[0]!.candidateId;
+    const second = candidates[1]!.candidateId;
+    const { decisionId } = decision;
+    assert.equal((await voteRequest(decisionId, visitor, "select", first, 0)).status, 201);
+    const locked = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const vote = mutateMultipleChoiceBallot({
+      initiativeId: initiative.initiativeId, decisionId, visitorKey: visitor,
+      transparencyCohort: "unverified", mutation: { kind: "add", candidateId: second },
+      assertWritable: async (session, selectedCandidateId) => {
+        await assertCandidateBallotWritable(decision, session, selectedCandidateId, {
+          ballotMode: multipleMode, ballotModeRevision: 0,
+        });
+        locked.resolve();
+        await release.promise;
+      },
+    }).catch((error: unknown) => { locked.reject(error); throw error; });
+    await locked.promise;
+    const transition = modeRequest(initiative.initiativeId, ownerToken, {
+      ballotMode: singleMode, expectedBallotModeRevision: 0, confirmed: true,
+    });
+    release.resolve();
+    assert.deepEqual(candidateSet(await vote), new Set([first, second]));
+    assert.equal((await transition).meta?.code, "PUBLIC_CHOICE_BALLOT_MODE_CONFLICT");
+    assert.equal((await modeRequest(initiative.initiativeId, ownerToken)).data?.ballotModeRevision, 0);
+  });
+
+  it("rejects an in-flight stale ballot transaction when the live Voting Mode change wins", async () => {
+    const { initiative, decision, candidates } = await fixture({ mode: multipleMode });
+    const { decisionId } = decision;
+    const first = candidates[0]!.candidateId;
+    const second = candidates[1]!.candidateId;
+    assert.equal((await voteRequest(decisionId, visitor, "select", first, 0)).status, 201);
+    const initial = await listVotesForDecision(decisionId);
+    const read = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const stale = assert.rejects(mutateMultipleChoiceBallot({
+      initiativeId: initiative.initiativeId, decisionId, visitorKey: visitor,
+      transparencyCohort: "unverified", mutation: { kind: "add", candidateId: second },
+      assertWritable: async (session, selectedCandidateId) => {
+        // The transaction has read the ballot but has not yet written the fence.
+        read.resolve();
+        await release.promise;
+        await assertCandidateBallotWritable(decision, session, selectedCandidateId, {
+          ballotMode: multipleMode, ballotModeRevision: 0,
+        });
+      },
+    }), { code: "PUBLIC_CHOICE_BALLOT_MODE_STALE" });
+    await Promise.race([read.promise, stale]);
+    try {
+      const changed = await modeRequest(initiative.initiativeId, ownerToken, {
+        ballotMode: singleMode, expectedBallotModeRevision: 0, confirmed: true,
+      });
+      assert.equal(changed.status, 200, changed.message);
+    } finally {
+      release.resolve();
+    }
+    await stale;
+    assert.deepEqual(await listVotesForDecision(decisionId), initial);
+    assert.equal((await voteRequest(decisionId, visitor, "read")).data?.candidateId, first);
+  });
+
+  it("uses the winning live Voting Mode at closure and blocks closed, cancelled, expired and legacy edits", async () => {
+    const { initiative, decision, candidates } = await fixture({ mode: singleMode });
+    const first = candidates[0]!.candidateId;
+    assert.equal((await voteRequest(decision.decisionId, visitor, "select", first)).status, 201);
+    const input = { ballotMode: multipleMode, expectedBallotModeRevision: 0, confirmed: true } as const;
+    const [changed, closed] = await Promise.all([
+      modeRequest(initiative.initiativeId, ownerToken, input),
+      closeInitiativeCollectiveDecision(owner, decision.decisionId),
+    ]);
+    assert.equal(closed.status, "closed");
+    assert.ok([200, 409].includes(changed.status), changed.message);
+    const final = await getPublicInitiativeCollectiveDecision(decision.decisionId);
+    assert.equal(final?.ballotMode, changed.status === 200 ? multipleMode : singleMode);
+    assert.ok(final);
+    const snapshot = await findPublicChoiceResultsSnapshotByDecision(decision.decisionId);
+    assert.ok(snapshot, "expected a frozen results snapshot");
+    assert.equal(snapshot.ballotModeRevision, changed.status === 200 ? 1 : 0);
+    assert.equal(snapshot.ballotMode, final.ballotMode);
+    assert.deepEqual(snapshot.ballotAggregates, final.ballotAggregates);
+    const denied = await modeRequest(initiative.initiativeId, ownerToken, {
+      ballotMode: changed.status === 200 ? singleMode : multipleMode,
+      expectedBallotModeRevision: changed.status === 200 ? 1 : 0, confirmed: true,
+    });
+    assert.equal(denied.meta?.code, "PUBLIC_CHOICE_BALLOT_MODE_CLOSED");
+    assert.deepEqual((await getPublicInitiativeCollectiveDecision(decision.decisionId))?.ballotAggregates, final.ballotAggregates);
+
+    const cancelled = await fixture({ mode: singleMode });
+    await terminateCandidateVoting(cancelled.decision, { status: "cancelled", at: new Date().toISOString() });
+    assert.equal((await modeRequest(cancelled.initiative.initiativeId, ownerToken, input)).meta?.code,
+      "PUBLIC_CHOICE_BALLOT_MODE_CLOSED");
+    const ended = await fixture({ mode: singleMode, closesAt: new Date(Date.now() - 1_000).toISOString() });
+    assert.equal((await modeRequest(ended.initiative.initiativeId, ownerToken, input)).meta?.code,
+      "PUBLIC_CHOICE_BALLOT_MODE_CLOSED");
+    const legacy = await fixture({ mode: "SUPPORT_OPPOSE" });
+    assert.equal((await modeRequest(legacy.initiative.initiativeId, ownerToken)).data?.editable, false);
+    assert.ok((await modeRequest(legacy.initiative.initiativeId, ownerToken, input)).status >= 400);
+    assert.equal((await voteRequest(legacy.decision.decisionId, visitor, "support")).data?.choice, "support");
+  });
+
+  it("keeps the latest live voting revision and unchanged first-publication defaults through stale Mongo snapshots", async () => {
+    const { initiative, decision } = await fixture({ mode: singleMode });
+    const { initiativeId } = initiative;
+    const snapshot = structuredClone(initiative);
+    const result = await modeRequest(initiativeId, ownerToken, {
+      ballotMode: multipleMode, expectedBallotModeRevision: 0, confirmed: true,
+    });
+    assert.equal(result.status, 200, result.message);
     const records: Record<string, object> = {
+      [initiativeId]: snapshot,
       first: {
         lifecycleProfile: "PUBLIC_CHOICE",
         lifecyclePhase: "published",
@@ -361,6 +623,7 @@ describe("Public Choice voting on a real MongoDB replica set", {
     };
     await replaceInitiativesPreservingFirstPublishedAt(records);
     await replaceInitiativesPreservingFirstPublishedAt({
+      [initiativeId]: { ...snapshot, lifecyclePhase: "draft" },
       first: { lifecycleProfile: "PUBLIC_CHOICE", lifecyclePhase: "draft", metadata: { title: "updated" } },
       legacyDefault: {
         lifecycleProfile: "PUBLIC_CHOICE",
@@ -373,5 +636,8 @@ describe("Public Choice voting on a real MongoDB replica set", {
     assert.deepEqual(persisted.find(({ initiativeId }) => initiativeId === "first")?.metadata,
       { title: "updated", ballotMode: "SELECT_MULTIPLE_CANDIDATES" });
     assert.deepEqual(persisted.find(({ initiativeId }) => initiativeId === "legacyDefault")?.metadata, {});
+    assert.equal(persisted.find((row) => row.initiativeId === initiativeId)?.metadata?.ballotMode, multipleMode);
+    assert.equal(persisted.find((row) => row.initiativeId === initiativeId)?.metadata?.ballotModeRevision, 1);
+    assert.equal((await getPublicInitiativeCollectiveDecision(decision.decisionId))?.ballotMode, multipleMode);
   });
 });

@@ -7,6 +7,7 @@ import {
   type EditorCapabilityId,
   type EditorGeographicScope,
   type EditorViewerProjection,
+  type Initiative,
   type MediaResource,
   type ModerationBlockAuthority,
 } from "@hu/types";
@@ -491,15 +492,20 @@ export async function listEditorCountryPeople(input: {
 export async function assertEditorMayMutatePublicChoiceElection(input: {
   actorUserId: string;
   initiativeId: string;
+  /** Authoritative record already loaded by a transactional caller. */
+  initiative?: Initiative;
 }): Promise<void> {
-  await assertEditorCapability({
-    actorUserId: input.actorUserId,
-    capability: "PUBLIC_CHOICE_EDIT",
-  });
   const { grant } = await requireActiveEditor(input.actorUserId);
-  const initiative = getInitiativeById(input.initiativeId);
+  if (!grant.capabilities.includes("PUBLIC_CHOICE_EDIT")) {
+    throw new AdministrationInsufficientCapabilityError(
+      "PUBLIC_CHOICE_EDIT",
+      "Editor capability PUBLIC_CHOICE_EDIT is required.",
+    );
+  }
+  const initiative = input.initiative ?? getInitiativeById(input.initiativeId);
   if (
     !initiative ||
+    initiative.initiativeId !== input.initiativeId ||
     resolveInitiativeLifecycleProfile(initiative.lifecycleProfile) !== "PUBLIC_CHOICE" ||
     !initiativeInScope(grant.geographicScope, initiative)
   ) {

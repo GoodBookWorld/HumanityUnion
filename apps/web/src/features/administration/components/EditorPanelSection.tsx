@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { toGeographyCountryOptions } from "@hu/geography";
@@ -22,6 +23,7 @@ import { StatusBanner } from "../../../design-system/components/StatusBanner";
 import { formatAuthFormError } from "../../../lib/api-client";
 import { getMyMemberProfile } from "../../member-profile/member-profile-api";
 import { resolveDisplayName } from "../../member-profile/participant-profile-surface-presentation";
+import { isInvalidPublicChoiceInformationPageUrlError } from "../../public-choice-candidate/api";
 import {
   activateEditorCountryPerson,
   activateEditorMediaResource,
@@ -96,6 +98,7 @@ function emptyPeopleForm(defaultCountry: string): EditorCountryPeopleWriteInput 
 }
 
 export function EditorPanelSection({ user }: EditorPanelSectionProps) {
+  const t = useTranslations("initiativeExperience");
   const [panel, setPanel] = useState<EditorPanelPayload | null>(null);
   const [profileName, setProfileName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -411,7 +414,7 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
               </div>
               <EditorScopedTable
                 empty="No candidates in this election."
-                headers={["Name", "Campaign URL", "Blocked", "Actions"]}
+                headers={["Name", t("collaboration.vote.campaignPage"), "Blocked", "Actions"]}
                 rows={pcCandidates.map((candidate) => {
                   const isEditing = editingCandidateId === candidate.candidateId;
                   if (isEditing) {
@@ -423,7 +426,9 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                       />,
                       <div key="fields" className="editor-panel__invite">
                         <input
-                          placeholder="Campaign page URL"
+                          aria-label={t("publicChoice.candidateSubmit.informationPageUrlLabel")}
+                          placeholder={t("publicChoice.candidateSubmit.informationPageUrlLabel")}
+                          inputMode="url"
                           value={editCandidateCampaign}
                           onChange={(event) => setEditCandidateCampaign(event.target.value)}
                         />
@@ -449,7 +454,13 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                                 setPcCandidates(detail.candidates);
                                 setEditingCandidateId(null);
                               })
-                              .catch((err: unknown) => setActionError(formatAuthFormError(err)));
+                              .catch((err: unknown) =>
+                                setActionError(
+                                  isInvalidPublicChoiceInformationPageUrlError(err)
+                                    ? t("publicChoice.candidateSubmit.invalidInformationPageUrl")
+                                    : formatAuthFormError(err),
+                                ),
+                              );
                           }}
                         >
                           Save

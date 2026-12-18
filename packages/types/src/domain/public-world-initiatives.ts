@@ -1,5 +1,6 @@
 import type { InitiativeCoverMedia } from "./initiative-cover-media.js";
 import type { InitiativeLifecycleProfile } from "./initiative-lifecycle-profile.js";
+import type { ParticipationScope } from "./initiative-collective-decision.js";
 import type { PublicChoiceElectionVotingStatus } from "./public-choice-ballot-mode.js";
 
 export interface WorldInitiativeCardProjection {
@@ -8,9 +9,11 @@ export interface WorldInitiativeCardProjection {
   summary: string;
   activityArea: string;
   geographyLabel: string;
+  participationScope?: ParticipationScope;
   /** RESET 05 — codes for locale-aware GEOGRAPHY display (not machine-translated labels). */
   countryCode?: string;
   regionCode?: string;
+  regionLabel?: string;
   communitySlug?: string;
   imageUrl?: string;
   /** UX Evolution Pack 03 — public-safe (verificationReasonCode always stripped); approved media only. */

@@ -25,6 +25,7 @@ import {
   resetPack02aDecisionVoteMemoryForTests,
 } from "../../../src/modules/initiative-decision-vote/pack02a-decision-vote.memory.js";
 import {
+  PublicChoiceInformationPageUrlError,
   assertCandidateBelongsToInitiative,
   createPublicChoiceCandidateForInitiative,
   deletePublicChoiceCandidateForInitiative,
@@ -97,7 +98,7 @@ afterEach(async () => {
 });
 
 describe("Public Choice Architecture Pack 02A — Candidate domain", () => {
-  it("Candidate is Initiative-owned (not civic root) with name/photo/campaign URL", async () => {
+  it("Candidate is Initiative-owned with name, photo, and the existing information page URL property", async () => {
     const initiativeId = trackPack02aInitiative("pack02a-cand-init-1");
     createInitiative(buildPublicChoiceInitiative(initiativeId));
     try {
@@ -121,6 +122,15 @@ describe("Public Choice Architecture Pack 02A — Candidate domain", () => {
         { name: "Ada Lovelace" },
       );
       assert.equal(updated.name, "Ada Lovelace");
+      assert.equal(updated.campaignPageUrl, created.campaignPageUrl);
+
+      const cleared = await updatePublicChoiceCandidateForInitiative(
+        steward,
+        initiativeId,
+        created.candidateId,
+        { campaignPageUrl: null },
+      );
+      assert.equal(cleared.campaignPageUrl, undefined);
 
       await deletePublicChoiceCandidateForInitiative(steward, initiativeId, created.candidateId);
     } finally {
@@ -128,19 +138,46 @@ describe("Public Choice Architecture Pack 02A — Candidate domain", () => {
     }
   });
 
-  it("rejects invalid campaign URL and foreign candidates", async () => {
+  it("reports invalid information page URLs with a stable 400 error on create and edit", async () => {
     const initiativeId = trackPack02aInitiative("pack02a-cand-init-2");
     createInitiative(buildPublicChoiceInitiative(initiativeId));
     try {
-      await assert.rejects(
-        () =>
-          createPublicChoiceCandidateForInitiative(steward, initiativeId, {
-            name: "Bad",
-            campaignPageUrl: "javascript:alert(1)",
-          }),
-        /http or https/,
-      );
+      const candidate = await createPublicChoiceCandidateForInitiative(steward, initiativeId, {
+        name: "Ada",
+        campaignPageUrl: " http://example.com ",
+      });
+      assert.equal(candidate.campaignPageUrl, "http://example.com/");
+      const invalid = (error: unknown) =>
+        error instanceof PublicChoiceInformationPageUrlError &&
+        error.code === "PUBLIC_CHOICE_INFORMATION_PAGE_URL_INVALID" &&
+        error.status === 400 &&
+        error.message === "Information page must be a valid http or https URL.";
 
+      for (const campaignPageUrl of ["not a URL", "javascript:alert(1)"]) {
+        await assert.rejects(
+          () =>
+            createPublicChoiceCandidateForInitiative(steward, initiativeId, {
+              name: "Bad",
+              campaignPageUrl,
+            }),
+          invalid,
+        );
+        await assert.rejects(
+          () =>
+            updatePublicChoiceCandidateForInitiative(steward, initiativeId, candidate.candidateId, {
+              campaignPageUrl,
+            }),
+          invalid,
+        );
+      }
+
+      const unchanged = await updatePublicChoiceCandidateForInitiative(
+        steward,
+        initiativeId,
+        candidate.candidateId,
+        { name: "Ada Lovelace" },
+      );
+      assert.equal(unchanged.campaignPageUrl, candidate.campaignPageUrl);
       await assert.rejects(
         () => assertCandidateBelongsToInitiative(initiativeId, "missing-candidate"),
         /not part of this Public Choice/,

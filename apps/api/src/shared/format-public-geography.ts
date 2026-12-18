@@ -3,11 +3,14 @@ import {
   getRegionLabel,
   normalizeCountryInput,
   normalizeRegionInput,
+  selectPublicGeographyByScope,
+  type PublicGeographyInput as SharedPublicGeographyInput,
 } from "@hu/geography";
 
 import { getKnownInitiativeCommunity } from "../modules/initiatives/initiative-communities.js";
 
 export interface PublicGeographyInput {
+  participationScope?: SharedPublicGeographyInput["participationScope"];
   countryCode?: string;
   regionCode?: string;
   communitySlug?: string;
@@ -25,28 +28,36 @@ export interface ResolvedPublicGeography {
   label: string;
 }
 
-export function resolvePublicGeography(input: PublicGeographyInput): ResolvedPublicGeography {
-  const knownCommunity = input.communitySlug
-    ? getKnownInitiativeCommunity(input.communitySlug)
+export function resolvePublicGeography(rawInput: PublicGeographyInput): ResolvedPublicGeography {
+  const knownCommunity = rawInput.communitySlug
+    ? getKnownInitiativeCommunity(rawInput.communitySlug)
     : undefined;
+  const input = selectPublicGeographyByScope({
+    ...rawInput,
+    knownCommunityCountrySlug: knownCommunity?.countrySlug,
+    knownCommunityRegionSlug: knownCommunity?.regionSlug,
+    knownCommunityCountryLabel: knownCommunity?.countryLabel,
+    knownCommunityRegionLabel: knownCommunity?.regionLabel,
+    knownCommunityName: knownCommunity?.name,
+  });
 
   const countryCode =
-    normalizeCountryInput(input.countryCode ?? knownCommunity?.countrySlug) ?? undefined;
+    normalizeCountryInput(input.countryCode ?? input.knownCommunityCountrySlug) ?? undefined;
 
   const regionCode =
-    countryCode && (input.regionCode || knownCommunity?.regionSlug)
-      ? normalizeRegionInput(countryCode, input.regionCode ?? knownCommunity?.regionSlug)
+    countryCode && (input.regionCode || input.knownCommunityRegionSlug)
+      ? normalizeRegionInput(countryCode, input.regionCode ?? input.knownCommunityRegionSlug)
       : undefined;
 
   const country =
-    (countryCode ? getCountryLabel(countryCode) : undefined) ?? knownCommunity?.countryLabel;
+    (countryCode ? getCountryLabel(countryCode) : undefined) ?? input.knownCommunityCountryLabel;
 
   const region =
     (countryCode && regionCode ? getRegionLabel(countryCode, regionCode) : undefined) ??
-    knownCommunity?.regionLabel ??
+    input.knownCommunityRegionLabel ??
     input.regionLabel?.trim();
 
-  const city = knownCommunity?.name ?? input.communityAssociation?.trim() ?? undefined;
+  const city = input.knownCommunityName ?? input.communityAssociation?.trim() ?? undefined;
 
   const label = formatPublicGeographyLabel({ city, region, country });
 

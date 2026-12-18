@@ -116,6 +116,7 @@ function listItemAsProjection(
     structuredContent: null,
     traceability: null,
     ballotMode: item.ballotMode,
+    ballotModeRevision: item.ballotModeRevision,
     ballotAggregates: item.ballotAggregates,
     resultsRetention: item.resultsRetention,
   };

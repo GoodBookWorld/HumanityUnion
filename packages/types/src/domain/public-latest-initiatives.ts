@@ -1,4 +1,5 @@
 import type { PublicGeographicScope } from "./public-participation-statistics.js";
+import type { WorldInitiativeCardProjection } from "./public-world-initiatives.js";
 
 export type PublicExperienceRouteStatus = "active" | "unavailable";
 
@@ -13,6 +14,9 @@ export interface LatestInitiativeCardProjection {
   title: string;
   summary: string;
   geographicScope: string;
+  geography?: Pick<WorldInitiativeCardProjection,
+    "participationScope" | "countryCode" | "regionCode" | "regionLabel" | "communitySlug" | "lifecycleProfile"
+  >;
   participationStage: string;
   publicStatus: string;
   publicRouteStatus: PublicExperienceRouteStatus;

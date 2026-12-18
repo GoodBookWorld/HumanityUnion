@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 import type { LatestInitiativeCardProjection } from "@hu/types";
 
 import { WorkspaceStatusBadge } from "../../initiative-workspace-ux/components/WorkspaceStatusBadge";
 import { useControlledLifecyclePreferredTermsLocale } from "../../language/components/useControlledLifecyclePreferredTermsLocale";
+import { formatInitiativePublicGeography } from "../../public-initiative-experience/format-initiative-public-geography";
 import { useInitiativeCardTitlePresentation } from "../../public-initiative-experience/use-initiative-public-presentation";
+import { usePublicInitiativeCommunityName } from "../../public-initiative-experience/use-public-initiative-community-name";
 import {
   resolveInitiativeCardBadgeLabel,
   resolveInitiativeCardStageLabel,
@@ -33,6 +35,17 @@ export function LatestInitiativeCard({ initiative }: LatestInitiativeCardProps) 
   const t = useTranslations("publicGeo.shared");
   const tExperience = useTranslations("initiativeExperience");
   const locale = useControlledLifecyclePreferredTermsLocale();
+  const interfaceLocale = useLocale();
+  const geography = initiative.geography;
+  const communityName = usePublicInitiativeCommunityName(geography ?? {});
+  const geographyLabel = geography?.participationScope
+    ? formatInitiativePublicGeography({
+      ...geography,
+      locale: interfaceLocale,
+      knownCommunityName: communityName,
+      worldLabel: geography.participationScope === "world" ? tExperience("manage.scopes.world") : undefined,
+    })
+    : initiative.geographicScope;
   const hasActivePublicRoute = isActivePublicRoute(initiative);
   const displayTitle = useInitiativeCardTitlePresentation({
     initiativeId: initiative.initiativeId,
@@ -90,7 +103,7 @@ export function LatestInitiativeCard({ initiative }: LatestInitiativeCardProps) 
       <dl className="latest-initiative-card__meta">
         <div className="latest-initiative-card__meta-item">
           <dt>{t("initiativeCard.geographicScope")}</dt>
-          <dd>{initiative.geographicScope}</dd>
+          <dd>{geographyLabel}</dd>
         </div>
         <div className="latest-initiative-card__meta-item">
           <dt>{t("initiativeCard.participationStage")}</dt>

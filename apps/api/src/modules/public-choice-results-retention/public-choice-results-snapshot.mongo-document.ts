@@ -16,6 +16,7 @@ export interface PublicChoiceResultsSnapshot {
   initiativeId: string;
   decisionId: string;
   ballotMode: PublicChoiceBallotMode;
+  ballotModeRevision?: number;
   electionTitle: string;
   electionDescription: string;
   geographyLabel: string;

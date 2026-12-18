@@ -207,8 +207,7 @@ describe("Public Choice Fix 07C — isolation + source contracts", () => {
       "apps/api/src/modules/initiative-collective-decision/public-initiative-collective-decision.projection.ts",
     );
     assert.match(projection, /async function buildPublicChoiceBallotFields/);
-    assert.match(projection, /computePublicChoiceBallotAggregatesForDecision/);
-    assert.match(projection, /listEffectiveVotesForDecision|computePublicChoiceBallotAggregatesForDecision/);
+    assert.match(projection, /readPublicChoiceDecisionBallotResults/);
     assert.match(projection, /Prefer frozen Final Results snapshot/);
     assert.match(projection, /!votingOpen/);
     assert.match(projection, /findPublicChoiceResultsSnapshotByDecision/);

@@ -9,6 +9,8 @@ import {
 } from "./geographic-display-names.js";
 
 export interface PublicGeographyInput {
+  /** Scope controls presentation only; geographic affiliation is never changed. */
+  participationScope?: "world" | "country" | "region" | "community";
   countryCode?: string;
   regionCode?: string;
   communitySlug?: string;
@@ -97,7 +99,34 @@ function resolveCityLabel(
   return undefined;
 }
 
+/** Discard finer-grained display inputs outside the explicit participation scope. */
+export function selectPublicGeographyByScope(input: PublicGeographyInput): PublicGeographyInput {
+  if (input.participationScope === "world") return { locale: input.locale };
+  if (input.participationScope === "country") {
+    return {
+      locale: input.locale,
+      countryCode: input.countryCode,
+      knownCommunityCountrySlug: input.knownCommunityCountrySlug,
+      knownCommunityCountryLabel: input.knownCommunityCountryLabel,
+    };
+  }
+  if (input.participationScope === "region") {
+    return {
+      locale: input.locale,
+      countryCode: input.countryCode,
+      regionCode: input.regionCode,
+      regionLabel: input.regionLabel,
+      knownCommunityCountrySlug: input.knownCommunityCountrySlug,
+      knownCommunityCountryLabel: input.knownCommunityCountryLabel,
+      knownCommunityRegionSlug: input.knownCommunityRegionSlug,
+      knownCommunityRegionLabel: input.knownCommunityRegionLabel,
+    };
+  }
+  return input;
+}
+
 export function resolvePublicGeography(input: PublicGeographyInput): ResolvedPublicGeography {
+  input = selectPublicGeographyByScope(input);
   const locale = input.locale?.trim() || "en";
   const countryCode =
     normalizeCountryInput(input.countryCode ?? input.knownCommunityCountrySlug) ?? undefined;

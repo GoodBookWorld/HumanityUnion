@@ -12,7 +12,10 @@ import {
   AdministrationUnauthorizedError,
   AdministrationValidationError,
 } from "../administration/administration.errors.js";
-import { updatePublicChoiceCandidateAsAdmin } from "../public-choice-candidate/public-choice-candidate.service.js";
+import {
+  PublicChoiceInformationPageUrlError,
+  updatePublicChoiceCandidateAsAdmin,
+} from "../public-choice-candidate/public-choice-candidate.service.js";
 import {
   activateAdminMediaResource,
   createAdminMediaResource,
@@ -92,7 +95,10 @@ function resolveErrorStatus(error: unknown): number {
 }
 
 function handleError(res: Response, error: unknown): void {
-  if (error instanceof InitiativeBallotModeError) {
+  if (
+    error instanceof InitiativeBallotModeError ||
+    error instanceof PublicChoiceInformationPageUrlError
+  ) {
     res.status(error.status).json({
       ...createFailureResponse(error.message),
       meta: { code: error.code },

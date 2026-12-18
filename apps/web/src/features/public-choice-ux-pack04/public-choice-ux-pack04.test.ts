@@ -99,11 +99,11 @@ describe("Public Choice Pack 04 — CD results + sidebar + election", () => {
     assert.doesNotMatch(pcBlock, /PublicInitiativeSupportStatistics/);
   });
 
-  it("Election page has 40/60 intro, Download, Share, no Add candidate", () => {
+  it("Election page has a shared hero intro, Download, Share, and no Add candidate", () => {
     const page = read(
       "features/public-initiative-experience/components/PublicChoiceElectionPage.tsx",
     );
-    assert.match(page, /pie-election-page__intro|40%|minmax\(0, 2fr\).*minmax\(0, 3fr\)/);
+    assert.match(page, /className="pie-hero pie-election-page__intro"/);
     assert.match(page, /publicChoice\.election\.startOfVoting|Start of Voting/);
     assert.match(page, /publicChoice\.election\.endOfVoting|End of Voting/);
     assert.match(page, /publicChoice\.results\.download|Download results/);

@@ -68,6 +68,7 @@ export function InitiativeDraftEditor({ initiative, onUpdated }: InitiativeDraft
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [archiving, setArchiving] = useState(false);
+  const [coverUploadPending, setCoverUploadPending] = useState(false);
   const [message, setMessage] = useState<DraftFormMessage | null>(null);
   const [isDeleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -279,6 +280,7 @@ export function InitiativeDraftEditor({ initiative, onUpdated }: InitiativeDraft
           const uploaded = await uploadInitiativeImage(initiative.initiativeId, file);
           return uploaded.mediaUrl;
         }}
+        onUncroppedImageUploadPendingChange={setCoverUploadPending}
         onVideoLinkSubmit={(url) => submitInitiativeVideoLink(initiative.initiativeId, url)}
       />
 
@@ -296,7 +298,7 @@ export function InitiativeDraftEditor({ initiative, onUpdated }: InitiativeDraft
           type="button"
           variant="primary"
           onClick={() => void handlePublish()}
-          disabled={saving || publishing || archiving || deleting}
+          disabled={saving || publishing || archiving || deleting || coverUploadPending}
         >
           {publishing ? t("manage.actions.publishing") : t("manage.actions.publish")}
         </Button>
@@ -304,7 +306,7 @@ export function InitiativeDraftEditor({ initiative, onUpdated }: InitiativeDraft
           type="button"
           variant="secondary"
           onClick={() => void handleSaveDraft()}
-          disabled={saving || publishing || archiving || deleting}
+          disabled={saving || publishing || archiving || deleting || coverUploadPending}
         >
           {saving ? t("manage.actions.saving") : t("manage.actions.saveDraft")}
         </Button>

@@ -31,7 +31,7 @@ const multi = (votes: InitiativeDecisionVote[], candidateIds: string[]) =>
   buildBallotAggregates({ ballotMode: "SELECT_MULTIPLE_CANDIDATES", votes, candidateIds });
 
 describe("Public Choice multi-candidate result aggregation", () => {
-  it("uses effective voters (including abstain) as the denominator, not selections", () => {
+  it("counts legacy selections and uses effective voters (including abstain) as the denominator", () => {
     const votes = [
       vote("private-key", { choice: "candidate", candidateIds: ["B", "A", "A"] }, "visitor"),
       vote("private-key", { choice: "candidate", candidateIds: ["A", "C", "B"] }),
@@ -47,25 +47,25 @@ describe("Public Choice multi-candidate result aggregation", () => {
 
     assert.deepEqual(aggregates, {
       ballotMode: "SELECT_MULTIPLE_CANDIDATES",
-      totalCandidateSelections: 7,
-      totalEffectiveVoters: 4,
+      totalCandidateSelections: 8,
+      totalEffectiveVoters: 5,
       abstain: 1,
-      abstainPercentage: 25,
+      abstainPercentage: 20,
       candidates: [
-        { candidateId: "A", count: 3, percentage: 75, rank: 1, isTie: true },
-        { candidateId: "B", count: 3, percentage: 75, rank: 1, isTie: true },
-        { candidateId: "C", count: 1, percentage: 25, rank: 3, isTie: false },
+        { candidateId: "A", count: 3, percentage: 60, rank: 1, isTie: true },
+        { candidateId: "B", count: 3, percentage: 60, rank: 1, isTie: true },
+        { candidateId: "C", count: 2, percentage: 40, rank: 3, isTie: false },
         { candidateId: "D", count: 0, percentage: 0, rank: 4, isTie: true },
         { candidateId: "E", count: 0, percentage: 0, rank: 4, isTie: true },
       ],
       participationBreakdown: {
         visitors: 1,
-        participants: 2,
+        participants: 3,
         members: 1,
-        totalEffectiveVoters: 4,
-        visitorPercentage: 25,
-        participantPercentage: 50,
-        memberPercentage: 25,
+        totalEffectiveVoters: 5,
+        visitorPercentage: 20,
+        participantPercentage: 60,
+        memberPercentage: 20,
       },
     });
     assert.deepEqual(multi([...votes].reverse(), [...roster].reverse()), aggregates);
@@ -73,6 +73,23 @@ describe("Public Choice multi-candidate result aggregation", () => {
       JSON.stringify(aggregates),
       /private-|voteId|participantId|visitorKey|candidateIds/,
     );
+  });
+
+  it("counts both stored ballot shapes at most once in single-candidate results", () => {
+    const aggregates = buildBallotAggregates({
+      ballotMode: "SELECT_ONE_CANDIDATE",
+      candidateIds: ["A", "B", "C"],
+      votes: [
+        vote("private-scalar", { choice: "candidate", candidateId: "A" }),
+        vote("private-array", { choice: "candidate", candidateIds: ["B"] }),
+        vote("private-oversized", { choice: "candidate", candidateIds: ["B", "C"] }),
+      ],
+    });
+    assert.equal(aggregates.ballotMode, "SELECT_ONE_CANDIDATE");
+    assert.equal(aggregates.totalEffectiveVoters, 3);
+    assert.deepEqual(aggregates.candidates.map(({ candidateId, count }) => [candidateId, count]), [
+      ["B", 2], ["A", 1], ["C", 0],
+    ]);
   });
 
   it("reports all zero-count candidates and handles abstain-only participation", () => {
