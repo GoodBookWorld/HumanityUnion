@@ -4,7 +4,6 @@ import type { CivicSharePayload } from "./civic-share.types";
 import { isCivicSharePayloadPublic } from "./civic-share.types";
 import {
   buildFacebookShareUrl,
-  buildLinkedInShareUrl,
   buildMailtoShareUrl,
   buildWebShareData,
   buildXShareUrl,
@@ -89,7 +88,7 @@ async function shareCivicViaNativeResolved(
 }
 
 export async function shareCivicChannel(
-  channel: Exclude<CivicShareChannel, "native">,
+  channel: Exclude<CivicShareChannel, "native" | "linkedin">,
   payload: CivicSharePayload,
   origin?: string,
 ): Promise<CivicShareActionResult> {
@@ -105,9 +104,6 @@ export async function shareCivicChannel(
       return { ok: true, channel };
     case "x":
       openExternal(buildXShareUrl(absoluteUrl, payload.optionalText || payload.title));
-      return { ok: true, channel };
-    case "linkedin":
-      openExternal(buildLinkedInShareUrl(absoluteUrl));
       return { ok: true, channel };
     case "email":
       if (typeof window !== "undefined") {

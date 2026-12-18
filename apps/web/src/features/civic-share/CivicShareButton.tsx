@@ -15,6 +15,7 @@ import { createPortal } from "react-dom";
 import type { CivicSharePayload } from "./civic-share.types";
 import { isCivicSharePayloadPublic } from "./civic-share.types";
 import {
+  buildLinkedInShareUrl,
   canUseWebShareApi,
   buildWebShareData,
   resolveAbsoluteCivicShareUrl,
@@ -198,7 +199,7 @@ export function CivicShareButton({
     event.stopPropagation();
   }
 
-  async function handleOption(channel: Exclude<CivicShareChannel, "native">) {
+  async function handleOption(channel: Exclude<ShareOption["channel"], "linkedin">) {
     if (!payload || !shareAllowed || !popoverInteractive) {
       return;
     }
@@ -236,10 +237,7 @@ export function CivicShareButton({
             role="dialog"
             aria-label={`Share options for ${payload.title}`}
             style={popoverStyle}
-            onClick={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-            }}
+            onClick={stopCardBubble}
             onMouseDown={(event) => {
               event.stopPropagation();
             }}
@@ -257,19 +255,50 @@ export function CivicShareButton({
               </button>
             ) : null}
             <ul className="civic-share__options">
-              {BASE_OPTIONS.map((option) => (
-                <li key={option.channel}>
-                  <button
-                    type="button"
-                    className="civic-share__option"
-                    disabled={!popoverInteractive}
-                    onClick={() => void handleOption(option.channel)}
-                  >
+              {BASE_OPTIONS.map((option) => {
+                const content = (
+                  <>
                     <Image src={option.icon} alt="" width={18} height={18} aria-hidden />
                     <span>{option.label}</span>
-                  </button>
-                </li>
-              ))}
+                  </>
+                );
+                const channel = option.channel;
+                return (
+                  <li key={channel}>
+                    {channel === "linkedin" ? (
+                      <a
+                        className="civic-share__option"
+                        href={popoverInteractive
+                          ? buildLinkedInShareUrl(resolveAbsoluteCivicShareUrl(payload.url))
+                          : undefined}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(event) => {
+                          if (!popoverInteractive || event.defaultPrevented) return;
+                          const returnFocus = event.detail === 0;
+                          // Keep the link mounted until the browser has handled its default action.
+                          window.setTimeout(() => {
+                            if (returnFocus) triggerRef.current?.focus({ preventScroll: true });
+                            setStatus(null);
+                            setOpen(false);
+                          }, 0);
+                        }}
+                      >
+                        {content}
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        className="civic-share__option"
+                        disabled={!popoverInteractive}
+                        onClick={() => void handleOption(channel)}
+                      >
+                        {content}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
             {status ? (
               <p className="civic-share__status" role="status">

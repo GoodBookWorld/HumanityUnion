@@ -8,6 +8,7 @@ import {
   shareCivicViaNative,
 } from "./civic-share.actions";
 import { isCivicSharePayloadPublic } from "./civic-share.types";
+import { buildLinkedInShareUrl, resolveAbsoluteCivicShareUrl } from "./civic-share.urls";
 
 const origin = "https://staging.example";
 const initiativeId = "river/2026";
@@ -109,11 +110,14 @@ it("sends the same localized deep link through all seven share actions", async (
     clipboard: { writeText: async (url: string) => { copied.push(url); } },
   });
 
-  for (const [channel, param] of [["facebook", "u"], ["x", "url"], ["linkedin", "url"]] as const) {
+  for (const [channel, param] of [["facebook", "u"], ["x", "url"]] as const) {
     assert.equal((await shareCivicChannel(channel, payload)).ok, true);
     assert.equal(new URL(opened.at(-1)!).searchParams.get(param), expected);
   }
   assert.equal(new URL(opened[1]).searchParams.get("text"), "Keep it clean.");
+  const linkedIn = new URL(buildLinkedInShareUrl(resolveAbsoluteCivicShareUrl(payload.url)));
+  assert.equal(linkedIn.origin + linkedIn.pathname, "https://www.linkedin.com/sharing/share-offsite/");
+  assert.deepEqual([...linkedIn.searchParams.entries()], [["url", expected]]);
 
   assert.equal((await shareCivicChannel("email", payload)).ok, true);
   const email = new URL(location.href);

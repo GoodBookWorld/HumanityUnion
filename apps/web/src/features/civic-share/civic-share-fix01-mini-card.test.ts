@@ -81,8 +81,14 @@ describe("Share Fix 01 — Latest Civic Initiatives mini-card share", () => {
   it("Instagram invokes native share only through the Instagram channel action", async () => {
     const actions = read("./civic-share.actions.ts");
     assert.match(actions, /case "instagram":[\s\S]*shareCivicViaNative/);
-    assert.match(button, /handleOption\(option\.channel\)/);
+    assert.match(button, /handleOption\(channel\)/);
     assert.match(button, /handleNativeShare/);
+  });
+
+  it("only LinkedIn uses a native link; the portal does not cancel its default navigation", () => {
+    assert.match(button, /channel === "linkedin" \? \(\s*<a[\s\S]*?buildLinkedInShareUrl[\s\S]*?target="_blank"\s+rel="noopener noreferrer"/);
+    assert.match(button, /aria-label=\{`Share options[^`]*`\}\s+style=\{popoverStyle\}\s+onClick=\{stopCardBubble\}/);
+    assert.doesNotMatch(read("./civic-share.actions.ts"), /case "linkedin"/);
   });
 
   it("Copy Link remains a popover channel", () => {
