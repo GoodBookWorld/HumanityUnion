@@ -1,12 +1,11 @@
 /**
  * Public Choice Architecture Pack 02A / Pack 04 — ballot mode on a PUBLIC_CHOICE Initiative.
  *
- * Pack 04 product: one canonical candidate-election experience.
- * New writes use SELECT_ONE_CANDIDATE. SUPPORT_OPPOSE remains readable for
- * legacy non-candidate Public Choice questions (TEMPORARY_READ_COMPATIBILITY).
+ * Candidate elections default to SELECT_ONE_CANDIDATE. SUPPORT_OPPOSE remains
+ * readable for legacy non-candidate Public Choice questions.
  */
 
-export type PublicChoiceBallotMode = "SUPPORT_OPPOSE" | "SELECT_ONE_CANDIDATE";
+export type PublicChoiceBallotMode = (typeof PUBLIC_CHOICE_BALLOT_MODES)[number];
 
 /**
  * Voter participation / presentation category for Public Choice results.
@@ -17,13 +16,17 @@ export type PublicChoiceVoterCategory = "visitor" | "participant" | "member";
 
 export const PUBLIC_CHOICE_VOTER_CATEGORIES = ["visitor", "participant", "member"] as const;
 
-export const PUBLIC_CHOICE_BALLOT_MODES = ["SUPPORT_OPPOSE", "SELECT_ONE_CANDIDATE"] as const;
+export const PUBLIC_CHOICE_BALLOT_MODES = [
+  "SUPPORT_OPPOSE",
+  "SELECT_ONE_CANDIDATE",
+  "SELECT_MULTIPLE_CANDIDATES",
+] as const;
 
-/** Pack 04 — canonical candidate election (new PUBLIC_CHOICE writes). */
+/** Default for elections without an explicit candidate ballot mode. */
 export const DEFAULT_PUBLIC_CHOICE_BALLOT_MODE: PublicChoiceBallotMode = "SELECT_ONE_CANDIDATE";
 
 export function isPublicChoiceBallotMode(value: unknown): value is PublicChoiceBallotMode {
-  return value === "SUPPORT_OPPOSE" || value === "SELECT_ONE_CANDIDATE";
+  return PUBLIC_CHOICE_BALLOT_MODES.some((mode) => mode === value);
 }
 
 export function isPublicChoiceVoterCategory(value: unknown): value is PublicChoiceVoterCategory {
@@ -47,7 +50,7 @@ export function resolvePublicChoiceBallotMode(
 export function isPublicChoiceCandidateElectionBallot(
   value: PublicChoiceBallotMode | string | null | undefined,
 ): boolean {
-  return resolvePublicChoiceBallotMode(value) === "SELECT_ONE_CANDIDATE";
+  return resolvePublicChoiceBallotMode(value) !== "SUPPORT_OPPOSE";
 }
 
 /**

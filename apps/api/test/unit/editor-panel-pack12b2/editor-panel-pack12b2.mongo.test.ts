@@ -37,8 +37,13 @@ import {
   updateInitiativeAsEditor,
 } from "../../../src/modules/initiatives/initiative-editor.service.js";
 import {
+  archiveInitiative,
+  publishInitiative,
+} from "../../../src/modules/initiatives/initiative.service.js";
+import {
   createInitiative,
   deleteInitiative,
+  getInitiativeById,
 } from "../../../src/modules/initiatives/initiative.store.js";
 
 if (!isMongoAvailableForTests()) {
@@ -238,6 +243,65 @@ describe("Pack 12B2 — Initiative Editor Mongo", () => {
         body: { geographicScope: { level: "COUNTRY", countryCode: "CA" } },
       });
     }
+  });
+
+  it("edits draft Voting Mode in scope and rejects changes after the owner publishes", async () => {
+    const inScopeId = `initiative-02c-local-${testRunId}`;
+    const worldId = `initiative-02c-world-${testRunId}`;
+    const single = "SELECT_ONE_CANDIDATE";
+    const multiple = "SELECT_MULTIPLE_CANDIDATES";
+    const locked = { code: "INITIATIVE_BALLOT_MODE_LOCKED", status: 409 };
+    initiativeIds.push(inScopeId, worldId);
+    const local = buildInitiative({ initiativeId: inScopeId, stewardId: stewardParticipantId });
+    const scopedDraft: Initiative = {
+      ...local,
+      lifecycleProfile: "PUBLIC_CHOICE",
+      lifecyclePhase: "draft",
+      status: "draft",
+      // An affiliated World draft stays in the grant's existing geography
+      // and publication must not change its affiliation.
+      metadata: { ...local.metadata, participationScope: "world", ballotMode: single },
+    };
+    createInitiative(scopedDraft);
+    createInitiative({
+      ...scopedDraft,
+      initiativeId: worldId,
+      metadata: {
+        ...scopedDraft.metadata,
+        countrySlug: undefined,
+        regionSlug: undefined,
+        communitySlug: "",
+      },
+    });
+
+    const load = (initiativeId: string) => getInitiativeForEditor({ actorUserId: editorUserId, initiativeId });
+    const edit = (initiativeId: string, ballotMode: typeof single | typeof multiple) =>
+      updateInitiativeAsEditor({ actorUserId: editorUserId, initiativeId, body: { ballotMode } });
+    assert.equal((await load(inScopeId)).lifecyclePhase, "draft");
+    const saved = await edit(inScopeId, multiple);
+    assert.equal(saved.metadata.ballotMode, multiple);
+    assert.equal(saved.stewardId, stewardParticipantId);
+    await assert.rejects(() => load(worldId), AdministrationScopeMismatchError);
+    await assert.rejects(() => edit(worldId, multiple), AdministrationScopeMismatchError);
+
+    const pending = edit(inScopeId, single);
+    const owner = { participantId: stewardParticipantId };
+    const published = publishInitiative(owner, inScopeId);
+    await assert.rejects(pending, locked);
+    assert.equal(getInitiativeById(inScopeId)?.metadata.ballotMode, multiple);
+    assert.equal(getInitiativeById(inScopeId)?.firstPublishedAt, published.firstPublishedAt);
+
+    await assert.rejects(() => edit(inScopeId, single), locked);
+    await assert.rejects(
+      () => republishInitiativeAsEditor({ actorUserId: editorUserId, initiativeId: inScopeId, body: { ballotMode: single } }),
+      locked,
+    );
+    const republished = await republishInitiativeAsEditor({
+      actorUserId: editorUserId, initiativeId: inScopeId, body: { title: "Delegated rename" },
+    });
+    assert.equal(republished.metadata.ballotMode, multiple);
+    archiveInitiative(owner, inScopeId);
+    await assert.rejects(() => edit(inScopeId, single), locked);
   });
 
   it("updates in-scope Initiative; denies out-of-scope, blocked, and mid-session deactivation", async () => {

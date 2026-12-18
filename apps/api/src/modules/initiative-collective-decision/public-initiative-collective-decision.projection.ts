@@ -132,13 +132,12 @@ async function buildPublicChoiceBallotFields(decision: InitiativeCollectiveDecis
     }
   }
 
-  const ballotMode = resolvePublicChoiceBallotMode(initiative.metadata.ballotMode);
   const ballotAggregates = await computePublicChoiceBallotAggregatesForDecision(
     decision.decisionId,
     initiative,
   );
 
-  return { ballotMode, ballotAggregates, resultsRetention };
+  return { ballotMode: ballotAggregates.ballotMode, ballotAggregates, resultsRetention };
 }
 
 async function buildPublicResultFields(decision: InitiativeCollectiveDecision) {
@@ -255,15 +254,19 @@ export async function getPublicInitiativeCollectiveDecision(
 }
 
 export function assertPublicProjectionHasNoPrivateVoteData(
-  projection: PublicInitiativeCollectiveDecisionProjection,
+  projection:
+    | PublicInitiativeCollectiveDecisionProjection
+    | PublicInitiativeCollectiveDecisionListItem,
 ): boolean {
   const serialized = JSON.stringify(projection);
 
   return (
     !serialized.includes('"participantId"') &&
+    !serialized.includes('"visitorKey"') &&
     !serialized.includes('"voteId"') &&
     !serialized.includes('"ipAddress"') &&
-    !serialized.includes('"voteHistory"')
+    !serialized.includes('"voteHistory"') &&
+    !serialized.includes('"candidateIds"')
   );
 }
 

@@ -9,6 +9,7 @@ export const MONGO_COLLECTIONS = {
   initiativeDecisionVotes: "initiative_decision_votes",
   initiativeDecisionVoteHistory: "initiative_decision_vote_history",
   publicChoiceCandidates: "public_choice_candidates",
+  publicChoiceElectionWriteBoundaries: "public_choice_election_write_boundaries",
   publicChoiceResultsSnapshots: "public_choice_results_snapshots",
   participationAreas: "participation_areas",
   participationAreaTransitions: "participation_area_transitions",

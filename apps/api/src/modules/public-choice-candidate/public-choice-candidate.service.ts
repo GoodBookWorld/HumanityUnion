@@ -2,6 +2,7 @@ import type { PublicChoiceCandidate, PublicChoiceCandidatePublicProjection } fro
 import {
   PUBLIC_CHOICE_MAX_CANDIDATES,
   isInitiativeAdministrativelyBlocked,
+  isPublicChoiceCandidateElectionBallot,
   isPublicChoiceCandidateAdministrativelyBlocked,
   isPublicChoiceCandidateAvailableForNewSelect,
   resolveEffectiveModerationBlock,
@@ -14,7 +15,9 @@ import type { RequestIdentity } from "../initiatives/identity/request-identity.t
 import { getInitiativeById } from "../initiatives/initiative.store.js";
 import { countInitiativeDecisionVotesForCandidate } from "../initiative-decision-vote/persistence/initiative-decision-vote.repository.js";
 import { isMongoConfigured } from "../../infrastructure/mongodb/mongo-config.js";
+import { runMongoTransaction } from "../../infrastructure/mongodb/mongo-transaction.js";
 import {
+  acquirePublicChoiceCandidateForVote,
   createPublicChoiceCandidateId,
   deletePublicChoiceCandidate,
   getPublicChoiceCandidateById,
@@ -296,6 +299,18 @@ export async function deletePublicChoiceCandidateForInitiative(
   assertCanMutateCandidate(initiative, identity, existing);
 
   if (isMongoConfigured()) {
+    if (isPublicChoiceCandidateElectionBallot(initiative.metadata.ballotMode)) {
+      await runMongoTransaction(async (session) => {
+        const candidate = await acquirePublicChoiceCandidateForVote(initiativeId, candidateId, session);
+        if (!candidate) throw new Error("Candidate not found.");
+        assertCanMutateCandidate(assertPublicChoiceInitiative(initiativeId), identity, candidate);
+        if (await countInitiativeDecisionVotesForCandidate(initiativeId, candidateId, { session })) {
+          throw new Error(PUBLIC_CHOICE_CANDIDATE_DELETE_VOTE_SAFETY_MESSAGE);
+        }
+        return deletePublicChoiceCandidate(candidateId, session);
+      });
+      return;
+    }
     const voteCount = await countInitiativeDecisionVotesForCandidate(initiativeId, candidateId);
     if (voteCount > 0) {
       throw new Error(PUBLIC_CHOICE_CANDIDATE_DELETE_VOTE_SAFETY_MESSAGE);

@@ -105,9 +105,13 @@ describe("HU-UX-01E.3 deferred contextual feedback", () => {
     assert.ok(badgeModal.indexOf("ref={errorRef}") > pay);
     assert.match(badgeModal, /handleContinueToPayment/);
 
-    const select = publicChoice.indexOf("publicChoice.candidateIntake.select");
-    assert.ok(publicChoice.indexOf("VoteActionNotice") > select);
-    assert.match(publicChoice, /castOrUpdateInitiativeDecisionVote/);
-    assert.match(publicChoice, /recallInitiativeDecisionVote/);
+    const select = publicChoice.indexOf('t("publicChoice.candidateIntake.select")');
+    const abstain = publicChoice.indexOf('void changeBallot({ kind: "abstain" })');
+    assert.ok(select >= 0);
+    assert.ok(abstain >= 0);
+    assert.ok(publicChoice.indexOf("feedbackCandidateId === candidate.candidateId ? notice") > select);
+    assert.ok(publicChoice.indexOf("feedbackCandidateId === undefined ? notice") > abstain);
+    assert.match(publicChoice, /<VoteActionNotice/);
+    assert.match(publicChoice, /submitCandidateBallotAction\(decisionId, action\)/);
   });
 });

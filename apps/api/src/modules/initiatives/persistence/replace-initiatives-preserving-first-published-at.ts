@@ -21,7 +21,9 @@ import { isValidPublicationTimestamp } from "../resolve-first-published-at.js";
  * forward on this path, so a stale snapshot cannot return a projected
  * initiative to draft or published, or return an archived initiative to
  * projected. Forward transitions, including projected to archived, still
- * apply. Initiative ids absent from the snapshot are still deleted.
+ * apply. A stored, published Public Choice ballot mode (including an omitted
+ * legacy value) also wins over later or stale snapshots. Initiative ids absent
+ * from the snapshot are still deleted.
  */
 export async function replaceInitiativesPreservingFirstPublishedAt(
   records: Record<string, object>,
@@ -63,6 +65,38 @@ export async function replaceInitiativesPreservingFirstPublishedAt(
         ],
       },
     };
+    const storedHasPublishedAt = {
+      $ne: [
+        {
+          $dateFromString: {
+            dateString: { $ifNull: ["$$ROOT.firstPublishedAt", ""] },
+            onError: null,
+            onNull: null,
+          },
+        },
+        null,
+      ],
+    };
+    const preservedBallotMode = {
+      $cond: [
+        {
+          $and: [
+            { $eq: ["$$ROOT.lifecycleProfile", "PUBLIC_CHOICE"] },
+            { $or: [storedHasPublishedAt, { $gt: [storedLifecycleRank(), 0] }] },
+          ],
+        },
+        {
+          metadata: {
+            $setField: {
+              field: "ballotMode",
+              input: { $literal: incoming.metadata ?? {} },
+              value: { $ifNull: ["$$ROOT.metadata.ballotMode", "$$REMOVE"] },
+            },
+          },
+        },
+        {},
+      ],
+    };
 
     return {
       updateOne: {
@@ -71,26 +105,16 @@ export async function replaceInitiativesPreservingFirstPublishedAt(
           {
             $replaceWith: {
               $cond: [
-                {
-                  $ne: [
-                    {
-                      $dateFromString: {
-                        dateString: { $ifNull: ["$$ROOT.firstPublishedAt", ""] },
-                        onError: null,
-                        onNull: null,
-                      },
-                    },
-                    null,
-                  ],
-                },
+                storedHasPublishedAt,
                 {
                   $mergeObjects: [
                     replacement,
                     { firstPublishedAt: "$$ROOT.firstPublishedAt" },
                     preservedFields,
+                    preservedBallotMode,
                   ],
                 },
-                { $mergeObjects: [replacement, preservedFields] },
+                { $mergeObjects: [replacement, preservedFields, preservedBallotMode] },
               ],
             },
           },

@@ -5,11 +5,16 @@ import type {
   PublicChoiceVoterCategory,
 } from "@hu/types";
 import { assertDecisionVoteVoterIdentity } from "@hu/types";
+import type { ClientSession } from "mongodb";
 
 import { runMongoTransaction } from "../../infrastructure/mongodb/mongo-transaction.js";
 import { enqueueDomainEvent } from "../../infrastructure/outbox/outbox.repository.js";
 import { createInitiativeDecisionVoteCastEvent } from "./initiative-decision-vote-cast.event.js";
 import { createInitiativeDecisionVoteChangedEvent } from "./initiative-decision-vote-changed.event.js";
+import {
+  resolveMultipleChoiceBallotTransition,
+  type MultipleChoiceBallotMutation,
+} from "./initiative-decision-vote-selection.js";
 import {
   InitiativeDecisionVoteConcurrencyConflictError,
   InitiativeDecisionVoteEventInvariantConflictError,
@@ -34,11 +39,13 @@ import {
   listAllInitiativeDecisionVotes,
   listInitiativeDecisionVoteHistoryByDecision,
   listInitiativeDecisionVoteHistoryByParticipant,
+  listInitiativeDecisionVoteHistoryIdsByVoteId,
   listInitiativeDecisionVotesByDecision,
   listInitiativeDecisionVotesByParticipant,
   updateInitiativeDecisionVoteChoice,
   deleteInitiativeDecisionVoteById,
   deleteInitiativeDecisionVotesAndHistoryForDecision,
+  type RepositorySessionOptions,
 } from "./persistence/initiative-decision-vote.repository.js";
 
 /**
@@ -95,10 +102,8 @@ function isNonRetryableEventInvariantDuplicateError(error: unknown): boolean {
  * transaction-capable Mongo repository (`persistence/*.repository.ts`),
  * preserving the exported function names the service/routes/aggregates/
  * platform-statistics call sites already depend on, but every function is
- * now `async` (a Mongo-backed read/write cannot be synchronous) and every
- * write is either a single-document, session-optional repository call or
- * routed through `castOrChangeInitiativeDecisionVote` below, which is the
- * sole transaction boundary for Vote mutations (Part 9).
+ * now `async`. Cast/change and multi-ballot mutations are transactional;
+ * legacy whole recall is a single-document delete.
  *
  * There is no more module-level in-memory Map, no file/snapshot adapter,
  * and no fire-and-forget Mongo mirror (Part 15): Mongo is the only
@@ -118,6 +123,8 @@ export interface CastOrChangeInitiativeDecisionVoteInput {
   candidateId?: string;
   voterCategory?: PublicChoiceVoterCategory;
   transparencyCohort: InitiativeDecisionVote["transparencyCohort"];
+  /** Candidate elections share the durable terminal fence with Multiple Choice. */
+  assertWritable?: (session: ClientSession, selectedCandidateId?: string) => Promise<void>;
 }
 
 function ballotEquals(
@@ -130,20 +137,20 @@ function ballotEquals(
   );
 }
 
-async function findExistingVoteForVoter(input: {
-  decisionId: string;
-  participantId?: string;
-  visitorKey?: string;
-}): Promise<InitiativeDecisionVoteMongoRecord | null> {
+async function findExistingVoteForVoter(
+  input: { decisionId: string; participantId?: string; visitorKey?: string },
+  options?: RepositorySessionOptions,
+): Promise<InitiativeDecisionVoteMongoRecord | null> {
   if (input.participantId) {
     return findInitiativeDecisionVoteByDecisionAndParticipant(
       input.decisionId,
       input.participantId,
+      options,
     );
   }
 
   if (input.visitorKey) {
-    return findInitiativeDecisionVoteByDecisionAndVisitor(input.decisionId, input.visitorKey);
+    return findInitiativeDecisionVoteByDecisionAndVisitor(input.decisionId, input.visitorKey, options);
   }
 
   return null;
@@ -153,20 +160,14 @@ async function findExistingVoteForVoter(input: {
  * Fix 07A — after Recall the active vote document is deleted but history remains.
  * A later Select must allocate the next history/event version instead of colliding on `:1`.
  */
-async function resolveNextVoteVersionForNewCast(input: {
-  decisionId: string;
-  participantId?: string;
-  visitorKey?: string;
-}): Promise<number> {
-  const history = input.participantId
-    ? await listInitiativeDecisionVoteHistoryByParticipant(input.decisionId, input.participantId)
-    : await listInitiativeDecisionVoteHistoryByDecision(input.decisionId).then((entries) =>
-        entries.filter((entry) => entry.visitorKey === input.visitorKey),
-      );
-
+async function resolveNextVoteVersionForNewCast(
+  voteId: string,
+  options?: RepositorySessionOptions,
+): Promise<number> {
+  const historyIds = await listInitiativeDecisionVoteHistoryIdsByVoteId(voteId, options);
   let maxVersion = 0;
-  for (const entry of history) {
-    const match = /:(\d+)$/.exec(entry.historyId);
+  for (const historyId of historyIds) {
+    const match = /:(\d+)$/.exec(historyId);
     if (match) {
       maxVersion = Math.max(maxVersion, Number(match[1]));
     }
@@ -176,7 +177,7 @@ async function resolveNextVoteVersionForNewCast(input: {
 }
 
 /**
- * The sole write path for Vote mutations (Recovery Task 31 Part 9 + Pack 02B).
+ * Legacy ternary and single-candidate cast/change.
  * Supports participant XOR visitor on one Mongo Decision Vote collection.
  */
 export async function castOrChangeInitiativeDecisionVote(
@@ -191,6 +192,12 @@ export async function castOrChangeInitiativeDecisionVote(
 
     if (existing) {
       if (ballotEquals(existing, { choice: input.choice, candidateId: nextCandidateId })) {
+        if (input.assertWritable) {
+          await runMongoTransaction(async (session) => {
+            await input.assertWritable?.(session, nextCandidateId);
+            return true;
+          });
+        }
         return toVoteResponse(existing);
       }
 
@@ -213,6 +220,7 @@ export async function castOrChangeInitiativeDecisionVote(
 
       try {
         const updated = await runMongoTransaction(async (session) => {
+          await input.assertWritable?.(session, nextCandidateId);
           const result = await updateInitiativeDecisionVoteChoice(
             {
               voteId: existing.voteId,
@@ -279,7 +287,7 @@ export async function castOrChangeInitiativeDecisionVote(
     }
 
     const timestamp = new Date().toISOString();
-    const initialVersion = await resolveNextVoteVersionForNewCast(input);
+    const initialVersion = await resolveNextVoteVersionForNewCast(voteId);
     const vote: InitiativeDecisionVoteMongoRecord = {
       voteId,
       decisionId: input.decisionId,
@@ -308,6 +316,7 @@ export async function castOrChangeInitiativeDecisionVote(
 
     try {
       await runMongoTransaction(async (session) => {
+        await input.assertWritable?.(session, nextCandidateId);
         await insertInitiativeDecisionVote(vote, { session });
         await insertInitiativeDecisionVoteHistory(
           {
@@ -348,6 +357,143 @@ export async function castOrChangeInitiativeDecisionVote(
         continue;
       }
 
+      throw error;
+    }
+  }
+
+  throw new InitiativeDecisionVoteConcurrencyConflictError(
+    "Vote could not be recorded after repeated concurrent updates. Please try again.",
+  );
+}
+
+interface MutateMultipleChoiceBallotInput
+  extends Omit<CastOrChangeInitiativeDecisionVoteInput, "choice" | "candidateId"> {
+  mutation: MultipleChoiceBallotMutation;
+  assertWritable: (session: ClientSession, selectedCandidateId?: string) => Promise<void>;
+}
+
+/**
+ * Apply the operation to the authoritative ballot inside the transaction.
+ * Both the driver's callback retries and our explicit conflict retries
+ * re-read the ballot and recompute the set instead of replaying a snapshot.
+ */
+export async function mutateMultipleChoiceBallot(
+  input: MutateMultipleChoiceBallotInput,
+): Promise<InitiativeDecisionVote | null> {
+  assertDecisionVoteVoterIdentity(input);
+  const { decisionId, initiativeId, participantId, visitorKey, mutation } = input;
+  const voteId = buildInitiativeDecisionVoteIdForVoter(input);
+
+  for (let attempt = 0; attempt < MAX_CONCURRENT_MUTATION_ATTEMPTS; attempt += 1) {
+    try {
+      return await runMongoTransaction(async (session) => {
+        const options = { session };
+        const existing = await findExistingVoteForVoter(input, options);
+        const transition = resolveMultipleChoiceBallotTransition(existing, mutation);
+        await input.assertWritable(
+          session,
+          mutation.kind === "add" && transition.kind === "write" ? mutation.candidateId : undefined,
+        );
+        if (transition.kind === "unchanged") {
+          return existing ? toVoteResponse(existing) : null;
+        }
+
+        const timestamp = new Date().toISOString();
+        const voterCategory = input.voterCategory ?? existing?.voterCategory;
+        const transparencyCohort = input.transparencyCohort;
+        const next = transition.kind === "write" ? transition.ballot : null;
+        const nextCandidateIds = next?.choice === "candidate" ? next.candidateIds : undefined;
+        const nextVersion = existing
+          ? existing.version + 1
+          : await resolveNextVoteVersionForNewCast(voteId, options);
+        let updated: InitiativeDecisionVoteMongoRecord | null;
+
+        if (next && existing) {
+          updated = await updateInitiativeDecisionVoteChoice({
+            voteId,
+            expectedVersion: existing.version,
+            choice: next.choice,
+            candidateIds: nextCandidateIds,
+            voterCategory,
+            transparencyCohort,
+            updatedAt: timestamp,
+          }, options);
+          if (!updated) {
+            throw new InitiativeDecisionVoteConcurrencyConflictError();
+          }
+        } else if (next) {
+          updated = {
+            voteId, decisionId, initiativeId, participantId, visitorKey,
+            choice: next.choice,
+            candidateIds: nextCandidateIds,
+            voterCategory,
+            transparencyCohort,
+            castAt: timestamp,
+            updatedAt: timestamp,
+            version: nextVersion,
+          };
+          await insertInitiativeDecisionVote(updated, options);
+        } else {
+          if (!existing || !(await deleteInitiativeDecisionVoteById(voteId, {
+            session,
+            expectedVersion: existing.version,
+          }))) {
+            throw new InitiativeDecisionVoteConcurrencyConflictError();
+          }
+          // Whole recall follows the legacy contract: keep prior history
+          // unchanged. Candidate withdrawal is otherwise a versioned change.
+          if (mutation.kind === "recall") {
+            return null;
+          }
+          updated = null;
+        }
+
+        await insertInitiativeDecisionVoteHistory({
+          historyId: buildInitiativeDecisionVoteHistoryIdForVoter({ ...input, newVersion: nextVersion }),
+          voteId, decisionId, participantId, visitorKey,
+          previousChoice: existing?.choice,
+          previousCandidateIds: existing?.candidateIds,
+          newChoice: next?.choice ?? null,
+          newCandidateIds: nextCandidateIds,
+          changedAt: timestamp,
+          voterCategory,
+          transparencyCohort,
+        }, options);
+
+        const event = existing
+          ? createInitiativeDecisionVoteChangedEvent({
+              voteId, decisionId, participantId, initiativeId,
+              previousChoice: existing.choice,
+              previousCandidateIds: existing.candidateIds,
+              newChoice: next?.choice ?? null,
+              newCandidateIds: nextCandidateIds,
+              changedAt: timestamp,
+              previousVoteVersion: existing.version,
+              newVoteVersion: nextVersion,
+            })
+          : createInitiativeDecisionVoteCastEvent({
+              voteId, decisionId, participantId, initiativeId,
+              choice: updated!.choice,
+              candidateIds: nextCandidateIds,
+              votedAt: timestamp,
+              voteVersion: nextVersion,
+            });
+        await enqueueDomainEvent(event, options);
+        return updated ? toVoteResponse(updated) : null;
+      });
+    } catch (error) {
+      if (isNonRetryableEventInvariantDuplicateError(error)) {
+        throw new InitiativeDecisionVoteEventInvariantConflictError(
+          "Initiative Decision Vote change found a duplicate history/event identity that must not be silently retried.",
+          error,
+        );
+      }
+      if (
+        error instanceof InitiativeDecisionVoteConcurrencyConflictError ||
+        isRetryableInitiativeDecisionVoteWriteError(error)
+      ) {
+        continue;
+      }
       throw error;
     }
   }
@@ -432,8 +578,16 @@ export async function recallInitiativeDecisionVoteForVoter(input: {
   decisionId: string;
   participantId?: string;
   visitorKey?: string;
+  assertWritable?: (session: ClientSession) => Promise<void>;
 }): Promise<boolean> {
   assertDecisionVoteVoterIdentity(input);
+  if (input.assertWritable) {
+    return runMongoTransaction(async (session) => {
+      await input.assertWritable?.(session);
+      const existing = await findExistingVoteForVoter(input, { session });
+      return existing ? deleteInitiativeDecisionVoteById(existing.voteId, { session }) : false;
+    });
+  }
   const existing = await findExistingVoteForVoter(input);
   if (!existing) {
     return false;

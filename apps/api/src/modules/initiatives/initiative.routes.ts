@@ -3,6 +3,7 @@ import { Router, type Request, type Response } from "express";
 import { authenticatedWorkspaceWriteMiddleware } from "../auth/auth-workspace-gate.js";
 import { createSuccessResponse } from "../../shared/http-response.js";
 import { resolveRequestIdentity } from "./identity/resolve-request-identity.js";
+import { InitiativeBallotModeError } from "./initiative-ballot-mode.js";
 import {
   archiveInitiative,
   createInitiativeDraft,
@@ -62,6 +63,13 @@ function resolveErrorStatus(message: string): number {
 }
 
 function handleServiceError(res: Response, error: unknown): void {
+  if (error instanceof InitiativeBallotModeError) {
+    res.status(error.status).json({
+      ...createFailureResponse(error.message),
+      meta: { code: error.code },
+    });
+    return;
+  }
   const message = error instanceof Error ? error.message : "Initiative request failed.";
   res.status(resolveErrorStatus(message)).json(createFailureResponse(message));
 }

@@ -92,11 +92,22 @@ export async function castOrUpdateInitiativeDecisionVote(
 /**
  * Pack 04 — clear the caller's effective Decision Vote (Select → Recall).
  * Backend: DELETE /api/v1/initiative-collective-decisions/:decisionId/vote
- * credentials:include (auth cookies / visitor cookie). Stub until API lands.
+ * credentials:include (auth cookies / visitor cookie).
  */
 export async function recallInitiativeDecisionVote(decisionId: string): Promise<void> {
   await apiRequest<null>(
     `/api/v1/initiative-collective-decisions/${encodeURIComponent(decisionId)}/vote`,
+    { method: "DELETE" },
+  );
+}
+
+/** Multi-candidate ballots remove only this selection and return the remaining private ballot. */
+export async function removeInitiativeDecisionCandidateVote(
+  decisionId: string,
+  candidateId: string,
+): Promise<InitiativeDecisionVote | null> {
+  return apiRequest<InitiativeDecisionVote | null>(
+    `/api/v1/initiative-collective-decisions/${encodeURIComponent(decisionId)}/vote/candidates/${encodeURIComponent(candidateId)}`,
     { method: "DELETE" },
   );
 }

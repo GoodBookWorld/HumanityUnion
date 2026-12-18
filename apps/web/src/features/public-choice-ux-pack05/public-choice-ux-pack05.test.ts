@@ -43,8 +43,8 @@ describe("Public Choice Fix 05 — Overview Select/Recall gate", () => {
     assert.match(overview, /electionStatus === "OPEN"/);
     assert.doesNotMatch(overview, /isCollectiveDecisionVotingWindowOpen/);
     assert.match(overview, /notifyPublicChoiceElectionRefresh/);
-    assert.match(overview, /castOrUpdateInitiativeDecisionVote/);
-    assert.match(overview, /recallInitiativeDecisionVote/);
+    assert.match(overview, /submitCandidateBallotAction/);
+    assert.match(overview, /"recall"/);
   });
 
   it("opened status without openedAt still resolves OPEN for Select visibility", () => {

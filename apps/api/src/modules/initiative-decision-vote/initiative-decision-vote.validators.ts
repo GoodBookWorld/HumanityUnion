@@ -18,12 +18,15 @@ export function validateCastInitiativeDecisionVoteInput(input: unknown): {
     throw new Error("Vote payload is required.");
   }
 
-  const record = input as { choice?: unknown; candidateId?: unknown };
+  const record = input as { choice?: unknown; candidateId?: unknown; candidateIds?: unknown };
 
   if (typeof record.choice !== "string" || !VALID_EXTENDED.has(record.choice)) {
     throw new Error(
       'Vote choice must be "support", "do_not_support", "abstain", or "candidate".',
     );
+  }
+  if ("candidateIds" in record) {
+    throw new Error("Send one candidateId per vote request. candidateIds is response-only.");
   }
 
   const candidateId =
@@ -35,6 +38,14 @@ export function validateCastInitiativeDecisionVoteInput(input: unknown): {
     choice: record.choice as InitiativeDecisionVoteChoiceExtended,
     candidateId,
   };
+}
+
+export function validateDecisionVoteCandidateId(input: unknown): string {
+  const candidateId = typeof input === "string" ? input.trim() : "";
+  if (!candidateId) {
+    throw new Error("candidateId is required when changing a candidate selection.");
+  }
+  return candidateId;
 }
 
 export function assertVotePayloadMatchesBallotMode(

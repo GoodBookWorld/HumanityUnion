@@ -14,6 +14,7 @@ import type {
 } from "@hu/types";
 import {
   DEFAULT_PUBLIC_CHOICE_BALLOT_MODE,
+  isPublicChoiceCandidateElectionBallot,
   resolvePublicChoiceBallotMode,
 } from "@hu/types";
 
@@ -41,7 +42,7 @@ import {
  * Public Choice Architecture Pack 02A — Discussion-stage voting control.
  * SUPPORT_OPPOSE: Support / Do not support / Abstain.
  * SUPPORT_OPPOSE: Support / Do not support / Abstain ternary ballot.
- * SELECT_ONE_CANDIDATE: pointer to Collective Decision (voting lives there).
+ * Candidate modes: pointer to Overview (voting lives there).
  * Visitors may vote without sign-in (credentials/cookies).
  */
 export function PublicChoiceDiscussionVotePanel({
@@ -215,15 +216,20 @@ function PublicChoiceDiscussionVotePanelLive({ initiativeId }: { initiativeId: s
     });
   }
 
-  /** Pack 03/04 — SELECT_ONE: pointer only (no ballot). Pack 04: usually unmounted via discussionShowsVoteBallot=false. */
-  if (ballotMode === "SELECT_ONE_CANDIDATE" && loadState !== "loading") {
+  /** Candidate voting is mounted only in Overview, including for direct Discussion callers. */
+  if (isPublicChoiceCandidateElectionBallot(ballotMode) && loadState !== "loading") {
+    const multiple = ballotMode === "SELECT_MULTIPLE_CANDIDATES";
     return (
       <section className="pie-public-choice-vote" aria-labelledby="pie-public-choice-vote-title">
         <h3 id="pie-public-choice-vote-title" className="pie-public-choice-vote__title">
-          {t("collaboration.vote.titleSelectOne")}
+          {t(multiple ? "publicChoice.votingMode.multiple" : "collaboration.vote.titleSelectOne")}
         </h3>
         <p className="pie-public-choice-vote__help">
-          {t("collaboration.vote.helpSelectOne")}
+          {multiple ? t.rich("publicChoice.candidateBallot.selectMultipleOnOverview", {
+            overviewLink: (chunks) => (
+              <a href={`/initiatives/public/${encodeURIComponent(initiativeId)}#overview`}>{chunks}</a>
+            ),
+          }) : t("collaboration.vote.helpSelectOne")}
         </p>
       </section>
     );

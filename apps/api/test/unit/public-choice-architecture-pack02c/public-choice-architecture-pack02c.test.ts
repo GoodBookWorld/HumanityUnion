@@ -25,11 +25,11 @@ describe("Public Choice Pack 02C — presentation + retention contracts", () => 
     assert.doesNotMatch(page, /buildPublicChoiceCandidatePresentationSlotPlan/);
     assert.doesNotMatch(page, /\+ Add candidate|buildPublicChoiceCandidateSubmitHref/);
     assert.doesNotMatch(page, /PublicChoiceCandidateSubmitPanel/);
-    assert.match(page, /Download results/);
-    assert.match(page, /Results no longer available/);
-    assert.match(page, /Community voting results|PUBLIC_CHOICE_COMMUNITY_RESULTS_DISCLAIMER/);
-    assert.match(page, /CURRENT RESULTS/);
-    assert.match(page, /FINAL RESULTS/);
+    assert.match(page, /publicChoice\.results\.download/);
+    assert.match(page, /publicChoice\.election\.resultsExpiredTitle/);
+    assert.match(page, /publicChoice\.results\.disclaimerBody/);
+    assert.match(page, /author\.collectiveDecision\.public\.resultsCurrent/);
+    assert.match(page, /author\.collectiveDecision\.public\.resultsFinal/);
     assert.match(board, /tally\.percentage/);
     assert.doesNotMatch(page, /visitorKey/);
   });
@@ -68,7 +68,7 @@ describe("Public Choice Pack 02C — presentation + retention contracts", () => 
     assert.match(routes, /410/);
     assert.match(routes, /Results retention period ended/);
     assert.match(pdf, /PDFDocument/);
-    assert.match(pdf, /FINAL RESULTS/);
+    assert.match(pdf, /copy\.finalResults/);
     assert.match(pdf, /disclaimer/);
   });
 
@@ -94,7 +94,10 @@ describe("Public Choice Pack 02C — presentation + retention contracts", () => 
     const archiveIntel = read(
       "apps/api/src/modules/initiative-civic-archive-lifecycle/initiative-civic-archive-intelligence.service.ts",
     );
-    assert.doesNotMatch(archiveIntel, /ballotAggregates|candidateId.*rank|SELECT_ONE_CANDIDATE/);
+    assert.doesNotMatch(
+      archiveIntel,
+      /ballotAggregates|candidateId.*rank|SELECT_ONE_CANDIDATE|SELECT_MULTIPLE_CANDIDATES/,
+    );
     const lifecycle = read(
       "apps/api/src/modules/initiative-collective-decision-lifecycle/initiative-collective-decision-lifecycle.service.ts",
     );

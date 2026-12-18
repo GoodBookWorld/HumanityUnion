@@ -2,7 +2,10 @@ import type { CanonicalDomainEventEnvelope } from "../../../infrastructure/event
 import { DOMAIN_EVENT_SCHEMA_VERSION } from "../../../infrastructure/events/domain-event.js";
 import { CATALOGUE_EVENTS } from "../../../infrastructure/events/catalogue-events.js";
 import { INITIATIVE_DECISION_VOTE_AGGREGATE_TYPE } from "../../initiative-decision-vote/initiative-decision-vote-event-shared.js";
-import type { InitiativeDecisionVoteChangedPayload } from "../../initiative-decision-vote/initiative-decision-vote-changed.event.js";
+import {
+  assertValidInitiativeDecisionVoteChangedPayload,
+  type InitiativeDecisionVoteChangedPayload,
+} from "../../initiative-decision-vote/initiative-decision-vote-changed.event.js";
 import {
   buildParticipantActionId,
   type ParticipantActionRecord,
@@ -58,13 +61,9 @@ export function validateInitiativeDecisionVoteChangedEnvelopeForParticipantActio
   const participantId = requireNonEmptyStringField(payload.participantId, "participantId", EVENT_NAME);
   const initiativeId = requireNonEmptyStringField(payload.initiativeId, "initiativeId", EVENT_NAME);
   const previousChoice = requireValidVoteChoiceField(payload.previousChoice, "previousChoice", EVENT_NAME);
-  const newChoice = requireValidVoteChoiceField(payload.newChoice, "newChoice", EVENT_NAME);
-
-  if (previousChoice === newChoice) {
-    throw new ParticipantActionValidationError(
-      `${EVENT_NAME} payload previousChoice and newChoice must differ.`,
-    );
-  }
+  const newChoice = payload.newChoice === null
+    ? null
+    : requireValidVoteChoiceField(payload.newChoice, "newChoice", EVENT_NAME);
 
   const changedAt = requireIsoTimestampField(payload.changedAt, "changedAt", EVENT_NAME);
   const previousVoteVersion = requireValidVoteVersionField(
@@ -89,6 +88,20 @@ export function validateInitiativeDecisionVoteChangedEnvelopeForParticipantActio
   if (envelope.metadata.occurredAt !== changedAt) {
     throw new ParticipantActionValidationError(
       `${EVENT_NAME} event metadata.occurredAt must be compatible with payload.changedAt.`,
+    );
+  }
+
+  // The vote's selections distinguish candidate-to-candidate changes, but
+  // are deliberately omitted from the participant ledger projection.
+  try {
+    assertValidInitiativeDecisionVoteChangedPayload({
+      ...payload,
+      voteId, decisionId, participantId, initiativeId, previousChoice, newChoice,
+      changedAt, previousVoteVersion, newVoteVersion,
+    });
+  } catch (error) {
+    throw new ParticipantActionValidationError(
+      error instanceof Error ? error.message : `${EVENT_NAME} payload is invalid.`,
     );
   }
 

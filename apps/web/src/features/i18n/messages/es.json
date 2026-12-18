@@ -3865,6 +3865,31 @@
       "unavailable": "Temporalmente no disponible"
     },
     "publicChoice": {
+      "votingMode": {
+        "label": "Voting Mode",
+        "single": "Select one candidate",
+        "multiple": "Select multiple candidates",
+        "legacy": "Support or oppose (legacy)",
+        "help": "Choose whether voters can select one or several candidates. This setting locks when you first publish.",
+        "locked": "Voting mode is locked after first publication."
+      },
+      "candidateBallot": {
+        "multipleInstructions": "Puedes apoyar a más de una candidatura. Pulsa de nuevo «Apoyar» en una candidatura para retirar solo ese apoyo.",
+        "support": "Apoyar",
+        "supportCandidate": "Apoyar a {name}",
+        "abstain": "Abstenerse",
+        "singleAbstainHelp": "Registra una abstención en vez de elegir una candidatura. Esto sustituye tu selección actual, si la hay.",
+        "multipleAbstainHelp": "Registra una abstención en vez de apoyar candidaturas. Esto elimina todas tus selecciones actuales.",
+        "abstentionRecorded": "Se ha registrado tu abstención.",
+        "ballotLoadFailed": "No se pudo cargar tu papeleta.",
+        "retryBallot": "Volver a cargar la papeleta",
+        "selectMultipleOnOverview": "Para dar o retirar tu apoyo a candidaturas, ve a <overviewLink>Descripción general</overviewLink>.",
+        "totalSelections": "Total de selecciones de candidaturas: {count, number}",
+        "percentageExplanation": "Cada porcentaje se calcula sobre todas las personas que votaron, incluidas las que se abstuvieron. Como se puede apoyar a más de una candidatura, la suma de los porcentajes puede superar el 100 %.",
+        "supportersCount": "{count, plural, one {# persona a favor} other {# personas a favor}}",
+        "supportersMetricAria": "{count, plural, one {# persona a favor} other {# personas a favor}}, {percent} del total de votantes",
+        "candidateShareAria": "Porcentaje del total de votantes que apoyó a {name}"
+      },
       "candidateIntake": {
         "addCandidate": "Agregar un candidato",
         "addCandidateCta": "+ Agregar candidato",

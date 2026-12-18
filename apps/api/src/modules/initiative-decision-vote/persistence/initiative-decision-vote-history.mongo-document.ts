@@ -9,6 +9,7 @@ import type {
 import { INITIATIVE_DECISION_VOTE_CHOICES_EXTENDED } from "@hu/types";
 
 import { InitiativeDecisionVotePersistenceError } from "../initiative-decision-vote.errors.js";
+import { isCandidateSelectionSet } from "../initiative-decision-vote-selection.js";
 
 const VALID_CHOICES = new Set<string>(INITIATIVE_DECISION_VOTE_CHOICES_EXTENDED);
 const VALID_COHORTS = new Set<ParticipationTransparencyCohort>(["verified", "unverified"]);
@@ -26,8 +27,10 @@ export interface InitiativeDecisionVoteHistoryMongoDocument extends Document {
   visitorKey?: string;
   previousChoice?: InitiativeDecisionVoteChoiceExtended;
   previousCandidateId?: string;
-  newChoice: InitiativeDecisionVoteChoiceExtended;
+  previousCandidateIds?: string[];
+  newChoice: InitiativeDecisionVoteChoiceExtended | null;
   newCandidateId?: string;
+  newCandidateIds?: string[];
   changedAt: string;
   transparencyCohort: ParticipationTransparencyCohort;
   voterCategory?: PublicChoiceVoterCategory;
@@ -47,6 +50,24 @@ function assertHistoryChoice(
   );
 }
 
+function copyHistorySelection(
+  historyId: string,
+  field: string,
+  choice: unknown,
+  candidateId: unknown,
+  candidateIds: unknown,
+): string[] | undefined {
+  if (candidateIds === undefined) {
+    return undefined;
+  }
+  if (choice !== "candidate" || candidateId !== undefined || !isCandidateSelectionSet(candidateIds)) {
+    throw new InitiativeDecisionVotePersistenceError(
+      `Persisted history entry "${historyId}" has an invalid ${field}.`,
+    );
+  }
+  return [...candidateIds];
+}
+
 export function toInitiativeDecisionVoteHistoryMongoDocument(
   entry: InitiativeDecisionVoteHistoryEntry,
 ): InitiativeDecisionVoteHistoryMongoDocument {
@@ -62,7 +83,9 @@ export function toInitiativeDecisionVoteHistoryMongoDocument(
     historyId: entry.historyId,
     voteId: entry.voteId,
     decisionId: entry.decisionId,
-    newChoice: assertHistoryChoice(entry.newChoice, entry.historyId, "newChoice"),
+    newChoice: entry.newChoice === null
+      ? null
+      : assertHistoryChoice(entry.newChoice, entry.historyId, "newChoice"),
     changedAt: entry.changedAt,
     transparencyCohort: entry.transparencyCohort,
   };
@@ -85,6 +108,19 @@ export function toInitiativeDecisionVoteHistoryMongoDocument(
   }
   if (entry.newCandidateId) {
     document.newCandidateId = entry.newCandidateId;
+  }
+  const previousCandidateIds = copyHistorySelection(
+    entry.historyId, "previousCandidateIds", entry.previousChoice, entry.previousCandidateId,
+    entry.previousCandidateIds,
+  );
+  const newCandidateIds = copyHistorySelection(
+    entry.historyId, "newCandidateIds", entry.newChoice, entry.newCandidateId, entry.newCandidateIds,
+  );
+  if (previousCandidateIds) {
+    document.previousCandidateIds = previousCandidateIds;
+  }
+  if (newCandidateIds) {
+    document.newCandidateIds = newCandidateIds;
   }
   if (entry.voterCategory) {
     document.voterCategory = entry.voterCategory;
@@ -139,7 +175,9 @@ export function fromInitiativeDecisionVoteHistoryMongoDocument(
     );
   }
 
-  const newChoice = assertHistoryChoice(document.newChoice, document.historyId, "newChoice");
+  const newChoice = document.newChoice === null
+    ? null
+    : assertHistoryChoice(document.newChoice, document.historyId, "newChoice");
 
   if (typeof document.changedAt !== "string" || Number.isNaN(Date.parse(document.changedAt))) {
     throw new InitiativeDecisionVotePersistenceError(
@@ -153,6 +191,13 @@ export function fromInitiativeDecisionVoteHistoryMongoDocument(
     );
   }
 
+  const previousCandidateIds = copyHistorySelection(
+    document.historyId, "previousCandidateIds", document.previousChoice, document.previousCandidateId,
+    document.previousCandidateIds,
+  );
+  const newCandidateIds = copyHistorySelection(
+    document.historyId, "newCandidateIds", newChoice, document.newCandidateId, document.newCandidateIds,
+  );
   return {
     historyId: document.historyId,
     voteId: document.voteId,
@@ -161,8 +206,10 @@ export function fromInitiativeDecisionVoteHistoryMongoDocument(
     visitorKey,
     previousChoice: document.previousChoice ?? undefined,
     previousCandidateId: document.previousCandidateId,
+    ...(previousCandidateIds ? { previousCandidateIds } : {}),
     newChoice,
     newCandidateId: document.newCandidateId,
+    ...(newCandidateIds ? { newCandidateIds } : {}),
     changedAt: document.changedAt,
     transparencyCohort: document.transparencyCohort,
     voterCategory: document.voterCategory,

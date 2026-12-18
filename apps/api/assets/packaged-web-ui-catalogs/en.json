@@ -4029,6 +4029,14 @@
       "resolvingApproximateLocation": "Resolving approximate location…"
     },
     "publicChoice": {
+      "votingMode": {
+        "label": "Voting Mode",
+        "single": "Select one candidate",
+        "multiple": "Select multiple candidates",
+        "legacy": "Support or oppose (legacy)",
+        "help": "Choose whether voters can select one or several candidates. This setting locks when you first publish.",
+        "locked": "Voting mode is locked after first publication."
+      },
       "statuses": {
         "NOT_STARTED": "Not started",
         "OPEN": "Open",
@@ -4082,6 +4090,23 @@
         "loading": "Loading election results…",
         "loadFailed": "Election results could not be loaded.",
         "emptyPending": "Results appear when the election ballot is published."
+      },
+      "candidateBallot": {
+        "multipleInstructions": "You can support more than one candidate. Press a candidate’s Support button again to remove only that selection.",
+        "support": "Support",
+        "supportCandidate": "Support {name}",
+        "abstain": "Abstain",
+        "singleAbstainHelp": "Record an abstention instead of selecting a candidate. This replaces any current selection.",
+        "multipleAbstainHelp": "Record an abstention instead of supporting candidates. This clears all your current selections.",
+        "abstentionRecorded": "Abstention recorded.",
+        "ballotLoadFailed": "Could not load your ballot.",
+        "retryBallot": "Reload ballot",
+        "selectMultipleOnOverview": "To add or remove support for candidates, go to <overviewLink>Overview</overviewLink>.",
+        "totalSelections": "Total candidate selections: {count, number}",
+        "percentageExplanation": "Each percentage is based on all voters, including those who abstained. Voters can support more than one candidate, so the percentages can add up to more than 100%.",
+        "supportersCount": "{count, plural, one {# supporter} other {# supporters}}",
+        "supportersMetricAria": "{count, plural, one {# supporter} other {# supporters}}, {percent} of all voters",
+        "candidateShareAria": "Share of all voters who supported {name}"
       },
       "candidateIntake": {
         "title": "Candidates",

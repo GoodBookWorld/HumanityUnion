@@ -154,11 +154,10 @@ async function toDirectoryItem(
         decision.decisionId,
         initiative,
       );
-      if (aggregates.ballotMode === "SELECT_ONE_CANDIDATE") {
-        effectiveVoterCount = aggregates.totalEffectiveVoters;
-      } else {
-        effectiveVoterCount = aggregates.total.totalVotes;
-      }
+      effectiveVoterCount =
+        aggregates.ballotMode === "SUPPORT_OPPOSE"
+          ? aggregates.total.totalVotes
+          : aggregates.totalEffectiveVoters;
     } catch {
       effectiveVoterCount = null;
     }
@@ -277,6 +276,7 @@ export async function getAdminPublicChoiceDetail(
   let supportCount: number | null = null;
   let oppositionCount: number | null = null;
   let abstainCount: number | null = null;
+  let totalCandidateSelections: number | undefined;
   let ballotMode = String(initiative.metadata.ballotMode ?? "SELECT_ONE_CANDIDATE");
 
   if (decision) {
@@ -286,10 +286,14 @@ export async function getAdminPublicChoiceDetail(
         initiative,
       );
       ballotMode = aggregates.ballotMode;
-      if (aggregates.ballotMode === "SELECT_ONE_CANDIDATE") {
+      if (aggregates.ballotMode !== "SUPPORT_OPPOSE") {
         totalEffectiveVoters = aggregates.totalEffectiveVoters;
         for (const row of aggregates.candidates) {
           voteCounts.set(row.candidateId, row.count);
+        }
+        if (aggregates.ballotMode === "SELECT_MULTIPLE_CANDIDATES") {
+          abstainCount = aggregates.abstain;
+          totalCandidateSelections = aggregates.totalCandidateSelections;
         }
       } else {
         totalEffectiveVoters = aggregates.total.totalVotes;
@@ -349,6 +353,7 @@ export async function getAdminPublicChoiceDetail(
       supportCount,
       oppositionCount,
       abstainCount,
+      ...(totalCandidateSelections !== undefined ? { totalCandidateSelections } : {}),
     },
   };
 }

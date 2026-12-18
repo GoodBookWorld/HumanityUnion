@@ -19,6 +19,7 @@ import {
 } from "../../initiative-collective-decision/api";
 import { listPublicChoiceCandidates } from "../../public-choice-candidate/api";
 import { PublicChoiceElectionResultsBoard } from "../../public-choice-candidate/components/PublicChoiceElectionResultsBoard";
+import { resolveCandidateElectionAggregates } from "../../public-choice-candidate/public-choice-election-result-surface";
 import { downloadPublicChoiceResultsPdf } from "../../public-choice-results-retention/api";
 import { buildInitiativeExperienceHref } from "../../initiative-owner-studio/initiative-experience-routes";
 import {
@@ -91,11 +92,8 @@ export function InitiativeCollectiveDecisionPublicResult({
         setProjection(result);
         setError(null);
 
-        if (
-          result.ballotMode ||
-          result.ballotAggregates ||
-          isPublicChoiceCandidateElectionBallot(result.ballotMode)
-        ) {
+        const mode = result.ballotMode ?? result.ballotAggregates?.ballotMode;
+        if (mode && isPublicChoiceCandidateElectionBallot(mode)) {
           const listed = await listPublicChoiceCandidates(result.initiativeId).catch(() => []);
           if (!cancelled) {
             setCandidates(listed);
@@ -147,7 +145,8 @@ export function InitiativeCollectiveDecisionPublicResult({
   const stats = projection.statistics;
   const ballotAggregates = projection.ballotAggregates;
   const isPublicChoiceBallot = Boolean(projection.ballotMode || ballotAggregates);
-  const ballotMode = resolvePublicChoiceBallotMode(projection.ballotMode);
+  const ballotMode = resolvePublicChoiceBallotMode(projection.ballotMode ?? ballotAggregates?.ballotMode);
+  const candidateElection = isPublicChoiceCandidateElectionBallot(ballotMode);
   const votingStatus = resolvePublicChoiceElectionVotingStatus({
     decisionStatus: projection.status,
     openedAt: projection.openedAt,
@@ -169,22 +168,6 @@ export function InitiativeCollectiveDecisionPublicResult({
   const downloadAvailable =
     Boolean(projection.resultsRetention?.downloadAvailable) && !resultsExpired;
   const overviewHref = buildInitiativeExperienceHref(projection.initiativeId);
-  const emptySelectOne = {
-    ballotMode: "SELECT_ONE_CANDIDATE" as const,
-    candidates: [],
-    abstain: 0,
-    abstainPercentage: 0,
-    totalEffectiveVoters: 0,
-    participationBreakdown: {
-      visitors: 0,
-      participants: 0,
-      members: 0,
-      totalEffectiveVoters: 0,
-      visitorPercentage: 0,
-      participantPercentage: 0,
-      memberPercentage: 0,
-    },
-  };
   const statusLabel = resolveCollectiveDecisionStatusDisplayLabel(projection.status, t);
 
   if (isPublicChoiceBallot) {
@@ -194,16 +177,17 @@ export function InitiativeCollectiveDecisionPublicResult({
           <p className="icd-public__meta">{t("author.collectiveDecision.public.previewMeta")}</p>
         ) : null}
 
-        {ballotMode === "SELECT_ONE_CANDIDATE" ||
-        isPublicChoiceCandidateElectionBallot(projection.ballotMode) ? (
+        {candidateElection && resultsExpired ? (
+          <p className="pie-election-results__status" role="status">
+            {t("publicChoice.election.resultsExpiredTitle")}
+          </p>
+        ) : candidateElection ? (
           <PublicChoiceElectionResultsBoard
             initiativeId={projection.initiativeId}
             candidates={candidates}
-            aggregates={
-              ballotAggregates?.ballotMode === "SELECT_ONE_CANDIDATE"
-                ? ballotAggregates
-                : emptySelectOne
-            }
+            aggregates={resolveCandidateElectionAggregates(
+              ballotMode, ballotAggregates, candidates.map(({ candidateId }) => candidateId),
+            )}
             resultsLabel={resultsLabel}
             votingOpen={votingOpen}
             electionStatus={resolvePublicChoiceElectionVotingStatusDisplayLabel(
@@ -227,7 +211,9 @@ export function InitiativeCollectiveDecisionPublicResult({
 
         {votingOpen ? (
           <p className="icd-public__meta">
-            {t.rich("author.collectiveDecision.public.selectCandidateOnOverview", {
+            {t.rich(ballotMode === "SELECT_MULTIPLE_CANDIDATES"
+              ? "publicChoice.candidateBallot.selectMultipleOnOverview"
+              : "author.collectiveDecision.public.selectCandidateOnOverview", {
               overviewLink: (chunks) => (
                 <a href={`${overviewHref}#overview`}>{chunks}</a>
               ),

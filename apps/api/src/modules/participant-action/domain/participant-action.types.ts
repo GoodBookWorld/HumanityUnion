@@ -59,7 +59,7 @@ export interface InitiativeDecisionVoteChangedParticipantActionMetadata {
   kind: "initiative_decision_vote_changed";
   decisionId: string;
   previousChoice: InitiativeDecisionVoteChoiceExtended;
-  newChoice: InitiativeDecisionVoteChoiceExtended;
+  newChoice: InitiativeDecisionVoteChoiceExtended | null;
   previousVoteVersion: number;
   newVoteVersion: number;
 }

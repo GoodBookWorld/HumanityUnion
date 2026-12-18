@@ -744,7 +744,7 @@ async function runMainVerification(): Promise<void> {
   );
 
   await openCollectiveDecision(cancelDraftId);
-  cancelInitiativeCollectiveDecision(steward, cancelDraftId);
+  await cancelInitiativeCollectiveDecision(steward, cancelDraftId);
   assert(
     (await getPublicInitiativeCollectiveDecision(cancelDraftId))?.outcome?.outcome === "cancelled",
     "Cancelled decision outcome",

@@ -104,20 +104,20 @@ describe("Public Choice Fix 07D — Visitor / Participant / Author matrix", () =
     assert.match(orChannel, /PublicExperienceSidebar/);
   });
 
-  it("Visitor Overview: Select/Recall, Register returnTo Add CTA, no form, no Abstain", () => {
+  it("Visitor Overview: Select/Recall/Abstain and Register returnTo Add CTA", () => {
     const overview = readWeb(
       "features/public-choice-candidate/components/PublicChoiceOverviewCandidateIntake.tsx",
     );
-    assert.match(overview, /Saving…/);
-    assert.match(overview, /Recalling…/);
-    assert.match(overview, /\bSelect\b/);
-    assert.match(overview, /\bRecall\b/);
-    assert.doesNotMatch(overview, />Abstain</);
+    assert.match(overview, /publicChoice\.candidateIntake\.saving/);
+    assert.match(overview, /publicChoice\.candidateIntake\.recalling/);
+    assert.match(overview, /publicChoice\.candidateIntake\.select/);
+    assert.match(overview, /publicChoice\.candidateIntake\.recall/);
+    assert.match(overview, /publicChoice\.candidateBallot\.abstain/);
     assert.match(overview, /authStatus === "unauthenticated"/);
     assert.match(overview, /\/register\?returnTo=/);
     assert.match(overview, /#add-candidate/);
     assert.match(overview, /showSubmit && authenticated/);
-    assert.match(overview, /authenticated \? \(/);
+    assert.match(overview, /authenticated &&\s*candidates\.length < PUBLIC_CHOICE_MAX_CANDIDATES/);
   });
 
   it("Participant/Author Overview opens Add candidate form when authenticated", () => {
@@ -141,10 +141,10 @@ describe("Public Choice Fix 07D — Select/Recall + blur state machine", () => {
     assert.match(overview, /pc-overview-vote-row--selected/);
     assert.match(overview, /hu-button--primary/);
     assert.match(overview, /pc-overview-vote-row__recall/);
-    assert.match(overview, /aria-busy=\{pendingId === candidate\.candidateId\}/);
-    assert.match(overview, /aria-busy=\{pendingId === "recall"\}/);
+    assert.match(overview, /aria-busy=\{Boolean\(pending\)\}/);
+    assert.match(overview, /aria-disabled=\{!canToggle \|\| busy\}/);
     assert.match(overview, /role="alert"/);
-    assert.match(overview, /finally \{\s*setBusy\(false\);\s*setPendingId\(null\);/);
+    assert.match(overview, /finally \{\s*actionInFlight\.current = false;\s*setPendingAction\(null\);/);
     assert.match(css, /\.pc-overview-vote-row--dimmed/);
     assert.match(css, /filter:.*blur/);
     assert.match(css, /\.pc-overview-vote-row--selected[\s\S]*filter:\s*none/);
@@ -155,8 +155,8 @@ describe("Public Choice Fix 07D — Select/Recall + blur state machine", () => {
       "features/public-choice-candidate/components/PublicChoiceOverviewCandidateIntake.tsx",
     );
     assert.match(overview, /notifyPublicChoiceElectionRefresh\(initiativeId\)/);
-    const notifyCount = overview.split("notifyPublicChoiceElectionRefresh(initiativeId)").length - 1;
-    assert.ok(notifyCount >= 3);
+    assert.match(overview, /await submitCandidateBallotAction[\s\S]*notifyPublicChoiceElectionRefresh\(initiativeId\)/);
+    assert.match(overview, /async function handleSubmitted[\s\S]*notifyPublicChoiceElectionRefresh\(initiativeId\)/);
   });
 });
 
@@ -327,14 +327,14 @@ describe("Public Choice Fix 07D — CD / Election surfaces", () => {
 });
 
 describe("Public Choice Fix 07D — Fix 07A/07B/07C regression anchors", () => {
-  it("Fix 07A Abstain removal and PA skip remain", () => {
+  it("supports explicit Abstain and preserves the authenticated voter gate", () => {
     const overview = readWeb(
       "features/public-choice-candidate/components/PublicChoiceOverviewCandidateIntake.tsx",
     );
     const service = readRepo(
       "apps/api/src/modules/initiative-decision-vote/initiative-decision-vote.service.ts",
     );
-    assert.doesNotMatch(overview, />Abstain</);
+    assert.match(overview, /publicChoice\.candidateBallot\.abstain/);
     assert.match(service, /assertPublicChoiceAuthenticatedVoter/);
   });
 

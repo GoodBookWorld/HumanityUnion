@@ -20,6 +20,7 @@ import { fetchPublicNewsArticleById } from "../../public-news/api";
 import { createInitiativeDraft, publishInitiative, saveInitiativeDraft } from "../api";
 import { isAuthenticationRequiredError, isApiUnavailableError } from "../../../lib/api-client";
 import { INITIATIVE_ACTIVITY_AREA_OPTIONS } from "../initiative-activity-areas";
+import { isInitiativeVotingModeLockedError } from "../initiative-voting-mode";
 import {
   mapNewsCategoryToActivityArea,
   resolveInitiativeCreateNewsSourceId,
@@ -61,6 +62,7 @@ function resolveInitialNewsSourceId(searchParams: ReturnType<typeof useSearchPar
 
 export function StartNewInitiativeButton({ onCreated }: StartNewInitiativeButtonProps) {
   const t = useTranslations("initiativeExperience.manage");
+  const tVotingMode = useTranslations("initiativeExperience.publicChoice.votingMode");
   const siteName = useBrandSiteName();
   const searchParams = useSearchParams();
   const initialNewsSourceId = resolveInitialNewsSourceId(searchParams);
@@ -88,6 +90,9 @@ export function StartNewInitiativeButton({ onCreated }: StartNewInitiativeButton
   const [sourcePrefillApplied, setSourcePrefillApplied] = useState(false);
 
   function formatInitiativeError(error: unknown): string {
+    if (isInitiativeVotingModeLockedError(error)) {
+      return tVotingMode("locked");
+    }
     if (isAuthenticationRequiredError(error)) {
       return t("messages.signInToCreate");
     }
@@ -191,6 +196,7 @@ export function StartNewInitiativeButton({ onCreated }: StartNewInitiativeButton
   async function persistDraft(): Promise<Initiative> {
     const saveInput = initiativeFormValuesToSaveInput(formValues, {
       isPublicChoice: lifecycleProfile === "PUBLIC_CHOICE",
+      canEditVotingMode: true,
       countryRequiredMessage: t("messages.publicChoiceCountryRequired"),
     });
     const payloadBase =
@@ -200,7 +206,7 @@ export function StartNewInitiativeButton({ onCreated }: StartNewInitiativeButton
             activityArea: undefined as string | undefined,
             activityAreaOther: undefined as string | undefined,
           }
-        : { ...saveInput, ballotMode: undefined };
+        : saveInput;
 
     if (pendingImageFile) {
       payloadBase.coverMedia = undefined;
@@ -381,7 +387,7 @@ export function StartNewInitiativeButton({ onCreated }: StartNewInitiativeButton
         />
       </label>
 
-      <fieldset className="start-new-initiative-button__profile">
+      <fieldset className="start-new-initiative-button__profile" disabled={creating || draftId !== null}>
         <legend>{t("lifecycleRoute.legend")}</legend>
         <label className="start-new-initiative-button__profile-option">
           <input
@@ -414,6 +420,7 @@ export function StartNewInitiativeButton({ onCreated }: StartNewInitiativeButton
       <InitiativeFormFields
         values={formValues}
         lifecycleProfile={lifecycleProfile}
+        canEditVotingMode
         initiativeId={draftId ?? undefined}
         onChange={(patch) => setFormValues((current) => ({ ...current, ...patch }))}
         sourceArticle={sourceRemoved ? null : sourceArticle}

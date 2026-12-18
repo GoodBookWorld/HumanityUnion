@@ -1513,6 +1513,7 @@ export {
 } from "./participation-eligibility.js";
 export type {
   InitiativeDecisionBallotAggregates,
+  InitiativeDecisionSelectMultipleAggregates,
   InitiativeDecisionSelectOneAggregates,
   InitiativeDecisionSupportOpposeAggregates,
   InitiativeDecisionVote,

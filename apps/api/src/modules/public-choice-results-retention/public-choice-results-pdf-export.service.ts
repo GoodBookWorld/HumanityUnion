@@ -63,10 +63,16 @@ export async function generatePublicChoiceResultsPdfBuffer(
     doc.moveDown(0.8);
     const aggregates = snapshot.ballotAggregates;
 
-    if (aggregates.ballotMode === "SELECT_ONE_CANDIDATE") {
+    if (aggregates.ballotMode !== "SUPPORT_OPPOSE") {
       doc.font("Helvetica-Bold").fontSize(13).text(copy.candidateRanking);
       doc.moveDown(0.3);
       doc.font("Helvetica").fontSize(10);
+
+      if (aggregates.ballotMode === "SELECT_MULTIPLE_CANDIDATES") {
+        doc.text(`${copy.totalCandidateSelectionsLabel}: ${aggregates.totalCandidateSelections}`);
+        doc.text(copy.multipleCandidatePercentageNote);
+        doc.moveDown(0.3);
+      }
 
       const byId = new Map(snapshot.candidates.map((candidate) => [candidate.candidateId, candidate]));
       for (const tally of aggregates.candidates) {

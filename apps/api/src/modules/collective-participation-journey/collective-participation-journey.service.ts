@@ -92,7 +92,7 @@ function projectLedgerPastActions(
       latest.metadata?.kind === "initiative_decision_vote_cast"
         ? latest.metadata.choice
         : latest.metadata?.kind === "initiative_decision_vote_changed"
-          ? latest.metadata.newChoice
+          ? (latest.metadata.newChoice ?? latest.metadata.previousChoice)
           : "vote";
     const changed = voteRecords.some((record) => record.actionType === "initiative_decision_vote_changed");
     const choiceText = String(choice);

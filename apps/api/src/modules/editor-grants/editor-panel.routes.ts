@@ -35,6 +35,7 @@ import {
   republishInitiativeAsEditor,
   updateInitiativeAsEditor,
 } from "../initiatives/initiative-editor.service.js";
+import { InitiativeBallotModeError } from "../initiatives/initiative-ballot-mode.js";
 import { validateSaveInitiativeDraftInput } from "../initiatives/initiative.validators.js";
 import {
   blockInitiativeAsEditor,
@@ -91,6 +92,13 @@ function resolveErrorStatus(error: unknown): number {
 }
 
 function handleError(res: Response, error: unknown): void {
+  if (error instanceof InitiativeBallotModeError) {
+    res.status(error.status).json({
+      ...createFailureResponse(error.message),
+      meta: { code: error.code },
+    });
+    return;
+  }
   const message =
     error instanceof Error ? error.message : "Editor Panel request failed.";
   res.status(resolveErrorStatus(error)).json(createFailureResponse(message));

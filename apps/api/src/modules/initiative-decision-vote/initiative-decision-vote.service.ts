@@ -7,16 +7,23 @@ import type {
 } from "@hu/types";
 import {
   isInitiativeAdministrativelyBlocked,
+  isPublicChoiceCandidateElectionBallot,
   resolveInitiativeLifecycleProfile,
   resolvePublicChoiceBallotMode,
   validateVotePayloadForBallotMode,
 } from "@hu/types";
 
 import type { RequestIdentity } from "../initiatives/identity/request-identity.types.js";
+import type { ClientSession } from "mongodb";
 import { getInitiativeById } from "../initiatives/initiative.store.js";
 import { getMemberById } from "../member/member-access.js";
 import { evaluateStoredDecisionParticipationEligibility } from "../participation-eligibility/participation-eligibility.service.js";
 import { getDecisionById } from "../initiative-collective-decision/initiative-collective-decision.store.js";
+import {
+  assertCandidateBallotWritable,
+  prepareCandidateBallotWrite,
+  withPublicChoiceElectionWrite,
+} from "../initiative-collective-decision/public-choice-election-write-boundary.js";
 import {
   InitiativeAncestryMissingError,
   ParentArtifactNotFoundError,
@@ -28,6 +35,7 @@ import {
   castOrChangeInitiativeDecisionVote,
   getActiveVoteForParticipant,
   getActiveVoteForVisitor,
+  mutateMultipleChoiceBallot,
   recallInitiativeDecisionVoteForVoter,
 } from "./initiative-decision-vote.store.js";
 import { listEffectiveVotesForDecision } from "./list-effective-decision-votes.js";
@@ -37,7 +45,11 @@ import {
 } from "../public-choice-candidate/public-choice-candidate.service.js";
 import { listPublicChoiceCandidatesByInitiative } from "../public-choice-candidate/persistence/public-choice-candidate.repository.js";
 import { buildBallotAggregates } from "./initiative-decision-vote-ballot-aggregates.js";
-import { assertVotePayloadMatchesBallotMode } from "./initiative-decision-vote.validators.js";
+import type { MultipleChoiceBallotMutation } from "./initiative-decision-vote-selection.js";
+import {
+  assertVotePayloadMatchesBallotMode,
+  validateDecisionVoteCandidateId,
+} from "./initiative-decision-vote.validators.js";
 import {
   resolveAuthenticatedPublicChoiceVoterCategory,
   visitorPublicChoiceVoterCategory,
@@ -290,6 +302,121 @@ async function assertPublicChoiceAuthenticatedVoter(participantId: string): Prom
   return { transparencyCohort: "unverified" };
 }
 
+function validateVisitorVoteKey(visitorKey: string): string {
+  const key = visitorKey.trim();
+  if (key.length < 8 || key.length > 128 || !/^[A-Za-z0-9_-]+$/.test(key)) {
+    throw new Error("Malformed visitor identity.");
+  }
+  return key;
+}
+
+function isMultipleChoiceElection(initiative: Initiative): boolean {
+  return (
+    resolveInitiativeLifecycleProfile(initiative.lifecycleProfile) === "PUBLIC_CHOICE" &&
+    resolvePublicChoiceBallotMode(initiative.metadata.ballotMode) === "SELECT_MULTIPLE_CANDIDATES"
+  );
+}
+
+function isSingleChoiceElection(initiative: Initiative): boolean {
+  return (
+    resolveInitiativeLifecycleProfile(initiative.lifecycleProfile) === "PUBLIC_CHOICE" &&
+    resolvePublicChoiceBallotMode(initiative.metadata.ballotMode) === "SELECT_ONE_CANDIDATE"
+  );
+}
+
+async function writeSingleChoiceVote<T>(
+  initiative: Initiative,
+  decisionId: string,
+  deps: InitiativeDecisionVoteAncestryDependencies,
+  operation: (assertWritable?: (session: ClientSession, candidateId?: string) => Promise<void>) => Promise<T>,
+): Promise<T> {
+  if (!isSingleChoiceElection(initiative)) return operation();
+  return withPublicChoiceElectionWrite(initiative.initiativeId, async () => {
+    const current = await resolveVoteInitiativeAncestry(decisionId, deps);
+    if (current.initiative.initiativeId !== initiative.initiativeId || !isSingleChoiceElection(current.initiative)) {
+      throw new Error("Voting mode changed. Reload the election.");
+    }
+    assertDecisionAcceptsVotes(current.decision);
+    assertPublicChoiceElectionNotAdministrativelyBlocked(current.initiative);
+    await prepareCandidateBallotWrite(current.decision);
+    return operation((session, candidateId) =>
+      assertCandidateBallotWritable(current.decision, session, candidateId),
+    );
+  });
+}
+
+type PrivateVoter = { participantId: string } | { visitorKey: string };
+type MultipleChoiceVoteRequest =
+  | { kind: "cast"; payload: CastOrUpdateInitiativeDecisionVoteInput }
+  | { kind: "remove"; candidateId: string }
+  | { kind: "recall" };
+
+async function applyMultipleChoiceVoteRequest(
+  initiativeId: string,
+  decisionId: string,
+  voter: PrivateVoter,
+  request: MultipleChoiceVoteRequest,
+  deps: InitiativeDecisionVoteAncestryDependencies,
+): Promise<InitiativeDecisionVote | null> {
+  return withPublicChoiceElectionWrite(initiativeId, async () => {
+    const { decision, initiative } = await resolveVoteInitiativeAncestry(decisionId, deps);
+    if (initiative.initiativeId !== initiativeId || !isMultipleChoiceElection(initiative)) {
+      throw new Error("Candidate withdrawal and multi-ballot writes require SELECT_MULTIPLE_CANDIDATES.");
+    }
+
+    assertDecisionAcceptsVotes(decision);
+    assertPublicChoiceElectionNotAdministrativelyBlocked(initiative);
+
+    let mutation: MultipleChoiceBallotMutation;
+    if (request.kind === "cast") {
+      assertVotePayloadMatchesBallotMode("SELECT_MULTIPLE_CANDIDATES", request.payload);
+      mutation = request.payload.choice === "candidate"
+        ? { kind: "add", candidateId: validateDecisionVoteCandidateId(request.payload.candidateId) }
+        : { kind: "abstain" };
+    } else {
+      mutation = request;
+    }
+
+    const participantId = "participantId" in voter ? voter.participantId : undefined;
+    // As with legacy Recall, a whole recall does not need to re-evaluate
+    // voter category. Other mutations use the existing candidate ballot path.
+    const participantEligibility = participantId && mutation.kind !== "recall"
+      ? await assertPublicChoiceAuthenticatedVoter(participantId)
+      : null;
+    const voterCategory = participantId
+      ? (participantEligibility ? await resolveAuthenticatedPublicChoiceVoterCategory(participantId) : undefined)
+      : visitorPublicChoiceVoterCategory();
+
+    await prepareCandidateBallotWrite(decision);
+    return mutateMultipleChoiceBallot({
+      decisionId,
+      initiativeId,
+      ...voter,
+      mutation,
+      voterCategory,
+      transparencyCohort: participantEligibility?.transparencyCohort ?? "unverified",
+      assertWritable: (session, selectedCandidateId) =>
+        assertCandidateBallotWritable(decision, session, selectedCandidateId),
+    });
+  });
+}
+
+async function castMultipleChoiceVote(
+  initiativeId: string,
+  decisionId: string,
+  voter: PrivateVoter,
+  payload: CastOrUpdateInitiativeDecisionVoteInput,
+  deps: InitiativeDecisionVoteAncestryDependencies,
+): Promise<InitiativeDecisionVote> {
+  const vote = await applyMultipleChoiceVoteRequest(
+    initiativeId, decisionId, voter, { kind: "cast", payload }, deps,
+  );
+  if (!vote) {
+    throw new Error("A candidate selection or abstention must leave an active ballot.");
+  }
+  return vote;
+}
+
 /**
  * Pack 02B — PUBLIC_CHOICE and STANDARD share durable Mongo Decision Vote.
  * VISITOR_TO_PARTICIPANT_VOTE_RECONCILIATION_GAP=YES — identities never auto-merged.
@@ -301,18 +428,26 @@ export async function castOrUpdateInitiativeDecisionVote(
   deps: InitiativeDecisionVoteAncestryDependencies = defaultInitiativeDecisionVoteAncestryDependencies,
 ): Promise<InitiativeDecisionVote> {
   const { decision, initiative } = await resolveVoteInitiativeAncestry(decisionId, deps);
+  if (isMultipleChoiceElection(initiative)) {
+    return castMultipleChoiceVote(
+      initiative.initiativeId, decisionId, { participantId: identity.participantId }, input, deps,
+    );
+  }
   assertDecisionAcceptsVotes(decision);
 
   const lifecycle = resolveInitiativeLifecycleProfile(initiative.lifecycleProfile);
   if (lifecycle === "PUBLIC_CHOICE") {
     assertPublicChoiceElectionNotAdministrativelyBlocked(initiative);
-    return castPublicChoiceParticipantVote({
-      decision,
-      initiative,
-      participantId: identity.participantId,
-      choice: input.choice,
-      candidateId: input.candidateId,
-    });
+    return writeSingleChoiceVote(initiative, decisionId, deps, (assertWritable) =>
+      castPublicChoiceParticipantVote({
+        decision,
+        initiative,
+        participantId: identity.participantId,
+        choice: input.choice,
+        candidateId: input.candidateId,
+        assertWritable,
+      }),
+    );
   }
 
   if (input.choice === "candidate" || input.candidateId) {
@@ -340,6 +475,7 @@ async function castPublicChoiceParticipantVote(args: {
   participantId: string;
   choice: InitiativeDecisionVoteChoiceExtended;
   candidateId?: string;
+  assertWritable?: (session: ClientSession, candidateId?: string) => Promise<void>;
 }): Promise<InitiativeDecisionVote> {
   const ballotMode = resolvePublicChoiceBallotMode(args.initiative.metadata.ballotMode);
   assertVotePayloadMatchesBallotMode(ballotMode, {
@@ -363,6 +499,7 @@ async function castPublicChoiceParticipantVote(args: {
     candidateId: args.candidateId,
     voterCategory: await resolveAuthenticatedPublicChoiceVoterCategory(args.participantId),
     transparencyCohort,
+    assertWritable: args.assertWritable,
   });
 }
 
@@ -372,12 +509,11 @@ export async function castOrUpdateVisitorInitiativeDecisionVote(
   input: CastOrUpdateInitiativeDecisionVoteInput,
   deps: InitiativeDecisionVoteAncestryDependencies = defaultInitiativeDecisionVoteAncestryDependencies,
 ): Promise<InitiativeDecisionVote> {
-  const key = visitorKey.trim();
-  if (!key || key.length < 8 || key.length > 128 || !/^[A-Za-z0-9_-]+$/.test(key)) {
-    throw new Error("Malformed visitor identity.");
-  }
-
+  const key = validateVisitorVoteKey(visitorKey);
   const { decision, initiative } = await resolveVoteInitiativeAncestry(decisionId, deps);
+  if (isMultipleChoiceElection(initiative)) {
+    return castMultipleChoiceVote(initiative.initiativeId, decisionId, { visitorKey: key }, input, deps);
+  }
   assertDecisionAcceptsVotes(decision);
 
   const lifecycle = resolveInitiativeLifecycleProfile(initiative.lifecycleProfile);
@@ -400,15 +536,18 @@ export async function castOrUpdateVisitorInitiativeDecisionVote(
     });
   }
 
-  return castOrChangeInitiativeDecisionVote({
-    decisionId: decision.decisionId,
-    initiativeId: initiative.initiativeId,
-    visitorKey: key,
-    choice: input.choice,
-    candidateId: input.candidateId,
-    voterCategory: visitorPublicChoiceVoterCategory(),
-    transparencyCohort: "unverified",
-  });
+  return writeSingleChoiceVote(initiative, decisionId, deps, (assertWritable) =>
+    castOrChangeInitiativeDecisionVote({
+      decisionId: decision.decisionId,
+      initiativeId: initiative.initiativeId,
+      visitorKey: key,
+      choice: input.choice,
+      candidateId: input.candidateId,
+      voterCategory: visitorPublicChoiceVoterCategory(),
+      transparencyCohort: "unverified",
+      assertWritable,
+    }),
+  );
 }
 
 export async function getMyInitiativeDecisionVote(
@@ -442,15 +581,21 @@ export async function recallInitiativeDecisionVote(
   deps: InitiativeDecisionVoteAncestryDependencies = defaultInitiativeDecisionVoteAncestryDependencies,
 ): Promise<void> {
   const { decision, initiative } = await resolveVoteInitiativeAncestry(decisionId, deps);
+  if (isMultipleChoiceElection(initiative)) {
+    await applyMultipleChoiceVoteRequest(
+      initiative.initiativeId, decisionId, { participantId: identity.participantId },
+      { kind: "recall" }, deps,
+    );
+    return;
+  }
   assertDecisionAcceptsVotes(decision);
   if (resolveInitiativeLifecycleProfile(initiative.lifecycleProfile) === "PUBLIC_CHOICE") {
     assertPublicChoiceElectionNotAdministrativelyBlocked(initiative);
   }
 
-  const removed = await recallInitiativeDecisionVoteForVoter({
-    decisionId,
-    participantId: identity.participantId,
-  });
+  const removed = await writeSingleChoiceVote(initiative, decisionId, deps, (assertWritable) =>
+    recallInitiativeDecisionVoteForVoter({ decisionId, participantId: identity.participantId, assertWritable }),
+  );
   if (!removed) {
     throw new Error("No vote to recall.");
   }
@@ -461,12 +606,14 @@ export async function recallVisitorInitiativeDecisionVote(
   decisionId: string,
   deps: InitiativeDecisionVoteAncestryDependencies = defaultInitiativeDecisionVoteAncestryDependencies,
 ): Promise<void> {
-  const key = visitorKey.trim();
-  if (!key || key.length < 8 || key.length > 128 || !/^[A-Za-z0-9_-]+$/.test(key)) {
-    throw new Error("Malformed visitor identity.");
-  }
-
+  const key = validateVisitorVoteKey(visitorKey);
   const { decision, initiative } = await resolveVoteInitiativeAncestry(decisionId, deps);
+  if (isMultipleChoiceElection(initiative)) {
+    await applyMultipleChoiceVoteRequest(
+      initiative.initiativeId, decisionId, { visitorKey: key }, { kind: "recall" }, deps,
+    );
+    return;
+  }
   assertDecisionAcceptsVotes(decision);
 
   const lifecycle = resolveInitiativeLifecycleProfile(initiative.lifecycleProfile);
@@ -476,13 +623,39 @@ export async function recallVisitorInitiativeDecisionVote(
 
   assertPublicChoiceElectionNotAdministrativelyBlocked(initiative);
 
-  const removed = await recallInitiativeDecisionVoteForVoter({
-    decisionId,
-    visitorKey: key,
-  });
+  const removed = await writeSingleChoiceVote(initiative, decisionId, deps, (assertWritable) =>
+    recallInitiativeDecisionVoteForVoter({ decisionId, visitorKey: key, assertWritable }),
+  );
   if (!removed) {
     throw new Error("No vote to recall.");
   }
+}
+
+export async function removeInitiativeDecisionVoteCandidate(
+  identity: RequestIdentity,
+  decisionId: string,
+  candidateId: string,
+  deps: InitiativeDecisionVoteAncestryDependencies = defaultInitiativeDecisionVoteAncestryDependencies,
+): Promise<InitiativeDecisionVote | null> {
+  const { initiative } = await resolveVoteInitiativeAncestry(decisionId, deps);
+  return applyMultipleChoiceVoteRequest(
+    initiative.initiativeId, decisionId, { participantId: identity.participantId },
+    { kind: "remove", candidateId: validateDecisionVoteCandidateId(candidateId) }, deps,
+  );
+}
+
+export async function removeVisitorInitiativeDecisionVoteCandidate(
+  visitorKey: string,
+  decisionId: string,
+  candidateId: string,
+  deps: InitiativeDecisionVoteAncestryDependencies = defaultInitiativeDecisionVoteAncestryDependencies,
+): Promise<InitiativeDecisionVote | null> {
+  const key = validateVisitorVoteKey(visitorKey);
+  const { initiative } = await resolveVoteInitiativeAncestry(decisionId, deps);
+  return applyMultipleChoiceVoteRequest(
+    initiative.initiativeId, decisionId, { visitorKey: key },
+    { kind: "remove", candidateId: validateDecisionVoteCandidateId(candidateId) }, deps,
+  );
 }
 
 /** Pack 02B — durable repository is the sole aggregation authority. */
@@ -494,7 +667,7 @@ export async function computePublicChoiceBallotAggregatesForDecision(
   const votes = await listEffectiveVotesForDecision(decisionId);
   const ballotMode = resolvePublicChoiceBallotMode(initiative.metadata.ballotMode);
   const candidateIds =
-    ballotMode === "SELECT_ONE_CANDIDATE"
+    isPublicChoiceCandidateElectionBallot(ballotMode)
       ? (await listPublicChoiceCandidatesByInitiative(initiative.initiativeId)).map(
           (c) => c.candidateId,
         )

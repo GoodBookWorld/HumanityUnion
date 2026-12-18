@@ -14,6 +14,7 @@ import {
 } from "@hu/types";
 
 import { InitiativeDecisionVotePersistenceError } from "../initiative-decision-vote.errors.js";
+import { isCandidateSelectionSet } from "../initiative-decision-vote-selection.js";
 
 const VALID_CHOICES = new Set<string>(INITIATIVE_DECISION_VOTE_CHOICES_EXTENDED);
 const VALID_COHORTS = new Set<ParticipationTransparencyCohort>(["verified", "unverified"]);
@@ -25,8 +26,8 @@ const VALID_VOTER_CATEGORIES = new Set<PublicChoiceVoterCategory>([
 
 /**
  * Authoritative Mongo document for `initiative_decision_votes`.
- * Pack 02B — XOR voter identity (participantId | visitorKey) and SELECT_ONE
- * candidateId on the same Decision Vote collection (no parallel engine).
+ * XOR voter identity (participantId | visitorKey) and both candidate ballot
+ * modes on the same Decision Vote collection.
  *
  * Legacy STANDARD rows remain participant-only ternary votes.
  */
@@ -38,6 +39,7 @@ export interface InitiativeDecisionVoteMongoDocument extends Document {
   visitorKey?: string;
   choice: InitiativeDecisionVoteChoiceExtended;
   candidateId?: string;
+  candidateIds?: string[];
   voterCategory?: PublicChoiceVoterCategory;
   transparencyCohort: ParticipationTransparencyCohort;
   castAt: string;
@@ -60,6 +62,20 @@ function assertPersistedChoice(
   throw new InitiativeDecisionVotePersistenceError(
     `Persisted Initiative Decision Vote "${voteId}" has an invalid choice.`,
   );
+}
+
+function copyCandidateSelection(
+  vote: Pick<InitiativeDecisionVote, "choice" | "candidateId" | "candidateIds" | "voteId">,
+): string[] | undefined {
+  if (vote.candidateIds === undefined) {
+    return undefined;
+  }
+  if (vote.choice !== "candidate" || vote.candidateId !== undefined || !isCandidateSelectionSet(vote.candidateIds)) {
+    throw new InitiativeDecisionVotePersistenceError(
+      `Persisted Initiative Decision Vote "${vote.voteId}" has an invalid candidateIds set.`,
+    );
+  }
+  return [...vote.candidateIds];
 }
 
 export function toInitiativeDecisionVoteMongoDocument(
@@ -86,6 +102,10 @@ export function toInitiativeDecisionVoteMongoDocument(
   }
   if (record.candidateId) {
     document.candidateId = record.candidateId;
+  }
+  const candidateIds = copyCandidateSelection(record);
+  if (candidateIds) {
+    document.candidateIds = candidateIds;
   }
   if (record.voterCategory) {
     document.voterCategory = record.voterCategory;
@@ -171,6 +191,7 @@ export function fromInitiativeDecisionVoteMongoDocument(
     document.voterCategory && VALID_VOTER_CATEGORIES.has(document.voterCategory)
       ? document.voterCategory
       : undefined;
+  const candidateIds = copyCandidateSelection(document);
 
   return {
     voteId: document.voteId,
@@ -180,6 +201,7 @@ export function fromInitiativeDecisionVoteMongoDocument(
     visitorKey,
     choice,
     candidateId,
+    ...(candidateIds ? { candidateIds } : {}),
     voterCategory,
     transparencyCohort: document.transparencyCohort,
     castAt: document.castAt,
@@ -196,6 +218,7 @@ export function toVoteResponse(record: InitiativeDecisionVoteMongoRecord): Initi
     visitorKey: record.visitorKey,
     choice: record.choice,
     candidateId: record.candidateId,
+    ...(record.candidateIds ? { candidateIds: [...record.candidateIds] } : {}),
     voterCategory: record.voterCategory,
     transparencyCohort: record.transparencyCohort,
     castAt: record.castAt,

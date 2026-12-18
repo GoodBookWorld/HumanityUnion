@@ -6,6 +6,7 @@ import type { DomainEvent } from "../../infrastructure/events/domain-event.js";
 import {
   INITIATIVE_DECISION_VOTE_AGGREGATE_TYPE,
   assertNonEmptyEventField,
+  assertValidEventCandidateSelection,
   assertValidEventChoice,
   assertValidEventTimestamp,
   assertValidEventVoteVersion,
@@ -16,7 +17,7 @@ const EVENT_NAME = "InitiativeDecisionVoteCast";
 
 /**
  * Pack 02B — participantId optional for visitor casts (visitorKey never on
- * the event payload). choice may be SELECT_ONE `candidate`.
+ * the event payload). Candidate selections are internal outbox data.
  */
 export interface InitiativeDecisionVoteCastPayload extends Record<string, unknown> {
   voteId: string;
@@ -25,6 +26,7 @@ export interface InitiativeDecisionVoteCastPayload extends Record<string, unknow
   initiativeId: string;
   choice: InitiativeDecisionVoteChoiceExtended;
   candidateId?: string;
+  candidateIds?: string[];
   votedAt: string;
   voteVersion: number;
 }
@@ -48,6 +50,9 @@ export function assertValidInitiativeDecisionVoteCastPayload(
   assertNonEmptyEventField(payload.decisionId, "decisionId", EVENT_NAME);
   assertNonEmptyEventField(payload.initiativeId, "initiativeId", EVENT_NAME);
   assertValidEventChoice(payload.choice, "choice", EVENT_NAME);
+  assertValidEventCandidateSelection(
+    payload.candidateIds, payload.candidateId, payload.choice, "candidateIds", EVENT_NAME,
+  );
   assertValidEventTimestamp(payload.votedAt, "votedAt", EVENT_NAME);
   assertValidEventVoteVersion(payload.voteVersion, "voteVersion", EVENT_NAME);
 
@@ -67,6 +72,7 @@ export function createInitiativeDecisionVoteCastEvent(input: {
   initiativeId: string;
   choice: InitiativeDecisionVoteChoiceExtended;
   candidateId?: string;
+  candidateIds?: string[];
   votedAt: string;
   voteVersion: number;
   correlationId?: string;
@@ -87,8 +93,14 @@ export function createInitiativeDecisionVoteCastEvent(input: {
   if (input.candidateId) {
     payload.candidateId = input.candidateId;
   }
+  if (input.candidateIds !== undefined) {
+    payload.candidateIds = input.candidateIds;
+  }
 
   assertValidInitiativeDecisionVoteCastPayload(payload);
+  if (payload.candidateIds) {
+    payload.candidateIds = [...payload.candidateIds];
+  }
 
   return createDomainEvent({
     eventId: buildInitiativeDecisionVoteCastEventId(input.voteId, input.voteVersion),

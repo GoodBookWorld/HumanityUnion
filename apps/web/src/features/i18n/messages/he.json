@@ -3865,6 +3865,31 @@
       "unavailable": "לא זמין באופן זמני"
     },
     "publicChoice": {
+      "votingMode": {
+        "label": "Voting Mode",
+        "single": "Select one candidate",
+        "multiple": "Select multiple candidates",
+        "legacy": "Support or oppose (legacy)",
+        "help": "Choose whether voters can select one or several candidates. This setting locks when you first publish.",
+        "locked": "Voting mode is locked after first publication."
+      },
+      "candidateBallot": {
+        "multipleInstructions": "אפשר לתמוך ביותר ממועמד אחד. לחיצה נוספת על כפתור התמיכה של מועמד תבטל את התמיכה רק בו.",
+        "support": "תמיכה",
+        "supportCandidate": "תמיכה ב־{name}",
+        "abstain": "הימנעות",
+        "singleAbstainHelp": "אפשר להימנע במקום לבחור מועמד. ההימנעות תחליף את הבחירה הנוכחית, אם קיימת.",
+        "multipleAbstainHelp": "אפשר להימנע במקום לתמוך במועמדים. ההימנעות תבטל את כל הבחירות הנוכחיות.",
+        "abstentionRecorded": "ההימנעות נרשמה.",
+        "ballotLoadFailed": "לא ניתן היה לטעון את ההצבעה שלך.",
+        "retryBallot": "טעינת ההצבעה מחדש",
+        "selectMultipleOnOverview": "כדי לתמוך במועמדים או לבטל תמיכה, יש לעבור ל<overviewLink>סקירה הכללית</overviewLink>.",
+        "totalSelections": "סך כל הבחירות במועמדים: {count, number}",
+        "percentageExplanation": "כל אחוז מחושב מכלל המצביעים, כולל מי שנמנעו. מכיוון שאפשר לתמוך ביותר ממועמד אחד, סכום האחוזים עשוי לעבור את 100%.",
+        "supportersCount": "{count, plural, one {תומך אחד} other {# תומכים}}",
+        "supportersMetricAria": "{count, plural, one {תומך אחד} other {# תומכים}}, {percent} מכלל המצביעים",
+        "candidateShareAria": "שיעור המצביעים שתמכו ב־{name}"
+      },
       "candidateIntake": {
         "addCandidate": "הוסף מועמד",
         "addCandidateCta": "+ הוסף מועמד",

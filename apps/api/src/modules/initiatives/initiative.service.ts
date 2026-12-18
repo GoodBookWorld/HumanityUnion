@@ -5,7 +5,6 @@ import {
   PUBLIC_CHOICE_ELECTION_ADMIN_BLOCKED_MUTATION_MESSAGE,
   isInitiativeAdministrativelyBlocked,
   resolveInitiativeLifecycleProfile,
-  resolvePublicChoiceBallotMode,
 } from "@hu/types";
 
 import type { RequestIdentity } from "./identity/request-identity.types.js";
@@ -38,6 +37,7 @@ import {
 } from "../community-intelligence/index.js";
 import { notifyInterestedParticipantsOfPublishedInitiative } from "../notifications/initiative-interest-match.service.js";
 import { deleteRemindersByRelatedEntity } from "../reminders/reminder.service.js";
+import { readInitiativeBallotMode, resolveInitiativeBallotModeUpdate } from "./initiative-ballot-mode.js";
 import {
   enrichInitiativeMetadataGeography,
   isWorldScopedInitiative,
@@ -171,6 +171,7 @@ function applyInitiativeContentUpdate(
 function buildMetadataPatch(
   initiative: Initiative,
   input: SaveInitiativeDraftInput,
+  ballotMode: Initiative["metadata"]["ballotMode"],
 ): Initiative["metadata"] {
   const content = applyInitiativeContentUpdate(initiative, input);
   const participationScope = content.participationScope ?? "community";
@@ -193,12 +194,7 @@ function buildMetadataPatch(
     activityArea: content.activityArea ?? initiative.metadata.activityArea,
     activityAreaOther: content.activityAreaOther,
     category: content.activityArea ?? initiative.metadata.activityArea,
-    ballotMode:
-      isPublicChoice
-        ? resolvePublicChoiceBallotMode(
-            input.ballotMode !== undefined ? input.ballotMode : initiative.metadata.ballotMode,
-          )
-        : undefined,
+    ballotMode,
     imageUrl: content.imageUrl,
     imageAltText: content.imageAltText,
     coverMedia: content.coverMedia,
@@ -318,6 +314,9 @@ export function createInitiativeDraft(
   identity: RequestIdentity,
   input: CreateInitiativeDraftInput,
 ): Initiative {
+  const lifecycleProfile = resolveInitiativeLifecycleProfile(input.lifecycleProfile);
+  const isPublicChoice = lifecycleProfile === "PUBLIC_CHOICE";
+  const ballotMode = readInitiativeBallotMode(input.ballotMode, { isPublicChoice });
   const now = new Date().toISOString();
   const initiativeId = `initiative-${Date.now()}`;
 
@@ -330,7 +329,7 @@ export function createInitiativeDraft(
     description: input.description,
     status: "draft",
     lifecyclePhase: "draft",
-    lifecycleProfile: resolveInitiativeLifecycleProfile(input.lifecycleProfile),
+    lifecycleProfile,
     visibility: {
       policy: "public",
     },
@@ -346,10 +345,7 @@ export function createInitiativeDraft(
       participationScope: input.participationScope ?? "community",
       activityArea: input.activityArea ?? "",
       activityAreaOther: input.activityAreaOther,
-      ballotMode:
-        resolveInitiativeLifecycleProfile(input.lifecycleProfile) === "PUBLIC_CHOICE"
-          ? resolvePublicChoiceBallotMode(input.ballotMode)
-          : undefined,
+      ballotMode: isPublicChoice ? ballotMode ?? "SELECT_ONE_CANDIDATE" : undefined,
       imageUrl: input.coverMedia
         ? input.coverMedia.type === "image"
           ? input.coverMedia.url
@@ -382,19 +378,13 @@ export function saveInitiativeDraftContent(
   initiative: Initiative,
   input: SaveInitiativeDraftInput,
 ): Initiative {
+  const ballotMode = resolveInitiativeBallotModeUpdate(initiative, input.ballotMode);
   assertDraftLifecycle(initiative);
-
-  if (
-    input.ballotMode !== undefined &&
-    resolveInitiativeLifecycleProfile(initiative.lifecycleProfile) !== "PUBLIC_CHOICE"
-  ) {
-    throw new Error("ballotMode is only valid for PUBLIC_CHOICE initiatives.");
-  }
 
   const updated = updateInitiative(initiative.initiativeId, {
     title: input.title,
     description: input.description,
-    metadata: buildMetadataPatch(initiative, input),
+    metadata: buildMetadataPatch(initiative, input, ballotMode),
     sourceReferences: input.clearSourceReferences ? null : undefined,
     timeline: [
       ...initiative.timeline,
@@ -428,21 +418,15 @@ export function updatePublishedInitiativeContent(
   initiative: Initiative,
   input: SaveInitiativeDraftInput,
 ): Initiative {
+  const ballotMode = resolveInitiativeBallotModeUpdate(initiative, input.ballotMode);
   assertEditablePublishedLifecycle(initiative);
-
-  if (
-    input.ballotMode !== undefined &&
-    resolveInitiativeLifecycleProfile(initiative.lifecycleProfile) !== "PUBLIC_CHOICE"
-  ) {
-    throw new Error("ballotMode is only valid for PUBLIC_CHOICE initiatives.");
-  }
 
   const content = applyInitiativeContentUpdate(initiative, input);
 
   const updated = updateInitiative(initiative.initiativeId, {
     title: content.title,
     description: content.description,
-    metadata: buildMetadataPatch(initiative, input),
+    metadata: buildMetadataPatch(initiative, input, ballotMode),
     timeline: [
       ...initiative.timeline,
       createTimelineEvent("initiative_updated", {
@@ -618,12 +602,13 @@ export function republishInitiativeContent(
   initiative: Initiative,
   input: SaveInitiativeDraftInput = {},
 ): Initiative {
+  const ballotMode = resolveInitiativeBallotModeUpdate(initiative, input.ballotMode);
   assertEditablePublishedLifecycle(initiative);
 
   const initiativeId = initiative.initiativeId;
   const previousCommunitySlug = initiative.metadata.communitySlug;
   const content = applyInitiativeContentUpdate(initiative, input);
-  const nextMetadata = buildMetadataPatch(initiative, input);
+  const nextMetadata = buildMetadataPatch(initiative, input, ballotMode);
   validateInitiativeForPublication({
     ...initiative,
     title: content.title ?? initiative.title,
@@ -753,6 +738,7 @@ export function updateManagedInitiative(
     case "projected":
       return updatePublishedInitiative(identity, initiativeId, input);
     case "archived":
+      resolveInitiativeBallotModeUpdate(initiative, input.ballotMode);
       throw new Error("Archived initiatives cannot be updated.");
     default:
       throw new Error("Initiative update is not allowed from the current lifecycle phase.");

@@ -207,7 +207,8 @@ describe("Public Choice Fix 07A — source contracts", () => {
       /PUBLIC_CHOICE candidate Select\/Recall does NOT require Participation Area/,
     );
     assert.match(service, /lifecycle === "PUBLIC_CHOICE"/);
-    assert.match(service, /return castPublicChoiceParticipantVote/);
+    assert.match(service, /return writeSingleChoiceVote[\s\S]*?castPublicChoiceParticipantVote/);
+    assert.match(service, /if \(isMultipleChoiceElection\(initiative\)\) \{\s*return castMultipleChoiceVote/);
     assert.match(service, /STANDARD ternary voting still uses evaluateVoteEligibility/);
     assert.match(service, /const eligibility = await evaluateVoteEligibility/);
     assert.match(

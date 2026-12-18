@@ -55,7 +55,7 @@ describe("Public Choice Fix 08B — blocked candidate UI", () => {
     assert.match(overview, /candidate\.isBlocked/);
     assert.match(overview, /pc-overview-vote-row--blocked/);
     assert.match(overview, /pc-overview-vote-row__blocked/);
-    assert.match(overview, /Boolean\(candidate\.isBlocked\)/);
+    assert.match(overview, /canToggle = ballotReady && !dimmed && \(selected \|\| !candidate\.isBlocked\)/);
     assert.match(overview, /pc-overview-vote-row__recall/);
   });
 

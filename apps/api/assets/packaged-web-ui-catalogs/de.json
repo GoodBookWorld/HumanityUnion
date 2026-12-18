@@ -3865,6 +3865,31 @@
       "unavailable": "Vorübergehend nicht verfügbar"
     },
     "publicChoice": {
+      "votingMode": {
+        "label": "Voting Mode",
+        "single": "Select one candidate",
+        "multiple": "Select multiple candidates",
+        "legacy": "Support or oppose (legacy)",
+        "help": "Choose whether voters can select one or several candidates. This setting locks when you first publish.",
+        "locked": "Voting mode is locked after first publication."
+      },
+      "candidateBallot": {
+        "multipleInstructions": "Sie können mehrere Kandidierende unterstützen. Wählen Sie bei einer Person erneut „Unterstützen“, um nur diese Auswahl zurückzunehmen.",
+        "support": "Unterstützen",
+        "supportCandidate": "{name} unterstützen",
+        "abstain": "Enthalten",
+        "singleAbstainHelp": "Enthalten Sie sich, statt eine Person auszuwählen. Eine bestehende Auswahl wird dadurch ersetzt.",
+        "multipleAbstainHelp": "Enthalten Sie sich, statt Kandidierende zu unterstützen. Dabei werden alle bisherigen Auswahlen aufgehoben.",
+        "abstentionRecorded": "Ihre Enthaltung wurde erfasst.",
+        "ballotLoadFailed": "Ihre Stimmabgabe konnte nicht geladen werden.",
+        "retryBallot": "Stimmabgabe neu laden",
+        "selectMultipleOnOverview": "Unter <overviewLink>Übersicht</overviewLink> können Sie Kandidierende unterstützen oder Ihre Unterstützung zurücknehmen.",
+        "totalSelections": "Auswahlen insgesamt: {count, number}",
+        "percentageExplanation": "Die Prozentsätze beziehen sich auf alle Abstimmenden, einschließlich derer, die sich enthalten haben. Da mehrere Kandidierende unterstützt werden können, kann die Summe über 100 % liegen.",
+        "supportersCount": "{count, plural, one {# unterstützende Person} other {# unterstützende Personen}}",
+        "supportersMetricAria": "{count, plural, one {# unterstützende Person} other {# unterstützende Personen}}, {percent} aller Abstimmenden",
+        "candidateShareAria": "Anteil aller Abstimmenden, die {name} unterstützt haben"
+      },
       "candidateIntake": {
         "addCandidate": "Einen Kandidaten hinzufügen",
         "addCandidateCta": "+ Kandidat hinzufügen",

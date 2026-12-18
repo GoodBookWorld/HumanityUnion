@@ -18,7 +18,7 @@ export type InitiativeDecisionVoteChoice = "support" | "do_not_support" | "absta
 /**
  * Active vote on an open Initiative Collective Decision.
  * Pack 02A — exactly one voter identity: participantId XOR visitorKey.
- * SELECT_ONE_CANDIDATE may set candidateId when choice === "candidate".
+ * Candidate ballots use candidateId (single) or candidateIds (multiple), never both.
  * voterCategory is a presentation/participation category, not a ballot choice.
  */
 export interface InitiativeDecisionVote {
@@ -31,6 +31,8 @@ export interface InitiativeDecisionVote {
   choice: InitiativeDecisionVoteChoiceExtended;
   /** Set when choice === "candidate" in SELECT_ONE_CANDIDATE mode. */
   candidateId?: PublicChoiceCandidateId;
+  /** Private, nonempty set when choice === "candidate" in SELECT_MULTIPLE_CANDIDATES mode. */
+  candidateIds?: PublicChoiceCandidateId[];
   /**
    * Public Choice presentation category — mutually exclusive.
    * Member must not also count as Participant.
@@ -42,7 +44,7 @@ export interface InitiativeDecisionVote {
   version: number;
 }
 
-/** Immutable audit record for each cast or vote change. */
+/** Private immutable audit record for each cast or vote change. */
 export interface InitiativeDecisionVoteHistoryEntry {
   historyId: InitiativeDecisionVoteHistoryId;
   voteId: InitiativeDecisionVoteId;
@@ -51,8 +53,11 @@ export interface InitiativeDecisionVoteHistoryEntry {
   visitorKey?: string;
   previousChoice?: InitiativeDecisionVoteChoiceExtended;
   previousCandidateId?: PublicChoiceCandidateId;
-  newChoice: InitiativeDecisionVoteChoiceExtended;
+  previousCandidateIds?: PublicChoiceCandidateId[];
+  /** null records withdrawal of the last selection, not an explicit abstention. */
+  newChoice: InitiativeDecisionVoteChoiceExtended | null;
   newCandidateId?: PublicChoiceCandidateId;
+  newCandidateIds?: PublicChoiceCandidateId[];
   changedAt: string;
   transparencyCohort: ParticipationTransparencyCohort;
   voterCategory?: PublicChoiceVoterCategory;
@@ -93,6 +98,12 @@ export interface InitiativeDecisionSelectOneAggregates {
   participationBreakdown: PublicChoiceVoterCategoryBreakdown;
 }
 
+export interface InitiativeDecisionSelectMultipleAggregates
+  extends Omit<InitiativeDecisionSelectOneAggregates, "ballotMode"> {
+  ballotMode: "SELECT_MULTIPLE_CANDIDATES";
+  totalCandidateSelections: number;
+}
+
 export interface InitiativeDecisionSupportOpposeAggregates {
   ballotMode: "SUPPORT_OPPOSE";
   total: InitiativeDecisionVoteChoiceCounts;
@@ -104,7 +115,8 @@ export interface InitiativeDecisionSupportOpposeAggregates {
 
 export type InitiativeDecisionBallotAggregates =
   | InitiativeDecisionSupportOpposeAggregates
-  | InitiativeDecisionSelectOneAggregates;
+  | InitiativeDecisionSelectOneAggregates
+  | InitiativeDecisionSelectMultipleAggregates;
 
 export function createEmptyInitiativeDecisionVoteChoiceCounts(): InitiativeDecisionVoteChoiceCounts {
   return {

@@ -3865,6 +3865,31 @@
       "unavailable": "Temporairement indisponible"
     },
     "publicChoice": {
+      "votingMode": {
+        "label": "Voting Mode",
+        "single": "Select one candidate",
+        "multiple": "Select multiple candidates",
+        "legacy": "Support or oppose (legacy)",
+        "help": "Choose whether voters can select one or several candidates. This setting locks when you first publish.",
+        "locked": "Voting mode is locked after first publication."
+      },
+      "candidateBallot": {
+        "multipleInstructions": "Vous pouvez soutenir plusieurs candidatures. Cliquez de nouveau sur « Soutenir » pour une candidature afin de retirer uniquement ce soutien.",
+        "support": "Soutenir",
+        "supportCandidate": "Soutenir {name}",
+        "abstain": "S’abstenir",
+        "singleAbstainHelp": "Enregistrez une abstention au lieu de choisir une candidature. Cela remplace votre choix actuel, le cas échéant.",
+        "multipleAbstainHelp": "Enregistrez une abstention au lieu de soutenir des candidatures. Cela efface tous vos choix actuels.",
+        "abstentionRecorded": "Votre abstention a été enregistrée.",
+        "ballotLoadFailed": "Impossible de charger votre bulletin.",
+        "retryBallot": "Recharger le bulletin",
+        "selectMultipleOnOverview": "Pour soutenir une candidature ou retirer votre soutien, accédez à la <overviewLink>Vue d’ensemble</overviewLink>.",
+        "totalSelections": "Nombre total de soutiens aux candidatures : {count, number}",
+        "percentageExplanation": "Chaque pourcentage est calculé sur l’ensemble des personnes qui ont voté, y compris celles qui se sont abstenues. Comme il est possible de soutenir plusieurs candidatures, le total des pourcentages peut dépasser 100 %.",
+        "supportersCount": "{count, plural, one {# personne en soutien} other {# personnes en soutien}}",
+        "supportersMetricAria": "{count, plural, one {# personne en soutien} other {# personnes en soutien}}, soit {percent} des personnes ayant voté",
+        "candidateShareAria": "Part des personnes ayant voté qui ont soutenu {name}"
+      },
       "candidateIntake": {
         "addCandidate": "Ajouter un candidat",
         "addCandidateCta": "+ Ajouter un candidat",

@@ -10,6 +10,7 @@ import { randomUUID } from "node:crypto";
 
 import type { Initiative, InitiativeCollectiveDecision, Member } from "@hu/types";
 import {
+  computePublicChoiceResultsExpireAt,
   INITIATIVE_ADMIN_BLOCKED_MUTATION_MESSAGE,
   PUBLIC_CHOICE_ELECTION_ADMIN_BLOCKED_MUTATION_MESSAGE,
   isInitiativeAdministrativelyBlocked,
@@ -39,6 +40,7 @@ import {
 } from "../../../src/modules/administration/admin-public-choice.service.js";
 import {
   createPublicChoiceCandidateForInitiative,
+  listPublicChoiceCandidatesForInitiative,
   PUBLIC_CHOICE_ELECTION_BLOCKED_INTERACTION_MESSAGE,
   updatePublicChoiceCandidateForInitiative,
 } from "../../../src/modules/public-choice-candidate/public-choice-candidate.service.js";
@@ -60,12 +62,27 @@ import {
   computePublicChoiceBallotAggregatesForDecision,
   recallInitiativeDecisionVote,
 } from "../../../src/modules/initiative-decision-vote/initiative-decision-vote.service.js";
-import { deleteVotesByDecisionIdForTests } from "../../../src/modules/initiative-decision-vote/initiative-decision-vote.store.js";
+import {
+  deleteVotesByDecisionIdForTests,
+  listVoteHistoryForDecision,
+  listVotesForDecision,
+  recallInitiativeDecisionVoteForVoter,
+} from "../../../src/modules/initiative-decision-vote/initiative-decision-vote.store.js";
 import {
   createDecision,
   getDecisionById,
   updateDecision,
 } from "../../../src/modules/initiative-collective-decision/initiative-collective-decision.store.js";
+import {
+  assertPublicProjectionHasNoPrivateVoteData,
+  toPublicInitiativeCollectiveDecisionListItem,
+  toPublicInitiativeCollectiveDecisionProjection,
+} from "../../../src/modules/initiative-collective-decision/public-initiative-collective-decision.projection.js";
+import {
+  ensurePublicChoiceResultsFrozenForClosedDecision,
+  purgeExpiredPublicChoiceElectionData,
+} from "../../../src/modules/public-choice-results-retention/public-choice-results-retention.service.js";
+import { findPublicChoiceResultsSnapshotByDecision } from "../../../src/modules/public-choice-results-retention/public-choice-results-snapshot.repository.js";
 import {
   deleteAuthUsersByEmailPrefix,
   insertAuthUser,
@@ -303,6 +320,157 @@ describe("Public Choice Fix 08C — list separation + STANDARD block", () => {
   });
 });
 
+describe("HU-PUBLIC-CHOICE-02C — multi-candidate admin, public and retained results", () => {
+  it("counts accepted blocked selections without exposing ballots, and prefers the frozen results until expiry", async () => {
+    const initiativeId = trackInitiative(`initiative-02c-multi-${testRunId}`);
+    const decisionId = trackDecision(`collective-decision-02c-multi-${testRunId}`);
+    const initiative = buildInitiative(initiativeId, "PUBLIC_CHOICE");
+    createInitiative({
+      ...initiative,
+      metadata: { ...initiative.metadata, ballotMode: "SELECT_MULTIPLE_CANDIDATES" },
+    });
+    const admin = await insertAccount("multi-results", "admin");
+    const primary = await createPublicChoiceCandidateForInitiative(steward, initiativeId, {
+      name: "Primary",
+    });
+    const alternate = await createPublicChoiceCandidateForInitiative(steward, initiativeId, {
+      name: "Alternate",
+    });
+    const zero = await createPublicChoiceCandidateForInitiative(steward, initiativeId, {
+      name: "No votes",
+    });
+    const opened = openDecision(initiativeId, decisionId);
+    const visitorKey = `visitor-02c-private-${testRunId}`;
+    for (const { candidateId } of [primary, alternate]) {
+      await castOrUpdateInitiativeDecisionVote(participant, decisionId, {
+        choice: "candidate",
+        candidateId,
+      });
+      await castOrUpdateVisitorInitiativeDecisionVote(visitorKey, decisionId, {
+        choice: "candidate",
+        candidateId,
+      });
+    }
+    await castOrUpdateVisitorInitiativeDecisionVote(`${visitorKey}-abstain`, decisionId, {
+      choice: "abstain",
+    });
+    const acceptedHistory = await listVoteHistoryForDecision(decisionId);
+    assert.equal(acceptedHistory.length, 5);
+    assert.equal((await listVotesForDecision(decisionId)).length, 3);
+
+    await blockAdminPublicChoiceCandidate({
+      actorUserId: admin.userId,
+      initiativeId,
+      candidateId: primary.candidateId,
+      reason: "Private moderation reason",
+    });
+    const publicRoster = await listPublicChoiceCandidatesForInitiative(initiativeId);
+    assert.ok(!publicRoster.some((candidate) => candidate.candidateId === primary.candidateId));
+    assert.deepEqual(await listVoteHistoryForDecision(decisionId), acceptedHistory);
+
+    const [listItem, detail] = await Promise.all([
+      toPublicInitiativeCollectiveDecisionListItem(opened),
+      toPublicInitiativeCollectiveDecisionProjection(opened),
+    ]);
+    const aggregates = detail.ballotAggregates;
+    assert.equal(detail.ballotMode, "SELECT_MULTIPLE_CANDIDATES");
+    assert.equal(aggregates?.ballotMode, "SELECT_MULTIPLE_CANDIDATES");
+    assert.equal(aggregates.totalEffectiveVoters, 3);
+    assert.equal(aggregates.totalCandidateSelections, 4);
+    assert.equal(aggregates.abstain, 1);
+    assert.deepEqual(aggregates.candidates.map(({ count, rank }) => [count, rank]), [
+      [2, 1],
+      [2, 1],
+      [0, 3],
+    ]);
+    assert.equal(aggregates.candidates.find((row) => row.candidateId === zero.candidateId)?.count, 0);
+    assert.equal(listItem.ballotMode, detail.ballotMode);
+    assert.deepEqual(listItem.ballotAggregates, aggregates);
+    assert.ok(assertPublicProjectionHasNoPrivateVoteData(listItem));
+    assert.ok(assertPublicProjectionHasNoPrivateVoteData(detail));
+    assert.ok(!JSON.stringify(detail).includes(visitorKey));
+    assert.ok(!JSON.stringify(detail).includes(participant.participantId));
+
+    const adminDetail = await getAdminPublicChoiceDetail({ actorUserId: admin.userId, initiativeId });
+    assert.deepEqual(adminDetail.resultSummary, {
+      ballotMode: "SELECT_MULTIPLE_CANDIDATES",
+      totalEffectiveVoters: 3,
+      totalCandidateSelections: 4,
+      supportCount: null,
+      oppositionCount: null,
+      abstainCount: 1,
+    });
+    const blocked = adminDetail.candidates.find((row) => row.candidateId === primary.candidateId);
+    assert.equal(blocked?.isBlocked, true);
+    assert.equal(blocked?.voteCount, 2);
+    const directory = await listAdminPublicChoiceElections({
+      actorUserId: admin.userId,
+      search: initiativeId,
+    });
+    assert.equal(directory.elections[0]?.effectiveVoterCount, 3);
+
+    const closedAt = new Date().toISOString();
+    const closed = updateDecision(decisionId, { status: "closed", closedAt });
+    assert.ok(closed);
+    const election = getInitiativeById(initiativeId)!;
+    const snapshot = await ensurePublicChoiceResultsFrozenForClosedDecision({
+      initiative: election,
+      decision: closed,
+    });
+    assert.ok(snapshot);
+    assert.equal(snapshot.ballotMode, "SELECT_MULTIPLE_CANDIDATES");
+    assert.equal(snapshot.totalEffectiveVoters, 3);
+    assert.equal(snapshot.expiresAt, computePublicChoiceResultsExpireAt(closedAt));
+    assert.deepEqual(snapshot.ballotAggregates, aggregates);
+    const snapshotJson = JSON.stringify(snapshot);
+    assert.doesNotMatch(
+      snapshotJson,
+      /visitorKey|voteId|participantId|candidateIds|Private moderation reason/,
+    );
+    assert.ok(!snapshotJson.includes(visitorKey));
+
+    // Simulate a missing live row inside the retention window; closed results stay frozen.
+    assert.equal(await recallInitiativeDecisionVoteForVoter({ decisionId, visitorKey }), true);
+    const closedProjection = await toPublicInitiativeCollectiveDecisionProjection(closed);
+    assert.deepEqual(closedProjection.ballotAggregates, aggregates);
+    assert.equal(closedProjection.resultsRetention?.downloadAvailable, true);
+    const again = await ensurePublicChoiceResultsFrozenForClosedDecision({
+      initiative: election,
+      decision: closed,
+    });
+    assert.deepEqual(again?.ballotAggregates, aggregates);
+    assert.equal(again?.frozenAt, snapshot.frozenAt);
+
+    // The policy hides results even when temporary documents have not been physically removed.
+    const expiredPolicy = await toPublicInitiativeCollectiveDecisionProjection({
+      ...closed,
+      closedAt: new Date(Date.now() - 73 * 60 * 60 * 1000).toISOString(),
+    });
+    assert.equal(expiredPolicy.ballotMode, "SELECT_MULTIPLE_CANDIDATES");
+    assert.equal(expiredPolicy.resultsRetention?.status, "results_expired");
+    assert.equal(expiredPolicy.resultsRetention?.downloadAvailable, false);
+    assert.equal(expiredPolicy.ballotAggregates, undefined);
+    assert.ok(await findPublicChoiceResultsSnapshotByDecision(decisionId));
+
+    assert.deepEqual(
+      await purgeExpiredPublicChoiceElectionData({
+        initiative: getInitiativeById(initiativeId)!,
+        decisionId,
+        nowIso: snapshot.expiresAt,
+      }),
+      { purged: true },
+    );
+    assert.equal(await findPublicChoiceResultsSnapshotByDecision(decisionId), null);
+    assert.equal(await getPublicChoiceCandidateById(primary.candidateId), null);
+    assert.deepEqual(await listVotesForDecision(decisionId), []);
+    assert.deepEqual(await listVoteHistoryForDecision(decisionId), []);
+    assert.equal(
+      (await toPublicInitiativeCollectiveDecisionListItem(closed)).ballotAggregates,
+      undefined,
+    );
+  });
+});
+
 describe("Public Choice Fix 08C — election block + candidate admin", () => {
   it("election freeze, hierarchy, admin edit, counts, closed stays closed", async () => {
     const admin = await insertAccount("pc-admin", "admin");
@@ -448,7 +616,7 @@ describe("Public Choice Fix 08C — election block + candidate admin", () => {
     const routes = readRepo(
       "apps/api/src/modules/administration/admin-public-choice.routes.ts",
     );
-    assert.match(overview, /This election has been blocked by an administrator/);
+    assert.match(overview, /publicChoice\.candidateIntake\.electionBlocked/);
     assert.match(routes, /adminPublicChoiceRouter/);
     assert.match(routes, /candidates\/:candidateId\/block/);
     assert.match(process.env[TEST_DATABASE_ENV_VAR] ?? "", /^hu_test_/);

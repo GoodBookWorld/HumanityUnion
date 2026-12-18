@@ -596,9 +596,11 @@ export interface AdminPublicChoiceDetail {
   readonly resultSummary: {
     readonly ballotMode: string;
     readonly totalEffectiveVoters: number | null;
-    /** Present only for support/oppose ballots whose aggregates were read. */
+    /** Support/oppose counts are null for candidate ballots. */
     readonly supportCount: number | null;
     readonly oppositionCount: number | null;
     readonly abstainCount: number | null;
+    /** Present only for multi-candidate ballots whose aggregates were read. */
+    readonly totalCandidateSelections?: number;
   };
 }

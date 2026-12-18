@@ -25,6 +25,10 @@ import {
   INITIATIVE_ACTIVITY_AREA_OPTIONS,
   INITIATIVE_ACTIVITY_AREA_OTHER,
 } from "../initiative-activity-areas";
+import {
+  isSelectableInitiativeBallotMode,
+  type SelectableInitiativeBallotMode,
+} from "../initiative-voting-mode";
 import { useTranslations } from "next-intl";
 
 import {
@@ -38,6 +42,7 @@ import {
 import { resolveActivityAreaDisplayLabel } from "../../public-initiative-experience/initiative-experience-i18n";
 import { InitiativeCoverMediaField } from "../../media-upload/components/InitiativeCoverMediaField";
 import { InitiativeNewsSourcePanel } from "./InitiativeNewsSourcePanel";
+import { InitiativeVotingModeField } from "./InitiativeVotingModeField";
 
 import "./initiative-form-fields.css";
 
@@ -57,7 +62,7 @@ export interface InitiativeFormValues {
   imageAltText?: string;
   startDate?: string;
   completionDate?: string;
-  /** Pack 02A — PUBLIC_CHOICE only; ignored for STANDARD. */
+  /** PUBLIC_CHOICE only; may hold a readable legacy mode. */
   ballotMode?: PublicChoiceBallotMode;
 }
 
@@ -66,6 +71,7 @@ interface InitiativeFormFieldsProps {
   onChange: (patch: Partial<InitiativeFormValues>) => void;
   /** Public Choice Experience Pack 01 — profile-aware labels/validation presentation. */
   lifecycleProfile?: InitiativeLifecycleProfile | string | null;
+  canEditVotingMode?: boolean;
   initiativeId?: string;
   onImageUpload: (file: File) => Promise<string>;
   onVideoLinkSubmit: (url: string) => Promise<InitiativeCoverMedia>;
@@ -78,6 +84,7 @@ export function InitiativeFormFields({
   values,
   onChange,
   lifecycleProfile,
+  canEditVotingMode = false,
   initiativeId: _initiativeId,
   onImageUpload,
   onVideoLinkSubmit,
@@ -111,9 +118,15 @@ export function InitiativeFormFields({
       </label>
 
       {presentation.isPublicChoice ? (
-        <p className="initiative-form-fields__helper" role="status">
-          {t("manage.fields.electionCreateHelper")}
-        </p>
+        <>
+          <p className="initiative-form-fields__helper" role="status">
+            {t("manage.fields.electionCreateHelper")}
+          </p>
+          <InitiativeVotingModeField
+            mode={values.ballotMode}
+            onChange={canEditVotingMode ? (ballotMode) => onChange({ ballotMode }) : undefined}
+          />
+        </>
       ) : null}
 
       <label className="initiative-form-fields__field">
@@ -339,7 +352,7 @@ export function buildInitiativeFormValuesFromMetadata(
 
 export function initiativeFormValuesToSaveInput(
   values: InitiativeFormValues,
-  options?: { isPublicChoice?: boolean; countryRequiredMessage?: string },
+  options?: { isPublicChoice?: boolean; countryRequiredMessage?: string; canEditVotingMode?: boolean },
 ): {
   communityAssociation: string | undefined;
   activityArea: string;
@@ -354,7 +367,7 @@ export function initiativeFormValuesToSaveInput(
   imageAltText: string | undefined;
   startDate: string | undefined;
   completionDate: string | undefined;
-  ballotMode: PublicChoiceBallotMode | undefined;
+  ballotMode?: SelectableInitiativeBallotMode;
 } {
   if (
     options?.isPublicChoice &&
@@ -380,6 +393,11 @@ export function initiativeFormValuesToSaveInput(
     imageAltText: values.imageAltText || undefined,
     startDate: values.startDate || undefined,
     completionDate: values.completionDate || undefined,
-    ballotMode: options?.isPublicChoice ? ("SELECT_ONE_CANDIDATE" as const) : undefined,
+    ...(options?.isPublicChoice &&
+      options.canEditVotingMode &&
+      values.ballotMode &&
+      isSelectableInitiativeBallotMode(values.ballotMode)
+      ? { ballotMode: values.ballotMode }
+      : {}),
   };
 }

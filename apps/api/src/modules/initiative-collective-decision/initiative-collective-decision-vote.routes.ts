@@ -17,6 +17,8 @@ import {
   getVisitorInitiativeDecisionVote,
   recallInitiativeDecisionVote,
   recallVisitorInitiativeDecisionVote,
+  removeInitiativeDecisionVoteCandidate,
+  removeVisitorInitiativeDecisionVoteCandidate,
 } from "../initiative-decision-vote/initiative-decision-vote.service.js";
 import { validateCastInitiativeDecisionVoteInput } from "../initiative-decision-vote/initiative-decision-vote.validators.js";
 
@@ -118,6 +120,7 @@ initiativeCollectiveDecisionVoteRouter.post(
   "/:decisionId/vote",
   optionalAuthenticationMiddleware,
   async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
     try {
       const input = validateCastInitiativeDecisionVoteInput(req.body);
 
@@ -144,6 +147,7 @@ initiativeCollectiveDecisionVoteRouter.get(
   "/:decisionId/my-vote",
   optionalAuthenticationMiddleware,
   async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
     try {
       if (req.auth?.id) {
         const identity = await resolveRequestIdentity(req);
@@ -181,6 +185,7 @@ initiativeCollectiveDecisionVoteRouter.delete(
   "/:decisionId/vote",
   optionalAuthenticationMiddleware,
   async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
     try {
       if (req.auth?.id) {
         const identity = await resolveRequestIdentity(req);
@@ -197,11 +202,37 @@ initiativeCollectiveDecisionVoteRouter.delete(
   },
 );
 
+/** Withdraw one selection, returning only this voter's remaining effective ballot. */
+initiativeCollectiveDecisionVoteRouter.delete(
+  "/:decisionId/vote/candidates/:candidateId",
+  optionalAuthenticationMiddleware,
+  async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    try {
+      const { candidateId: routeCandidateId } = req.params;
+      const candidateId = Array.isArray(routeCandidateId)
+        ? (routeCandidateId[0] ?? "")
+        : (routeCandidateId ?? "");
+      const vote = req.auth?.id
+        ? await removeInitiativeDecisionVoteCandidate(
+            await resolveRequestIdentity(req), getDecisionId(req), candidateId,
+          )
+        : await removeVisitorInitiativeDecisionVoteCandidate(
+            resolveVisitorKey(req), getDecisionId(req), candidateId,
+          );
+      res.json(createSuccessResponse(toClientVoteProjection(vote), "Vote updated."));
+    } catch (error) {
+      handleServiceError(res, error);
+    }
+  },
+);
+
 /** Authenticated workspace write gate — same cast, for clients that require the gate. */
 initiativeCollectiveDecisionVoteRouter.post(
   "/:decisionId/vote/authenticated",
   ...authenticatedWorkspaceWriteMiddleware,
   async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
     try {
       const identity = await resolveRequestIdentity(req);
       const input = validateCastInitiativeDecisionVoteInput(req.body);

@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
-import { useTranslations } from "next-intl";
+import React, { type ReactNode } from "react";
+import { useFormatter, useTranslations } from "next-intl";
 
 import { useBrandSiteName } from "../../brand-localization/useLocalizedBrand";
 
@@ -12,6 +12,7 @@ import type {
 } from "@hu/types";
 
 import { resolveMediaUrl } from "../../media-upload/media-url";
+import type { CandidateElectionAggregates } from "../public-choice-election-result-surface";
 
 import "../../public-initiative-experience/public-initiative-experience.css";
 
@@ -62,7 +63,7 @@ function ParticipationBreakdown({
 export interface PublicChoiceElectionResultsBoardProps {
   initiativeId: string;
   candidates: PublicChoiceCandidatePublicProjection[];
-  aggregates: InitiativeDecisionSelectOneAggregates;
+  aggregates: CandidateElectionAggregates;
   resultsLabel: string;
   votingOpen: boolean;
   /** Localized voting-status display label (canonical code resolved by caller). */
@@ -77,7 +78,7 @@ export interface PublicChoiceElectionResultsBoardProps {
 }
 
 /**
- * Pack 04 — shared SELECT_ONE ranking / progress / participation / disclaimer.
+ * Shared candidate ranking / progress / participation / disclaimer.
  * Canonical aggregate order (already ranked). Used by Election page and CD results.
  */
 export function PublicChoiceElectionResultsBoard({
@@ -95,6 +96,15 @@ export function PublicChoiceElectionResultsBoard({
   showDisclaimer = true,
 }: PublicChoiceElectionResultsBoardProps) {
   const t = useTranslations("initiativeExperience");
+  const format = useFormatter();
+  const multiple = aggregates.ballotMode === "SELECT_MULTIPLE_CANDIDATES";
+  const formatVoteShare = (value: number) => multiple
+    ? format.number(value / 100, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 })
+    : formatPercent(value);
+  const candidateCountLabel = (count: number) => t(
+    multiple ? "publicChoice.candidateBallot.supportersCount" : "publicChoice.results.votesCount",
+    { count },
+  );
   const siteName = useBrandSiteName();
   const byId = new Map(candidates.map((candidate) => [candidate.candidateId, candidate]));
   const rankedIds = new Set(aggregates.candidates.map((item) => item.candidateId));
@@ -144,6 +154,16 @@ export function PublicChoiceElectionResultsBoard({
           count: () => <strong>{aggregates.totalEffectiveVoters}</strong>,
         })}
       </p>
+      {multiple ? (
+        <>
+          <p className="pie-election-results__total">
+            {t("publicChoice.candidateBallot.totalSelections", {
+              count: aggregates.totalCandidateSelections,
+            })}
+          </p>
+          <p>{t("publicChoice.candidateBallot.percentageExplanation")}</p>
+        </>
+      ) : null}
 
       {candidates.length === 0 ? (
         <p className="pie-election-results__empty" role="status">
@@ -157,7 +177,7 @@ export function PublicChoiceElectionResultsBoard({
           const photo = resolveMediaUrl(candidate?.photoUrl);
           const barWidth = Math.max(0, Math.min(100, tally.percentage));
           const displayName = candidate?.name ?? candidateFallback;
-          const percentLabel = formatPercent(tally.percentage);
+          const percentLabel = formatVoteShare(tally.percentage);
 
           return (
             <li key={tally.candidateId} className="pie-election-results__row">
@@ -199,13 +219,14 @@ export function PublicChoiceElectionResultsBoard({
               </div>
               <div
                 className="pie-election-results__metrics"
-                aria-label={t("publicChoice.results.votesMetricAria", {
+                aria-label={t(multiple ? "publicChoice.candidateBallot.supportersMetricAria"
+                  : "publicChoice.results.votesMetricAria", {
                   count: tally.count,
                   percent: percentLabel,
                 })}
               >
                 <div className="pie-election-results__count">
-                  {t("publicChoice.results.votesCount", { count: tally.count })}
+                  {candidateCountLabel(tally.count)}
                 </div>
                 <div className="pie-election-results__percent">{percentLabel}</div>
                 <div
@@ -214,7 +235,8 @@ export function PublicChoiceElectionResultsBoard({
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-valuenow={Number(tally.percentage.toFixed(1))}
-                  aria-label={t("publicChoice.results.voteShareAria", { name: displayName })}
+                  aria-label={t(multiple ? "publicChoice.candidateBallot.candidateShareAria"
+                    : "publicChoice.results.voteShareAria", { name: displayName })}
                 >
                   <span style={{ width: `${barWidth}%` }} />
                 </div>
@@ -255,9 +277,9 @@ export function PublicChoiceElectionResultsBoard({
               </div>
               <div className="pie-election-results__metrics">
                 <div className="pie-election-results__count">
-                  {t("publicChoice.results.votesCount", { count: 0 })}
+                  {candidateCountLabel(0)}
                 </div>
-                <div className="pie-election-results__percent">0.0%</div>
+                <div className="pie-election-results__percent">{formatVoteShare(0)}</div>
                 <div className="pie-election-results__bar" role="presentation" aria-hidden>
                   <span style={{ width: "0%" }} />
                 </div>
@@ -270,7 +292,7 @@ export function PublicChoiceElectionResultsBoard({
       <div className="pie-election-results__abstain">
         <strong>{t("publicChoice.results.abstain")}</strong>
         <span>{t("publicChoice.results.votesCount", { count: aggregates.abstain })}</span>
-        <span>{formatPercent(aggregates.abstainPercentage)}</span>
+        <span>{formatVoteShare(aggregates.abstainPercentage)}</span>
       </div>
 
       <ParticipationBreakdown breakdown={aggregates.participationBreakdown} />

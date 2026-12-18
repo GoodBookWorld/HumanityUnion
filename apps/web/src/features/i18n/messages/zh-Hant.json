@@ -4029,6 +4029,14 @@
       "resolvingApproximateLocation": "正在解析近似位置…"
     },
     "publicChoice": {
+      "votingMode": {
+        "label": "投票模式",
+        "single": "選擇一位候選人",
+        "multiple": "選擇多位候選人",
+        "legacy": "支持或反對（舊版模式）",
+        "help": "設定投票者可以選擇一位或多位候選人。首次發布後，此設定即無法變更。",
+        "locked": "首次發布後，投票模式即無法變更。"
+      },
       "statuses": {
         "NOT_STARTED": "尚未開始",
         "OPEN": "進行中",
@@ -4082,6 +4090,23 @@
         "loading": "正在載入選舉結果…",
         "loadFailed": "無法載入選舉結果。",
         "emptyPending": "選舉選票發布後才會顯示結果。"
+      },
+      "candidateBallot": {
+        "multipleInstructions": "您可以支持多位候選人。再次按下某位候選人的「支持」按鈕，只會撤回對該候選人的支持。",
+        "support": "支持",
+        "supportCandidate": "支持 {name}",
+        "abstain": "棄權",
+        "singleAbstainHelp": "您可登記棄權，而不選擇候選人。棄權會取代目前的選擇。",
+        "multipleAbstainHelp": "您可登記棄權，而不支持任何候選人。棄權會清除您目前的所有選擇。",
+        "abstentionRecorded": "已記錄棄權。",
+        "ballotLoadFailed": "無法載入您的選票。",
+        "retryBallot": "重新載入選票",
+        "selectMultipleOnOverview": "如要支持候選人或撤回支持，請前往<overviewLink>總覽</overviewLink>。",
+        "totalSelections": "候選人獲選總次數：{count, number}",
+        "percentageExplanation": "各百分比均以全體投票者為分母，包括棄權者。每人可支持多位候選人，因此百分比加總可能超過 100%。",
+        "supportersCount": "{count, number} 位支持者",
+        "supportersMetricAria": "{count, number} 位支持者，佔全體投票者的 {percent}",
+        "candidateShareAria": "全體投票者中支持 {name} 的比例"
       },
       "candidateIntake": {
         "title": "候選人",

@@ -5,7 +5,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 
 import type {
-  InitiativeDecisionBallotAggregates,
   InitiativeLifecycleProfile,
   PublicChoiceBallotMode,
   PublicChoiceCandidatePublicProjection,
@@ -14,13 +13,16 @@ import type {
 } from "@hu/types";
 import { INITIATIVE_PLP_ENTITY_TYPE } from "@hu/types";
 import {
+  isPublicChoiceCandidateElectionBallot,
   resolveInitiativeLifecycleProfile,
-  resolvePublicChoiceBallotMode,
   resolvePublicChoiceElectionVotingStatus,
 } from "@hu/types";
 
 import { resolveMediaUrl } from "../../media-upload/media-url";
-import { loadPublicChoiceElectionResultSurface } from "../../public-choice-candidate/public-choice-election-result-surface";
+import {
+  loadPublicChoiceElectionResultSurface,
+  type CandidateElectionAggregates,
+} from "../../public-choice-candidate/public-choice-election-result-surface";
 import { usePublicChoiceElectionRefresh } from "../../public-choice-candidate/public-choice-election-refresh";
 import {
   MediaSemanticNode,
@@ -31,14 +33,11 @@ interface PublicChoiceElectionSidebarWidgetProps {
   lifecycleProfile?: InitiativeLifecycleProfile | string | null;
 }
 
-function sortSelectOneCandidates(
+function sortRankedCandidates(
   candidates: PublicChoiceCandidatePublicProjection[],
-  aggregates: InitiativeDecisionBallotAggregates | undefined,
+  aggregates: CandidateElectionAggregates | undefined,
 ): Array<PublicChoiceCandidatePublicProjection & { votes: number }> {
-  const tallies =
-    aggregates?.ballotMode === "SELECT_ONE_CANDIDATE"
-      ? new Map(aggregates.candidates.map((item) => [item.candidateId, item.count]))
-      : new Map<string, number>();
+  const tallies = new Map(aggregates?.candidates.map((item) => [item.candidateId, item.count]));
 
   return [...candidates]
     .map((candidate) => ({
@@ -70,8 +69,9 @@ export function PublicChoiceElectionSidebarWidget({
   const [decision, setDecision] = useState<PublicInitiativeCollectiveDecisionProjection | null>(
     null,
   );
-  const [selectOneAggregates, setSelectOneAggregates] = useState<
-    InitiativeDecisionBallotAggregates | undefined
+  const [ballotMode, setBallotMode] = useState<PublicChoiceBallotMode>("SELECT_ONE_CANDIDATE");
+  const [candidateAggregates, setCandidateAggregates] = useState<
+    CandidateElectionAggregates | undefined
   >(undefined);
   const loadGenerationRef = useRef(0);
   const hasSurfaceRef = useRef(false);
@@ -90,7 +90,8 @@ export function PublicChoiceElectionSidebarWidget({
       setInitiative(surface.initiative);
       setCandidates(surface.candidates);
       setDecision(surface.decision);
-      setSelectOneAggregates(surface.selectOneAggregates);
+      setBallotMode(surface.ballotMode);
+      setCandidateAggregates(surface.candidateAggregates);
       hasSurfaceRef.current = true;
     } catch {
       if (generation !== loadGenerationRef.current) {
@@ -101,7 +102,7 @@ export function PublicChoiceElectionSidebarWidget({
         setInitiative(null);
         setCandidates([]);
         setDecision(null);
-        setSelectOneAggregates(undefined);
+        setCandidateAggregates(undefined);
       }
     }
   }, [initiativeId, isPublicChoice]);
@@ -112,9 +113,7 @@ export function PublicChoiceElectionSidebarWidget({
 
   usePublicChoiceElectionRefresh(initiativeId, reload);
 
-  const ballotMode: PublicChoiceBallotMode = resolvePublicChoiceBallotMode(
-    decision?.ballotMode ?? initiative?.metadata.ballotMode,
-  );
+  const candidateElection = isPublicChoiceCandidateElectionBallot(ballotMode);
 
   const electionName =
     initiative?.metadata.communityAssociation?.trim() ||
@@ -126,13 +125,14 @@ export function PublicChoiceElectionSidebarWidget({
     openedAt: decision?.openedAt,
     closesAt: decision?.closesAt,
     closedAt: decision?.closedAt,
-    resultsExpiredAt: decision?.resultsRetention?.resultsExpiredAt,
+    resultsExpiredAt: decision?.resultsRetention?.resultsExpiredAt ||
+      initiative?.metadata.publicChoiceResultsExpiredAt,
     resultsRetentionStatus: decision?.resultsRetention?.status,
   });
   const votingOpen = votingStatus === "OPEN";
   const ranked = useMemo(
-    () => sortSelectOneCandidates(candidates, selectOneAggregates),
-    [candidates, selectOneAggregates],
+    () => sortRankedCandidates(candidates, candidateAggregates),
+    [candidates, candidateAggregates],
   );
 
   // Fix 07C — still render when initiative GET soft-fails if candidates/results loaded.
@@ -140,12 +140,12 @@ export function PublicChoiceElectionSidebarWidget({
     return null;
   }
 
-  const aggregates = selectOneAggregates ?? decision?.ballotAggregates;
+  const aggregates = decision?.ballotAggregates;
 
   return (
     <section className="pie-election" aria-labelledby="pie-election-title">
       <h2 id="pie-election-title" className="pie-election__title">
-        {ballotMode === "SELECT_ONE_CANDIDATE"
+        {candidateElection
           ? t("sidebar.election.candidates")
           : t("sidebar.election.election")}
       </h2>
@@ -167,7 +167,11 @@ export function PublicChoiceElectionSidebarWidget({
         </Link>
       </p>
 
-      {ballotMode === "SELECT_ONE_CANDIDATE" ? (
+      {candidateElection && votingStatus === "EXPIRED" ? (
+        <p className="pie-election__status" role="status">
+          {t("publicChoice.election.resultsExpiredTitle")}
+        </p>
+      ) : candidateElection ? (
         <>
           {votingOpen ? (
             <p className="pie-election__status" role="status">
@@ -176,6 +180,13 @@ export function PublicChoiceElectionSidebarWidget({
           ) : decision?.status === "closed" ? (
             <p className="pie-election__status" role="status">
               {t("sidebar.election.finalResults")}
+            </p>
+          ) : null}
+          {candidateAggregates?.ballotMode === "SELECT_MULTIPLE_CANDIDATES" ? (
+            <p className="pie-election__status">
+              {t("publicChoice.candidateBallot.totalSelections", {
+                count: candidateAggregates.totalCandidateSelections,
+              })}
             </p>
           ) : null}
           {ranked.length === 0 ? (
@@ -199,6 +210,11 @@ export function PublicChoiceElectionSidebarWidget({
               })}
             </ol>
           )}
+          {candidateAggregates?.ballotMode === "SELECT_MULTIPLE_CANDIDATES" ? (
+            <p className="pie-election__status">
+              {t("sidebar.election.abstain")}: {candidateAggregates.abstain}
+            </p>
+          ) : null}
         </>
       ) : (
         <ul

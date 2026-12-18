@@ -157,14 +157,15 @@ export async function findInitiativeDecisionVoteByDecisionAndVisitor(
 export async function countInitiativeDecisionVotesForCandidate(
   initiativeId: string,
   candidateId: string,
+  options: RepositorySessionOptions = {},
 ): Promise<number> {
   await ensureInitiativeDecisionVoteMongoReady();
 
   return votesCollection().countDocuments({
     initiativeId,
     choice: "candidate",
-    candidateId,
-  });
+    $or: [{ candidateId }, { candidateIds: candidateId }],
+  }, { session: options.session });
 }
 
 export async function listInitiativeDecisionVotesByDecision(
@@ -198,11 +199,14 @@ export async function listInitiativeDecisionVotesByParticipant(
 /** Pack 04 — remove one effective vote (Recall). Exact voteId only. */
 export async function deleteInitiativeDecisionVoteById(
   voteId: string,
-  options: RepositorySessionOptions = {},
+  options: RepositorySessionOptions & { expectedVersion?: number } = {},
 ): Promise<boolean> {
   await ensureInitiativeDecisionVoteMongoReady();
 
-  const result = await votesCollection().deleteOne({ voteId }, { session: options.session });
+  const result = await votesCollection().deleteOne(
+    options.expectedVersion === undefined ? { voteId } : { voteId, version: options.expectedVersion },
+    { session: options.session },
+  );
   return (result.deletedCount ?? 0) > 0;
 }
 
@@ -233,6 +237,7 @@ export async function updateInitiativeDecisionVoteChoice(
     expectedVersion: number;
     choice: InitiativeDecisionVoteChoiceExtended;
     candidateId?: string | null;
+    candidateIds?: string[];
     voterCategory?: PublicChoiceVoterCategory;
     transparencyCohort: InitiativeDecisionVoteMongoRecord["transparencyCohort"];
     updatedAt: string;
@@ -253,11 +258,16 @@ export async function updateInitiativeDecisionVoteChoice(
       setFields.voterCategory = params.voterCategory;
     }
 
-    const unsetFields: Record<string, "" > = {};
+    const unsetFields: Record<string, ""> = {};
     if (params.candidateId === null || params.candidateId === undefined) {
       unsetFields.candidateId = "";
     } else {
       setFields.candidateId = params.candidateId;
+    }
+    if (params.candidateIds === undefined) {
+      unsetFields.candidateIds = "";
+    } else {
+      setFields.candidateIds = params.candidateIds;
     }
 
     const update: Record<string, unknown> = { $set: setFields };
@@ -321,6 +331,19 @@ export async function listInitiativeDecisionVoteHistoryByParticipant(
     .toArray();
 
   return documents.map((document) => fromInitiativeDecisionVoteHistoryMongoDocument(document));
+}
+
+/** Indexed per-ballot read for allocating monotonic versions after deletion. */
+export async function listInitiativeDecisionVoteHistoryIdsByVoteId(
+  voteId: string,
+  options: RepositorySessionOptions = {},
+): Promise<string[]> {
+  await ensureInitiativeDecisionVoteMongoReady();
+  const documents = await historyCollection().find(
+    { voteId },
+    { session: options.session, projection: { _id: 0, historyId: 1 } },
+  ).toArray();
+  return documents.map((document) => document.historyId);
 }
 
 /** Global scan preserving the pre-existing `listAllVoteHistory()` capability. */

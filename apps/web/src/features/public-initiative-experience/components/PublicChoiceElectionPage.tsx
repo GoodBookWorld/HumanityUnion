@@ -7,7 +7,6 @@ import { useLocale, useTranslations } from "next-intl";
 import { useBrandSiteName } from "../../brand-localization/useLocalizedBrand";
 
 import type {
-  InitiativeDecisionSelectOneAggregates,
   InitiativeDecisionSupportOpposeAggregates,
   PublicChoiceBallotMode,
   PublicChoiceCandidatePublicProjection,
@@ -15,6 +14,7 @@ import type {
   PublicInitiativeProjection,
 } from "@hu/types";
 import {
+  isPublicChoiceCandidateElectionBallot,
   resolvePublicChoiceBallotMode,
   resolvePublicChoiceElectionVotingStatus,
 } from "@hu/types";
@@ -28,6 +28,7 @@ import { PublicChoiceElectionResultsBoard } from "../../public-choice-candidate/
 import {
   createZeroSelectOneAggregates,
   loadPublicChoiceElectionResultSurface,
+  type CandidateElectionAggregates,
 } from "../../public-choice-candidate/public-choice-election-result-surface";
 import { usePublicChoiceElectionRefresh } from "../../public-choice-candidate/public-choice-election-refresh";
 import { downloadPublicChoiceResultsPdf } from "../../public-choice-results-retention/api";
@@ -177,8 +178,9 @@ export function PublicChoiceElectionPage({ initiativeId }: { initiativeId: strin
   const [decision, setDecision] = useState<PublicInitiativeCollectiveDecisionProjection | null>(
     null,
   );
-  const [selectOneAggregates, setSelectOneAggregates] =
-    useState<InitiativeDecisionSelectOneAggregates>(() => createZeroSelectOneAggregates([]));
+  const [candidateAggregates, setCandidateAggregates] =
+    useState<CandidateElectionAggregates>(() => createZeroSelectOneAggregates([]));
+  const [ballotMode, setBallotMode] = useState<PublicChoiceBallotMode>("SELECT_ONE_CANDIDATE");
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [downloadBusy, setDownloadBusy] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
@@ -195,7 +197,8 @@ export function PublicChoiceElectionPage({ initiativeId }: { initiativeId: strin
       setInitiative(surface.initiative);
       setCandidates(surface.candidates);
       setDecision(surface.decision);
-      setSelectOneAggregates(surface.selectOneAggregates);
+      setCandidateAggregates(surface.candidateAggregates);
+      setBallotMode(surface.ballotMode);
       setLoadState(
         surface.initiative || surface.candidates.length > 0 || surface.decision
           ? "ready"
@@ -225,9 +228,14 @@ export function PublicChoiceElectionPage({ initiativeId }: { initiativeId: strin
     },
   });
 
-  const ballotMode: PublicChoiceBallotMode = resolvePublicChoiceBallotMode(
-    decision?.ballotMode ?? initiative?.metadata.ballotMode,
+  const candidateElection = isPublicChoiceCandidateElectionBallot(ballotMode);
+  const configuredMode = resolvePublicChoiceBallotMode(
+    initiative?.metadata.ballotMode ?? ballotMode,
   );
+  const votingModeLabel = isPublicChoiceCandidateElectionBallot(configuredMode) ? (
+    <>{t("publicChoice.votingMode.label")}: {t(configuredMode === "SELECT_MULTIPLE_CANDIDATES"
+      ? "publicChoice.votingMode.multiple" : "publicChoice.votingMode.single")}</>
+  ) : null;
 
   const votingStatus = resolvePublicChoiceElectionVotingStatus({
     decisionStatus: decision?.status,
@@ -258,8 +266,8 @@ export function PublicChoiceElectionPage({ initiativeId }: { initiativeId: strin
     Boolean(decision?.resultsRetention?.downloadAvailable) && !resultsExpired;
 
   const totalVoters =
-    ballotMode === "SELECT_ONE_CANDIDATE"
-      ? selectOneAggregates.totalEffectiveVoters
+    candidateElection
+      ? candidateAggregates.totalEffectiveVoters
       : decision?.ballotAggregates?.ballotMode === "SUPPORT_OPPOSE"
         ? decision.ballotAggregates.total.totalVotes
         : (decision?.statistics.totalVotesCast ?? 0);
@@ -349,6 +357,7 @@ export function PublicChoiceElectionPage({ initiativeId }: { initiativeId: strin
         <header className="pie-election-page__header">
           <p className="pie-election-page__eyebrow">{t("publicChoice.election.eyebrow", { siteName })}</p>
           <h1 className="pie-election-page__title">{electionName}</h1>
+          {votingModeLabel ? <p>{votingModeLabel}</p> : null}
           <p role="status" className="pie-election-page__expired-message">
             {t("publicChoice.election.resultsExpiredTitle")}
           </p>
@@ -393,6 +402,7 @@ export function PublicChoiceElectionPage({ initiativeId }: { initiativeId: strin
               {t("publicChoice.election.endOfVoting", { value: endOfVoting ?? "—" })}
             </li>
             <li>{t("publicChoice.election.status", { status: electionStatusLabel })}</li>
+            {votingModeLabel ? <li>{votingModeLabel}</li> : null}
             <li>{t("publicChoice.election.totalVotersMeta", { count: totalVoters })}</li>
           </ul>
           {votingOpen ? (
@@ -407,11 +417,11 @@ export function PublicChoiceElectionPage({ initiativeId }: { initiativeId: strin
 
       {downloadError ? <p role="alert">{downloadError}</p> : null}
 
-      {ballotMode === "SELECT_ONE_CANDIDATE" ? (
+      {candidateElection ? (
         <PublicChoiceElectionResultsBoard
           initiativeId={initiativeId}
           candidates={candidates}
-          aggregates={selectOneAggregates}
+          aggregates={candidateAggregates}
           resultsLabel={resultsLabel}
           votingOpen={votingOpen}
           electionStatus={electionStatusLabel}

@@ -11,6 +11,7 @@ import {
   canTransitionInitiativeCollectiveDecision,
   isInitiativeAdministrativelyBlocked,
   isInitiativeCollectiveDecisionTerminal,
+  isPublicChoiceCandidateElectionBallot,
   resolveInitiativeLifecycleProfile,
   PUBLIC_CHOICE_ELECTION_ADMIN_BLOCKED_MUTATION_MESSAGE,
 } from "@hu/types";
@@ -36,6 +37,10 @@ import {
   listDecisionsBySteward,
   updateDecision,
 } from "./initiative-collective-decision.store.js";
+import {
+  terminateCandidateVoting,
+  withPublicChoiceElectionWrite,
+} from "./public-choice-election-write-boundary.js";
 
 export interface CreateInitiativeCollectiveDecisionDraftInput {
   initiativeId: string;
@@ -393,6 +398,43 @@ export async function closeInitiativeCollectiveDecision(
   return finalizeCollectiveDecisionClose(decision, new Date().toISOString(), identity.participantId);
 }
 
+async function applyDecisionTerminalBoundary(
+  decision: InitiativeCollectiveDecision,
+  status: "closed" | "cancelled",
+  at: string,
+  useDatabaseTime: boolean,
+): Promise<{ decision: InitiativeCollectiveDecision; changed: boolean }> {
+  const initiative = getInitiativeById(decision.initiativeId);
+  const isCandidateElection =
+    initiative &&
+    resolveInitiativeLifecycleProfile(initiative.lifecycleProfile) === "PUBLIC_CHOICE" &&
+    isPublicChoiceCandidateElectionBallot(initiative.metadata.ballotMode);
+
+  const apply = async () => {
+    const current = getDecisionById(decision.decisionId);
+    if (!current) throw new Error("Collective decision not found.");
+    if (isInitiativeCollectiveDecisionTerminal(current.status)) {
+      return { decision: current, changed: false };
+    }
+    assertTransitionAllowed(current, status);
+    const terminal = isCandidateElection
+      ? await terminateCandidateVoting(current, { status, at }, useDatabaseTime)
+      : { status, at };
+    const updated = updateDecision(
+      current.decisionId,
+      terminal.status === "closed"
+        ? { status: "closed", closedAt: terminal.at }
+        : { status: "cancelled", cancelledAt: terminal.at },
+    );
+    if (!updated) throw new Error("Collective decision not found.");
+    return { decision: updated, changed: true };
+  };
+
+  return isCandidateElection
+    ? withPublicChoiceElectionWrite(decision.initiativeId, apply)
+    : apply();
+}
+
 /**
  * Pack 04A — shared close/finalize (manual + scheduled).
  * Sets status=closed, persists closedAt once, freezes PUBLIC_CHOICE Final Results.
@@ -409,13 +451,14 @@ async function finalizeCollectiveDecisionClose(
     "../language/initiative-translation-version-continuity.js"
   );
   const before = await loadCollectiveDecisionTranslationSource(decision.decisionId);
-  const updated = updateDecision(decision.decisionId, {
-    status: "closed",
+  const { decision: updated, changed } = await applyDecisionTerminalBoundary(
+    decision,
+    "closed",
     closedAt,
-  });
-
-  if (!updated) {
-    throw new Error("Collective decision not found.");
+    actorParticipantId !== null,
+  );
+  if (!changed || updated.status !== "closed") {
+    return updated;
   }
 
   const after = await loadCollectiveDecisionTranslationSource(decision.decisionId);
@@ -595,22 +638,19 @@ export async function closePublicChoiceElectionForInitiative(
   return closeInitiativeCollectiveDecision(identity, openDecision.decisionId);
 }
 
-export function cancelInitiativeCollectiveDecision(
+export async function cancelInitiativeCollectiveDecision(
   identity: RequestIdentity,
   decisionId: string,
-): InitiativeCollectiveDecision {
+): Promise<InitiativeCollectiveDecision> {
   const decision = getOwnedDecision(decisionId, identity);
 
   assertTransitionAllowed(decision, "cancelled");
 
-  const updated = updateDecision(decisionId, {
-    status: "cancelled",
-    cancelledAt: new Date().toISOString(),
-  });
-
-  if (!updated) {
-    throw new Error("Collective decision not found.");
-  }
-
+  const { decision: updated } = await applyDecisionTerminalBoundary(
+    decision,
+    "cancelled",
+    new Date().toISOString(),
+    true,
+  );
   return updated;
 }

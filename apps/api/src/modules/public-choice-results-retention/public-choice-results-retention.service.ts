@@ -8,7 +8,6 @@ import {
   PUBLIC_CHOICE_COMMUNITY_RESULTS_DISCLAIMER,
   computePublicChoiceResultsExpireAt,
   resolveInitiativeLifecycleProfile,
-  resolvePublicChoiceBallotMode,
   resolvePublicChoiceVotingCloseAt,
   toPublicChoiceCandidatePublicProjection,
 } from "@hu/types";
@@ -60,7 +59,6 @@ export async function freezePublicChoiceResultsSnapshot(input: {
   }
 
   const expiresAt = computePublicChoiceResultsExpireAt(input.votingCloseAt);
-  const ballotMode = resolvePublicChoiceBallotMode(input.initiative.metadata.ballotMode);
   const ballotAggregates = await computePublicChoiceBallotAggregatesForDecision(
     input.decision.decisionId,
     input.initiative,
@@ -70,15 +68,15 @@ export async function freezePublicChoiceResultsSnapshot(input: {
   );
 
   const totalEffectiveVoters =
-    ballotAggregates.ballotMode === "SELECT_ONE_CANDIDATE"
-      ? ballotAggregates.totalEffectiveVoters
-      : ballotAggregates.total.totalVotes;
+    ballotAggregates.ballotMode === "SUPPORT_OPPOSE"
+      ? ballotAggregates.total.totalVotes
+      : ballotAggregates.totalEffectiveVoters;
 
   const snapshot: PublicChoiceResultsSnapshot = {
     snapshotId: buildPublicChoiceResultsSnapshotId(input.decision.decisionId),
     initiativeId: input.initiative.initiativeId,
     decisionId: input.decision.decisionId,
-    ballotMode,
+    ballotMode: ballotAggregates.ballotMode,
     electionTitle:
       input.initiative.metadata.communityAssociation?.trim() || input.initiative.title,
     electionDescription: input.initiative.description,

@@ -1,6 +1,6 @@
 "use client";
 
-import type { Initiative } from "@hu/types";
+import { resolvePublicChoiceBallotMode, type Initiative } from "@hu/types";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
@@ -19,6 +19,10 @@ import {
   saveInitiativeDraft,
   type SaveInitiativeDraftInput,
 } from "../api";
+import {
+  isInitiativeVotingModeEditable,
+  isInitiativeVotingModeLockedError,
+} from "../initiative-voting-mode";
 
 import {
   buildInitiativeFormValuesFromMetadata,
@@ -74,6 +78,13 @@ export function InitiativeDraftEditor({ initiative, onUpdated }: InitiativeDraft
   }, [initiative]);
 
   const isDraft = initiative.lifecyclePhase === "draft";
+  const canEditVotingMode = isInitiativeVotingModeEditable(initiative);
+
+  function saveErrorDetail(error: unknown): string {
+    return isInitiativeVotingModeLockedError(error)
+      ? t("publicChoice.votingMode.locked")
+      : detailFromError(error, t("manage.messages.unknownError"));
+  }
 
   function buildSaveInput(): SaveInitiativeDraftInput {
     return {
@@ -81,6 +92,8 @@ export function InitiativeDraftEditor({ initiative, onUpdated }: InitiativeDraft
       description: form.description,
       ...initiativeFormValuesToSaveInput(form.fields, {
         isPublicChoice: initiative.lifecycleProfile === "PUBLIC_CHOICE",
+        canEditVotingMode: canEditVotingMode &&
+          form.fields.ballotMode !== resolvePublicChoiceBallotMode(initiative.metadata.ballotMode),
         countryRequiredMessage: t("manage.messages.publicChoiceCountryRequired"),
       }),
     };
@@ -101,7 +114,7 @@ export function InitiativeDraftEditor({ initiative, onUpdated }: InitiativeDraft
         setMessage({
           variant: "error",
           text: t("manage.messages.saveFailed", {
-            detail: detailFromError(error, t("manage.messages.unknownError")),
+            detail: saveErrorDetail(error),
           }),
         });
       }
@@ -126,7 +139,7 @@ export function InitiativeDraftEditor({ initiative, onUpdated }: InitiativeDraft
         setMessage({
           variant: "error",
           text: t("manage.messages.publishFailed", {
-            detail: detailFromError(error, t("manage.messages.unknownError")),
+            detail: saveErrorDetail(error),
           }),
         });
       }
@@ -254,6 +267,7 @@ export function InitiativeDraftEditor({ initiative, onUpdated }: InitiativeDraft
       <InitiativeFormFields
         values={form.fields}
         lifecycleProfile={initiative.lifecycleProfile}
+        canEditVotingMode={canEditVotingMode}
         initiativeId={initiative.initiativeId}
         onChange={(patch) =>
           setForm((current) => ({

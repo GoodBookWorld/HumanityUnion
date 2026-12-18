@@ -6,6 +6,7 @@ import type { AdminInitiativeBlockCommandResult, Initiative } from "@hu/types";
 import { resolveEffectiveModerationBlock } from "@hu/types";
 
 import { findAuthUserById } from "../auth/auth-user.repository.js";
+import { withCandidateElectionWrite } from "../initiative-collective-decision/public-choice-election-write-boundary.js";
 import { invalidateOrdinaryPublicInitiativeCaches } from "../initiatives/invalidate-ordinary-public-initiative-caches.js";
 import { getInitiativeById, updateInitiative } from "../initiatives/initiative.store.js";
 import {
@@ -59,24 +60,26 @@ export async function blockAdminInitiative(
 ): Promise<AdminInitiativeBlockCommandResult> {
   const admin = await assertAdminActor(input.actorUserId);
   const initiative = requireInitiative(input.initiativeId);
-  const existing = resolveEffectiveModerationBlock(initiative);
-
-  if (existing.isBlocked && existing.authority === "ADMIN") {
-    throw new AdminInitiativeModerationValidationError("Initiative is already blocked.");
-  }
-
   const reason = input.reason?.trim() || undefined;
   if (reason && reason.length > 500) {
     throw new AdministrationValidationError("Reason must be at most 500 characters.");
   }
 
-  const now = new Date().toISOString();
-  const updated = updateInitiative(initiative.initiativeId, {
-    administrativelyBlocked: true,
-    administrativeBlockAuthority: "ADMIN",
-    administrativelyBlockedAt: now,
-    administrativelyBlockedByParticipantId: admin.memberId,
-    administrativeBlockReason: reason ?? null,
+  const { existing, updated } = await withCandidateElectionWrite(initiative, async () => {
+    const existing = resolveEffectiveModerationBlock(requireInitiative(input.initiativeId));
+    if (existing.isBlocked && existing.authority === "ADMIN") {
+      throw new AdminInitiativeModerationValidationError("Initiative is already blocked.");
+    }
+    return {
+      existing,
+      updated: updateInitiative(initiative.initiativeId, {
+        administrativelyBlocked: true,
+        administrativeBlockAuthority: "ADMIN",
+        administrativelyBlockedAt: new Date().toISOString(),
+        administrativelyBlockedByParticipantId: admin.memberId,
+        administrativeBlockReason: reason ?? null,
+      }),
+    };
   });
 
   if (!updated) {
@@ -113,14 +116,15 @@ export async function unblockAdminInitiative(
 ): Promise<AdminInitiativeBlockCommandResult> {
   const admin = await assertAdminActor(input.actorUserId);
   const initiative = requireInitiative(input.initiativeId);
-  const existing = resolveEffectiveModerationBlock(initiative);
-
-  if (!existing.isBlocked) {
-    throw new AdminInitiativeModerationValidationError("Initiative is not blocked.");
-  }
-
-  const updated = updateInitiative(initiative.initiativeId, {
-    administrativelyBlocked: false,
+  const { existing, updated } = await withCandidateElectionWrite(initiative, async () => {
+    const existing = resolveEffectiveModerationBlock(requireInitiative(input.initiativeId));
+    if (!existing.isBlocked) {
+      throw new AdminInitiativeModerationValidationError("Initiative is not blocked.");
+    }
+    return {
+      existing,
+      updated: updateInitiative(initiative.initiativeId, { administrativelyBlocked: false }),
+    };
   });
 
   if (!updated) {

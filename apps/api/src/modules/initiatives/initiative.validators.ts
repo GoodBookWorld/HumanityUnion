@@ -11,11 +11,13 @@ import {
   INITIATIVE_ACTIVITY_AREA_OTHER,
   isInitiativeLifecycleProfile,
   isKnownInitiativeActivityArea,
-  isPublicChoiceBallotMode,
   parseExternalVideoUrl,
-  resolvePublicChoiceBallotMode,
 } from "@hu/types";
 import { isPlatformMediaUrl } from "../media-upload/media-upload.validation.js";
+import {
+  readInitiativeBallotMode,
+  type SelectableInitiativeBallotMode,
+} from "./initiative-ballot-mode.js";
 import { assertOptionalStructuredGeography } from "./initiative-geography.validators.js";
 
 export interface CreateInitiativeDraftInput {
@@ -41,8 +43,8 @@ export interface CreateInitiativeDraftInput {
   sourceReferences?: InitiativeNewsSourceReference[];
   /** Phase 02 — optional Lifecycle Profile; omitted → STANDARD at persist time. */
   lifecycleProfile?: InitiativeLifecycleProfile;
-  /** Pack 02A — PUBLIC_CHOICE only. STANDARD must omit. */
-  ballotMode?: PublicChoiceBallotMode;
+  /** PUBLIC_CHOICE only. STANDARD must omit. */
+  ballotMode?: SelectableInitiativeBallotMode;
 }
 
 export interface SaveInitiativeDraftInput {
@@ -66,7 +68,7 @@ export interface SaveInitiativeDraftInput {
   startDate?: string;
   completionDate?: string;
   clearSourceReferences?: boolean;
-  /** Pack 02A — PUBLIC_CHOICE only. */
+  /** PUBLIC_CHOICE only; SUPPORT_OPPOSE is accepted only as an unchanged echo. */
   ballotMode?: PublicChoiceBallotMode;
 }
 
@@ -104,25 +106,6 @@ function validateOptionalLifecycleProfile(value: unknown): InitiativeLifecyclePr
 
   if (!isInitiativeLifecycleProfile(value)) {
     throw new Error('lifecycleProfile must be "STANDARD" or "PUBLIC_CHOICE".');
-  }
-
-  return value;
-}
-
-function validateOptionalBallotMode(
-  value: unknown,
-  isPublicChoice: boolean,
-): PublicChoiceBallotMode | undefined {
-  if (value === undefined || value === null || value === "") {
-    return isPublicChoice ? undefined : undefined;
-  }
-
-  if (!isPublicChoice) {
-    throw new Error("ballotMode is only valid for PUBLIC_CHOICE initiatives.");
-  }
-
-  if (!isPublicChoiceBallotMode(value)) {
-    throw new Error('ballotMode must be "SUPPORT_OPPOSE" or "SELECT_ONE_CANDIDATE".');
   }
 
   return value;
@@ -298,7 +281,7 @@ export function validateCreateInitiativeDraftInput(body: unknown): CreateInitiat
   const activityAreaFields = readActivityAreaFields(record, { required: !isPublicChoice });
   const countrySlug = normalizeOptionalText(record.countrySlug);
   const participationScope = validateParticipationScope(record.participationScope);
-  const ballotMode = validateOptionalBallotMode(record.ballotMode, isPublicChoice);
+  const ballotMode = readInitiativeBallotMode(record.ballotMode, { isPublicChoice });
 
   if (isPublicChoice) {
     assertPublicChoiceCountry({ countrySlug, participationScope });
@@ -329,9 +312,7 @@ export function validateCreateInitiativeDraftInput(body: unknown): CreateInitiat
     completionDate: normalizeOptionalIsoDate(record.completionDate, "Completion date"),
     sourceNewsId: normalizeOptionalText(record.sourceNewsId),
     lifecycleProfile,
-    ballotMode: isPublicChoice
-      ? resolvePublicChoiceBallotMode(ballotMode)
-      : undefined,
+    ballotMode: isPublicChoice ? ballotMode ?? "SELECT_ONE_CANDIDATE" : undefined,
   };
 }
 
@@ -428,7 +409,10 @@ export function validateSaveInitiativeDraftInput(body: unknown): SaveInitiativeD
   }
 
   if (record.ballotMode !== undefined) {
-    update.ballotMode = validateOptionalBallotMode(record.ballotMode, true);
+    update.ballotMode = readInitiativeBallotMode(record.ballotMode, {
+      isPublicChoice: true,
+      allowLegacyEcho: true,
+    });
   }
 
   if (Object.keys(update).length === 0) {

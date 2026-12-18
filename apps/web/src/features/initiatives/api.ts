@@ -6,6 +6,7 @@ import type {
 } from "@hu/types";
 
 import { apiRequest } from "../../lib/api-client";
+import type { SelectableInitiativeBallotMode } from "./initiative-voting-mode";
 
 export interface CreateInitiativeDraftInput {
   title: string;
@@ -30,8 +31,8 @@ export interface CreateInitiativeDraftInput {
    * STANDARD (default) or PUBLIC_CHOICE. Never inferred silently.
    */
   lifecycleProfile?: "STANDARD" | "PUBLIC_CHOICE";
-  /** Pack 02A — PUBLIC_CHOICE ballot mode only. */
-  ballotMode?: "SUPPORT_OPPOSE" | "SELECT_ONE_CANDIDATE";
+  /** PUBLIC_CHOICE ballot mode only. */
+  ballotMode?: SelectableInitiativeBallotMode;
 }
 
 export interface SaveInitiativeDraftInput {
@@ -53,8 +54,8 @@ export interface SaveInitiativeDraftInput {
   startDate?: string;
   completionDate?: string;
   clearSourceReferences?: boolean;
-  /** Pack 02A — PUBLIC_CHOICE ballot mode only. */
-  ballotMode?: "SUPPORT_OPPOSE" | "SELECT_ONE_CANDIDATE";
+  /** Never-published PUBLIC_CHOICE drafts only. */
+  ballotMode?: SelectableInitiativeBallotMode;
 }
 
 /** @deprecated Legacy bootstrap community options retained for revision workspace compatibility. */

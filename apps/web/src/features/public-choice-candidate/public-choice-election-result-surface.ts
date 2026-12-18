@@ -5,12 +5,15 @@
  */
 
 import type {
+  InitiativeDecisionSelectMultipleAggregates,
   InitiativeDecisionSelectOneAggregates,
+  PublicChoiceBallotMode,
   PublicChoiceCandidatePublicProjection,
   PublicInitiativeCollectiveDecisionListItem,
   PublicInitiativeCollectiveDecisionProjection,
   PublicInitiativeProjection,
 } from "@hu/types";
+import { resolvePublicChoiceBallotMode } from "@hu/types";
 
 import {
   getPublicInitiativeCollectiveDecision,
@@ -18,6 +21,10 @@ import {
 } from "../initiative-collective-decision/api";
 import { getPublicInitiative } from "../initiatives/api";
 import { listPublicChoiceCandidates } from "./api";
+
+export type CandidateElectionAggregates =
+  | InitiativeDecisionSelectOneAggregates
+  | InitiativeDecisionSelectMultipleAggregates;
 
 export function createZeroSelectOneAggregates(
   candidateIds: readonly string[],
@@ -49,19 +56,40 @@ export function createZeroSelectOneAggregates(
 }
 
 /**
- * Prefer server SELECT_ONE aggregates; if missing/empty while roster exists,
- * synthesize zero rows so CD / Election never render a blank panel.
+ * If the server has no candidate rows, fill zero rows from the roster without
+ * discarding explicit abstentions, participation, or any other server totals.
  */
 export function resolveSelectOneAggregates(
   ballotAggregates: PublicInitiativeCollectiveDecisionProjection["ballotAggregates"] | undefined,
   candidateIds: readonly string[],
 ): InitiativeDecisionSelectOneAggregates {
-  if (ballotAggregates?.ballotMode === "SELECT_ONE_CANDIDATE") {
-    if (ballotAggregates.candidates.length > 0 || candidateIds.length === 0) {
-      return ballotAggregates;
-    }
+  const zero = createZeroSelectOneAggregates(candidateIds);
+  if (ballotAggregates?.ballotMode !== "SELECT_ONE_CANDIDATE") {
+    return zero;
   }
-  return createZeroSelectOneAggregates(candidateIds);
+  return ballotAggregates.candidates.length > 0 || candidateIds.length === 0
+    ? ballotAggregates
+    : { ...ballotAggregates, candidates: zero.candidates };
+}
+
+export function resolveCandidateElectionAggregates(
+  ballotMode: PublicChoiceBallotMode,
+  ballotAggregates: PublicInitiativeCollectiveDecisionProjection["ballotAggregates"] | undefined,
+  candidateIds: readonly string[],
+): CandidateElectionAggregates {
+  if (ballotMode !== "SELECT_MULTIPLE_CANDIDATES") {
+    return resolveSelectOneAggregates(ballotAggregates, candidateIds);
+  }
+  if (ballotAggregates?.ballotMode === "SELECT_MULTIPLE_CANDIDATES") {
+    return ballotAggregates.candidates.length > 0 || candidateIds.length === 0
+      ? ballotAggregates
+      : { ...ballotAggregates, candidates: createZeroSelectOneAggregates(candidateIds).candidates };
+  }
+  return {
+    ...createZeroSelectOneAggregates(candidateIds),
+    ballotMode: "SELECT_MULTIPLE_CANDIDATES",
+    totalCandidateSelections: 0,
+  };
 }
 
 function listItemAsProjection(
@@ -97,7 +125,8 @@ export interface PublicChoiceElectionResultSurface {
   initiative: PublicInitiativeProjection | null;
   candidates: PublicChoiceCandidatePublicProjection[];
   decision: PublicInitiativeCollectiveDecisionProjection | null;
-  selectOneAggregates: InitiativeDecisionSelectOneAggregates;
+  ballotMode: PublicChoiceBallotMode;
+  candidateAggregates: CandidateElectionAggregates;
   /** True when initiative GET failed but candidates/aggregates may still load. */
   initiativeLoadFailed: boolean;
 }
@@ -131,17 +160,22 @@ export async function loadPublicChoiceElectionResultSurface(
     decision = detail ?? listItemAsProjection(opened, initiativeId);
   }
 
-  const candidateIds = candidates.map((candidate) => candidate.candidateId);
-  const selectOneAggregates = resolveSelectOneAggregates(
-    decision?.ballotAggregates ?? opened?.ballotAggregates,
-    candidateIds,
+  const ballotAggregates = decision?.ballotAggregates ?? opened?.ballotAggregates;
+  const ballotMode = resolvePublicChoiceBallotMode(
+    decision?.ballotMode ?? opened?.ballotMode ?? ballotAggregates?.ballotMode ??
+      initiativeOutcome.initiative?.metadata.ballotMode,
   );
 
   return {
     initiative: initiativeOutcome.initiative,
     candidates,
     decision,
-    selectOneAggregates,
+    ballotMode,
+    candidateAggregates: resolveCandidateElectionAggregates(
+      ballotMode,
+      ballotAggregates,
+      candidates.map((candidate) => candidate.candidateId),
+    ),
     initiativeLoadFailed: !initiativeOutcome.ok,
   };
 }

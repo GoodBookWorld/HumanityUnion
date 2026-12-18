@@ -19,6 +19,7 @@ import {
 } from "../administration/administration.errors.js";
 import { record } from "../administration/audit.service.js";
 import { findAuthUserById } from "../auth/auth-user.repository.js";
+import { withCandidateElectionWrite } from "../initiative-collective-decision/public-choice-election-write-boundary.js";
 import { invalidateOrdinaryPublicInitiativeCaches } from "../initiatives/invalidate-ordinary-public-initiative-caches.js";
 import { getInitiativeById, updateInitiative } from "../initiatives/initiative.store.js";
 import {
@@ -116,20 +117,22 @@ export async function blockInitiativeAsEditor(input: {
     capability,
   });
 
-  assertNotAdminBlocked(initiative);
-  const existing = resolveEffectiveModerationBlock(initiative);
-  if (existing.isBlocked && existing.authority === "EDITOR") {
-    throw new AdministrationValidationError("Content is already blocked.");
-  }
-
   const reason = normalizeReason(input.reason);
-  const now = new Date().toISOString();
-  const updated = updateInitiative(initiative.initiativeId, {
-    administrativelyBlocked: true,
-    administrativeBlockAuthority: "EDITOR",
-    administrativelyBlockedAt: now,
-    administrativelyBlockedByParticipantId: actor.participantId,
-    administrativeBlockReason: reason ?? null,
+  const updated = await withCandidateElectionWrite(initiative, async () => {
+    const current = getInitiativeById(input.initiativeId);
+    if (!current) throw new AdministrationValidationError("Initiative not found.");
+    assertNotAdminBlocked(current);
+    const existing = resolveEffectiveModerationBlock(current);
+    if (existing.isBlocked && existing.authority === "EDITOR") {
+      throw new AdministrationValidationError("Content is already blocked.");
+    }
+    return updateInitiative(initiative.initiativeId, {
+      administrativelyBlocked: true,
+      administrativeBlockAuthority: "EDITOR",
+      administrativelyBlockedAt: new Date().toISOString(),
+      administrativelyBlockedByParticipantId: actor.participantId,
+      administrativeBlockReason: reason ?? null,
+    });
   });
   if (!updated) {
     throw new AdministrationValidationError("Initiative not found.");
@@ -175,17 +178,18 @@ export async function unblockInitiativeAsEditor(input: {
     capability,
   });
 
-  const existing = resolveEffectiveModerationBlock(initiative);
-  if (!existing.isBlocked) {
-    throw new AdministrationValidationError("Content is not blocked.");
-  }
-  if (existing.authority === "ADMIN") {
-    throw new AdministrationForbiddenError(MODERATION_ADMIN_BLOCK_CONTACT_MESSAGE);
-  }
-
   const reason = normalizeReason(input.reason);
-  const updated = updateInitiative(initiative.initiativeId, {
-    administrativelyBlocked: false,
+  const updated = await withCandidateElectionWrite(initiative, async () => {
+    const current = getInitiativeById(input.initiativeId);
+    if (!current) throw new AdministrationValidationError("Initiative not found.");
+    const existing = resolveEffectiveModerationBlock(current);
+    if (!existing.isBlocked) {
+      throw new AdministrationValidationError("Content is not blocked.");
+    }
+    if (existing.authority === "ADMIN") {
+      throw new AdministrationForbiddenError(MODERATION_ADMIN_BLOCK_CONTACT_MESSAGE);
+    }
+    return updateInitiative(initiative.initiativeId, { administrativelyBlocked: false });
   });
   if (!updated) {
     throw new AdministrationValidationError("Initiative not found.");

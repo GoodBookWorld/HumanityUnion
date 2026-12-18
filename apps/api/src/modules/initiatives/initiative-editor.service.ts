@@ -12,8 +12,10 @@ import {
   type Initiative,
 } from "@hu/types";
 
+import { AdministrationValidationError } from "../administration/administration.errors.js";
 import { assertEditorCanMutate } from "../editor-grants/editor-grant.authorization.js";
 import { initiativeContentGeography } from "../editor-grants/editor-content-geography.js";
+import { resolveInitiativeBallotModeUpdate } from "./initiative-ballot-mode.js";
 import { getInitiativeById } from "./initiative.store.js";
 import type { SaveInitiativeDraftInput } from "./initiative.validators.js";
 import {
@@ -117,10 +119,30 @@ export async function getInitiativeForEditor(input: {
   return initiative;
 }
 
+function getCurrentInitiativeForEditorMutation(authorized: Initiative): Initiative {
+  // Grant checks are asynchronous; the owner may have published while the
+  // Editor was waiting. Never apply a draft patch using that stale snapshot.
+  const current = getInitiativeById(authorized.initiativeId);
+  if (!current) {
+    throw new Error("Initiative not found.");
+  }
+  assertAdminBlock(current);
+  if (
+    current.lifecycleProfile !== authorized.lifecycleProfile ||
+    current.metadata.countrySlug !== authorized.metadata.countrySlug ||
+    current.metadata.regionSlug !== authorized.metadata.regionSlug ||
+    current.metadata.communitySlug !== authorized.metadata.communitySlug
+  ) {
+    throw new AdministrationValidationError("Initiative scope changed. Reload and try again.");
+  }
+  return current;
+}
+
 /**
  * Allowed editorial fields (same SaveInitiativeDraftInput as steward):
  * title, description, geography metadata, media/cover, activity/participation,
- * ballotMode for PUBLIC_CHOICE. Not: stewardship transfer, delete, archive, identity.
+ * ballotMode for never-published PUBLIC_CHOICE drafts. Not: stewardship
+ * transfer, delete, archive, identity.
  */
 export async function updateInitiativeAsEditor(input: {
   actorUserId: string;
@@ -142,13 +164,15 @@ export async function updateInitiativeAsEditor(input: {
     nextCommunitySlug: input.body.communitySlug,
   });
 
-  switch (initiative.lifecyclePhase) {
+  const current = getCurrentInitiativeForEditorMutation(initiative);
+  switch (current.lifecyclePhase) {
     case "draft":
-      return saveInitiativeDraftContent(initiative, input.body);
+      return saveInitiativeDraftContent(current, input.body);
     case "published":
     case "projected":
-      return updatePublishedInitiativeContent(initiative, input.body);
+      return updatePublishedInitiativeContent(current, input.body);
     case "archived":
+      resolveInitiativeBallotModeUpdate(current, input.body.ballotMode);
       throw new Error("Archived initiatives cannot be updated.");
     default:
       throw new Error("Initiative update is not allowed from the current lifecycle phase.");
@@ -176,5 +200,5 @@ export async function republishInitiativeAsEditor(input: {
     nextCommunitySlug: body.communitySlug,
   });
 
-  return republishInitiativeContent(initiative, body);
+  return republishInitiativeContent(getCurrentInitiativeForEditorMutation(initiative), body);
 }

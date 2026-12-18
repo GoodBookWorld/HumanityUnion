@@ -6,27 +6,26 @@ import { useContextualActionReveal } from "../../auth/components/ContextualActio
 import { useTranslations } from "next-intl";
 
 import type {
-  CastInitiativeDecisionVotePayload,
   InitiativeDecisionVote,
+  PublicChoiceBallotMode,
   PublicChoiceCandidatePublicProjection,
   PublicInitiativeCollectiveDecisionProjection,
 } from "@hu/types";
 import {
   isPublicChoiceCandidateElectionBallot,
   PUBLIC_CHOICE_MAX_CANDIDATES,
-  resolvePublicChoiceBallotMode,
   resolvePublicChoiceElectionVotingStatus,
 } from "@hu/types";
 
-import { useClientAuthStatus } from "../../auth/use-client-auth-status";
-import {
-  castOrUpdateInitiativeDecisionVote,
-  getMyInitiativeDecisionVote,
-  getPublicInitiativeCollectiveDecision,
-  recallInitiativeDecisionVote,
-} from "../../initiative-collective-decision/api";
+import { useClientAuthStatus, type ClientAuthStatus } from "../../auth/use-client-auth-status";
+import { getMyInitiativeDecisionVote } from "../../initiative-collective-decision/api";
 import { resolveMediaUrl } from "../../media-upload/media-url";
 import { resolvePublicChoiceElectionVotingStatusDisplayLabel } from "../../public-initiative-experience/initiative-experience-i18n";
+import {
+  selectedPublicChoiceCandidateIds,
+  submitCandidateBallotAction,
+  type CandidateBallotAction,
+} from "../public-choice-candidate-ballot";
 import { loadPublicChoiceElectionResultSurface } from "../public-choice-election-result-surface";
 import {
   notifyPublicChoiceElectionRefresh,
@@ -42,6 +41,11 @@ interface PublicChoiceOverviewCandidateIntakeProps {
   openSubmitInitially?: boolean;
   onOpenSubmitConsumed?: () => void;
 }
+
+type PrivateBallotRead = {
+  decisionId: string;
+  authStatus: ClientAuthStatus;
+} & ({ status: "ready"; vote: InitiativeDecisionVote | null } | { status: "error" });
 
 function resolveIntakeUnavailableSuffix(
   electionStatus: string,
@@ -61,7 +65,7 @@ function resolveIntakeUnavailableSuffix(
 
 /**
  * Pack 04 / Fix 05 — PUBLIC_CHOICE candidate-election Overview surface.
- * Roster + Select / Selected / Recall (Decision Vote authority) for all voters.
+ * Candidate roster + private single or multiple ballot (Decision Vote authority).
  * Add candidate: authenticated Participants open the form; Visitors get Register CTA.
  * Stay on Overview after submit.
  */
@@ -78,18 +82,21 @@ export function PublicChoiceOverviewCandidateIntake({
   const [projection, setProjection] = useState<PublicInitiativeCollectiveDecisionProjection | null>(
     null,
   );
-  const [currentVote, setCurrentVote] = useState<InitiativeDecisionVote | null>(null);
+  const [ballotMode, setBallotMode] = useState<PublicChoiceBallotMode>("SELECT_ONE_CANDIDATE");
+  const [privateBallot, setPrivateBallot] = useState<PrivateBallotRead | null>(null);
+  const [ballotReadAttempt, setBallotReadAttempt] = useState(0);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "hidden" | "error">("loading");
   const [showSubmit, setShowSubmit] = useState(false);
   const [editingCandidate, setEditingCandidate] =
     useState<PublicChoiceCandidatePublicProjection | null>(null);
-  const [resultsExpired, setResultsExpired] = useState(false);
+  const [metadataExpiredAt, setMetadataExpiredAt] = useState<string | null>(null);
   const [electionBlocked, setElectionBlocked] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [pendingId, setPendingId] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<CandidateBallotAction | null>(null);
+  const actionInFlight = useRef(false);
+  const [votingClockTick, refreshVotingClock] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const [feedbackAnchor, setFeedbackAnchor] = useState<string | null>(null);
+  const [feedbackAction, setFeedbackAction] = useState<CandidateBallotAction | null>(null);
   const loadGenerationRef = useRef(0);
   const hasCompletedLoadRef = useRef(false);
 
@@ -104,14 +111,7 @@ export function PublicChoiceOverviewCandidateIntake({
         return;
       }
 
-      const ballotMode = resolvePublicChoiceBallotMode(
-        surface.decision?.ballotMode ?? surface.initiative?.metadata.ballotMode,
-      );
-      if (
-        surface.initiative &&
-        !isPublicChoiceCandidateElectionBallot(surface.initiative.metadata.ballotMode) &&
-        !isPublicChoiceCandidateElectionBallot(ballotMode)
-      ) {
+      if (!isPublicChoiceCandidateElectionBallot(surface.ballotMode)) {
         hasCompletedLoadRef.current = true;
         setLoadState("hidden");
         return;
@@ -124,34 +124,12 @@ export function PublicChoiceOverviewCandidateIntake({
         return;
       }
 
-      setResultsExpired(
-        Boolean(
-          surface.initiative?.metadata.publicChoiceResultsExpiredAt ??
-            surface.decision?.resultsRetention?.resultsExpiredAt,
-        ),
-      );
+      setBallotMode(surface.ballotMode);
+      setMetadataExpiredAt(surface.initiative?.metadata.publicChoiceResultsExpiredAt ?? null);
       setElectionBlocked(Boolean(surface.initiative?.isAdministrativelyBlocked));
       setCandidates(surface.candidates);
-
-      if (!surface.decision) {
-        setDecisionId(null);
-        setProjection(null);
-        setCurrentVote(null);
-        hasCompletedLoadRef.current = true;
-        setLoadState("ready");
-        return;
-      }
-
-      setDecisionId(surface.decision.decisionId);
+      setDecisionId(surface.decision?.decisionId ?? null);
       setProjection(surface.decision);
-      try {
-        setCurrentVote(await getMyInitiativeDecisionVote(surface.decision.decisionId));
-      } catch {
-        setCurrentVote(null);
-      }
-      if (generation !== loadGenerationRef.current) {
-        return;
-      }
       hasCompletedLoadRef.current = true;
       setLoadState("ready");
     } catch {
@@ -165,6 +143,9 @@ export function PublicChoiceOverviewCandidateIntake({
 
   useEffect(() => {
     void reload();
+    return () => {
+      ++loadGenerationRef.current;
+    };
   }, [reload]);
 
   usePublicChoiceElectionRefresh(initiativeId, reload);
@@ -181,15 +162,54 @@ export function PublicChoiceOverviewCandidateIntake({
    * Do not gate controls on the older openedAt-required window helper; that
    * hid Select/Recall while the status label still displayed "Open".
    */
-  const electionStatus = resolvePublicChoiceElectionVotingStatus({
+  const votingWindow = {
     decisionStatus: projection?.status,
     openedAt: projection?.openedAt,
     closesAt: projection?.closesAt,
     closedAt: projection?.closedAt,
-    resultsExpiredAt: projection?.resultsRetention?.resultsExpiredAt,
+    resultsExpiredAt: projection?.resultsRetention?.resultsExpiredAt || metadataExpiredAt,
     resultsRetentionStatus: projection?.resultsRetention?.status,
-  });
+  };
+  const electionStatus = resolvePublicChoiceElectionVotingStatus(votingWindow);
+  const resultsExpired = electionStatus === "EXPIRED";
   const votingOpen = electionStatus === "OPEN" && !electionBlocked;
+  const closesAt = votingWindow.closesAt;
+  useEffect(() => {
+    const remaining = Date.parse(closesAt ?? "") - Date.now();
+    if (!votingOpen || !Number.isFinite(remaining)) {
+      return;
+    }
+    // At the deadline the shared status resolver treats the exact millisecond as open.
+    const timer = window.setTimeout(
+      () => refreshVotingClock((clock) => clock + 1),
+      Math.min(Math.max(remaining + 1, 0), 2_147_483_647),
+    );
+    return () => window.clearTimeout(timer);
+  }, [closesAt, votingClockTick, votingOpen]);
+
+  useEffect(() => {
+    setPrivateBallot(null);
+    setFeedbackAction(null);
+    setError(null);
+    setStatusMessage(null);
+    if (!decisionId || !votingOpen || authStatus === "pending") {
+      return;
+    }
+    let active = true;
+    const scope = { decisionId, authStatus };
+    void getMyInitiativeDecisionVote(decisionId).then(
+      (vote) => {
+        if (active) setPrivateBallot({ ...scope, status: "ready", vote });
+      },
+      () => {
+        if (active) setPrivateBallot({ ...scope, status: "error" });
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [decisionId, votingOpen, authStatus, ballotReadAttempt]);
+
   const electionStatusLabel = resolvePublicChoiceElectionVotingStatusDisplayLabel(
     electionStatus,
     t,
@@ -198,11 +218,16 @@ export function PublicChoiceOverviewCandidateIntake({
     ? resolveIntakeUnavailableSuffix(electionStatus, t)
     : t("publicChoice.candidateIntake.votingOpensWhenPublished");
 
-  const selectedCandidateId =
-    currentVote?.choice === "candidate" ? (currentVote.candidateId ?? null) : null;
-  /** Fix 07A — live UI locks only on an effective candidate Select (Abstain row removed). */
-  const hasSelection = Boolean(selectedCandidateId);
-  const rosterLocked = votingOpen && hasSelection;
+  const ballot = votingOpen &&
+    privateBallot?.decisionId === decisionId &&
+    privateBallot?.authStatus === authStatus ? privateBallot : null;
+  const ballotReady = ballot?.status === "ready";
+  const currentVote = ballotReady ? ballot.vote : null;
+  const multiple = ballotMode === "SELECT_MULTIPLE_CANDIDATES";
+  const selectedCandidateIds = selectedPublicChoiceCandidateIds(currentVote, multiple);
+  const selectedAbstain = currentVote?.choice === "abstain";
+  const rosterLocked = votingOpen && !multiple && selectedCandidateIds.size > 0;
+  const busy = pendingAction !== null;
 
   function openSubmitForm(): void {
     setEditingCandidate(null);
@@ -231,67 +256,46 @@ export function PublicChoiceOverviewCandidateIntake({
     notifyPublicChoiceElectionRefresh(initiativeId);
   }
 
-  async function cast(payload: CastInitiativeDecisionVotePayload, pending: string): Promise<void> {
-    if (!decisionId || !votingOpen || busy) {
+  async function changeBallot(action: CandidateBallotAction): Promise<void> {
+    if (
+      !decisionId || !ballotReady || actionInFlight.current || !votingOpen ||
+      resolvePublicChoiceElectionVotingStatus(votingWindow) !== "OPEN"
+    ) {
       return;
     }
 
-    setBusy(true);
-    setPendingId(pending);
-    setFeedbackAnchor(pending);
+    const removing = action.kind === "remove" || action.kind === "recall";
+    actionInFlight.current = true;
+    setPendingAction(action);
+    setFeedbackAction(action);
     setError(null);
     setStatusMessage(null);
 
     try {
-      const vote = await castOrUpdateInitiativeDecisionVote(decisionId, payload);
-      setCurrentVote(vote);
-      setStatusMessage(t("publicChoice.candidateIntake.selectionRecorded"));
-      const refreshed = await getPublicInitiativeCollectiveDecision(decisionId);
-      if (refreshed) {
-        setProjection(refreshed);
-      }
+      const vote = await submitCandidateBallotAction(decisionId, action);
+      // Adopt the private response, never infer selections from the public tallies
+      // or re-read the ballot as part of the public refresh.
+      setPrivateBallot((current) => current === ballot ? { ...ballot, vote } : current);
+      setStatusMessage(action.kind === "abstain"
+        ? t("publicChoice.candidateBallot.abstentionRecorded")
+        : removing
+          ? t("publicChoice.candidateIntake.selectionRecalled")
+          : t("publicChoice.candidateIntake.selectionRecorded"));
       notifyPublicChoiceElectionRefresh(initiativeId);
-    } catch (submissionError) {
+    } catch {
       setError(
-        submissionError instanceof Error
-          ? submissionError.message
+        removing
+          ? t("publicChoice.candidateIntake.couldNotRecall")
           : t("publicChoice.candidateIntake.couldNotRecord"),
       );
+      // The write may have committed even if the response was lost. Re-read the
+      // private ballot before allowing another action, and refresh the window.
+      setPrivateBallot(null);
+      setBallotReadAttempt((attempt) => attempt + 1);
+      void reload();
     } finally {
-      setBusy(false);
-      setPendingId(null);
-    }
-  }
-
-  async function recall(): Promise<void> {
-    if (!decisionId || !votingOpen || busy || !hasSelection) {
-      return;
-    }
-
-    setBusy(true);
-    setPendingId("recall");
-    setFeedbackAnchor(selectedCandidateId);
-    setError(null);
-    setStatusMessage(null);
-
-    try {
-      await recallInitiativeDecisionVote(decisionId);
-      setCurrentVote(null);
-      setStatusMessage(t("publicChoice.candidateIntake.selectionRecalled"));
-      const refreshed = await getPublicInitiativeCollectiveDecision(decisionId);
-      if (refreshed) {
-        setProjection(refreshed);
-      }
-      notifyPublicChoiceElectionRefresh(initiativeId);
-    } catch (submissionError) {
-      setError(
-        submissionError instanceof Error
-          ? submissionError.message
-          : t("publicChoice.candidateIntake.couldNotRecall"),
-      );
-    } finally {
-      setBusy(false);
-      setPendingId(null);
+      actionInFlight.current = false;
+      setPendingAction(null);
     }
   }
 
@@ -316,6 +320,16 @@ export function PublicChoiceOverviewCandidateIntake({
   }
 
   const electionHref = `/initiatives/public/${encodeURIComponent(initiativeId)}/election`;
+  const feedbackCandidateId = feedbackAction && "candidateId" in feedbackAction
+    ? feedbackAction.candidateId : undefined;
+  const notice = error || statusMessage ? (
+    <VoteActionNotice noticeKey={`${error ?? ""}:${statusMessage ?? ""}`}>
+      {statusMessage ? (
+        <p role="status" className="pie-overview-candidates__status">{statusMessage}</p>
+      ) : null}
+      {error ? <p role="alert" className="pie-overview-candidates__error">{error}</p> : null}
+    </VoteActionNotice>
+  ) : null;
 
   return (
     <section
@@ -324,7 +338,9 @@ export function PublicChoiceOverviewCandidateIntake({
     >
       <h2 id="pie-overview-candidates-title">{t("publicChoice.candidateIntake.title")}</h2>
       <p className="pie-overview-candidates__lead">
-        {t("publicChoice.candidateIntake.lead")}
+        {multiple
+          ? t("publicChoice.candidateBallot.multipleInstructions")
+          : t("publicChoice.candidateIntake.lead")}
         {authStatus === "unauthenticated"
           ? t("publicChoice.candidateIntake.visitorsMayVote")
           : null}
@@ -340,10 +356,30 @@ export function PublicChoiceOverviewCandidateIntake({
         {!projection ? ` — ${t("publicChoice.candidateIntake.votingNotStartedYet")}` : null}
       </p>
 
+      {votingOpen && !ballot ? (
+        <p className="pie-overview-candidates__status" role="status">
+          {t("collaboration.vote.loading")}
+        </p>
+      ) : null}
+      {votingOpen && ballot?.status === "error" ? (
+        <div>
+          <p className="pie-overview-candidates__error" role="alert">
+            {t("publicChoice.candidateBallot.ballotLoadFailed")}
+          </p>
+          <button type="button" className="hu-button hu-button--secondary"
+            onClick={() => setBallotReadAttempt((attempt) => attempt + 1)}>
+            {t("publicChoice.candidateBallot.retryBallot")}
+          </button>
+        </div>
+      ) : null}
+
       <ul className="pie-overview-candidates__list">
         {candidates.map((candidate) => {
-          const selected = selectedCandidateId === candidate.candidateId;
+          const selected = selectedCandidateIds.has(candidate.candidateId);
           const dimmed = rosterLocked && !selected;
+          const canToggle = ballotReady && !dimmed && (selected || !candidate.isBlocked);
+          const pending = pendingAction && "candidateId" in pendingAction &&
+            pendingAction.candidateId === candidate.candidateId;
           const photo = resolveMediaUrl(candidate.photoUrl);
           const nameBlock = (
             <>
@@ -399,63 +435,92 @@ export function PublicChoiceOverviewCandidateIntake({
                     {t("publicChoice.candidateIntake.edit")}
                   </button>
                 ) : null}
+                {votingOpen && selected ? (
+                  <span className="pc-overview-vote-row__badge" role="status">
+                    {t("publicChoice.candidateIntake.selected")}
+                  </span>
+                ) : null}
                 {votingOpen ? (
-                  selected ? (
-                    <>
-                      <span className="pc-overview-vote-row__badge" role="status">
-                        {t("publicChoice.candidateIntake.selected")}
-                      </span>
-                      <button
-                        type="button"
-                        className="hu-button pc-overview-vote-row__recall"
-                        disabled={busy}
-                        aria-busy={pendingId === "recall"}
-                        aria-pressed="true"
-                        onClick={() => void recall()}
-                      >
-                        {pendingId === "recall"
-                          ? t("publicChoice.candidateIntake.recalling")
-                          : t("publicChoice.candidateIntake.recall")}
-                      </button>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      className="hu-button hu-button--primary"
-                      disabled={busy || dimmed || !decisionId || Boolean(candidate.isBlocked)}
-                      aria-disabled={dimmed || !decisionId || Boolean(candidate.isBlocked)}
-                      aria-busy={pendingId === candidate.candidateId}
-                      onClick={() =>
-                        void cast(
-                          { choice: "candidate", candidateId: candidate.candidateId },
-                          candidate.candidateId,
-                        )
-                      }
-                    >
-                      {pendingId === candidate.candidateId
-                        ? t("publicChoice.candidateIntake.saving")
-                        : t("publicChoice.candidateIntake.select")}
-                    </button>
-                  )
+                  <button
+                    type="button"
+                    className={selected
+                      ? "hu-button pc-overview-vote-row__recall"
+                      : "hu-button hu-button--primary"}
+                    disabled={!canToggle}
+                    aria-disabled={!canToggle || busy}
+                    aria-busy={Boolean(pending)}
+                    aria-pressed={selected}
+                    aria-label={multiple
+                      ? t("publicChoice.candidateBallot.supportCandidate", { name: candidate.name })
+                      : undefined}
+                    onClick={() => void changeBallot({
+                      kind: selected ? (multiple ? "remove" : "recall") : "select",
+                      candidateId: candidate.candidateId,
+                    })}
+                  >
+                    {pending
+                      ? selected
+                        ? t("publicChoice.candidateIntake.recalling")
+                        : t("publicChoice.candidateIntake.saving")
+                      : multiple
+                        ? t("publicChoice.candidateBallot.support")
+                        : selected
+                          ? t("publicChoice.candidateIntake.recall")
+                          : t("publicChoice.candidateIntake.select")}
+                  </button>
                 ) : null}
               </div>
-              {feedbackAnchor === candidate.candidateId && (error || statusMessage) ? (
-                <VoteActionNotice noticeKey={`${candidate.candidateId}:${error ?? ""}:${statusMessage ?? ""}`}>
-                  {statusMessage ? (
-                    <p role="status" className="pie-overview-candidates__status">
-                      {statusMessage}
-                    </p>
-                  ) : null}
-                  {error ? (
-                    <p role="alert" className="pie-overview-candidates__error">
-                      {error}
-                    </p>
-                  ) : null}
-                </VoteActionNotice>
-              ) : null}
+              {feedbackCandidateId === candidate.candidateId ? notice : null}
             </li>
           );
         })}
+
+        {votingOpen ? (
+          <li className={`pc-overview-vote-row${selectedAbstain ? " pc-overview-vote-row--selected" : ""}`}>
+            <p className="pie-overview-candidates__status" id="pie-candidate-abstain-help">
+              {t(multiple ? "publicChoice.candidateBallot.multipleAbstainHelp"
+                : "publicChoice.candidateBallot.singleAbstainHelp")}
+            </p>
+            <div className="pc-overview-vote-row__actions">
+              {selectedAbstain ? (
+                <span className="pc-overview-vote-row__badge" role="status">
+                  {t("publicChoice.candidateIntake.selected")}
+                </span>
+              ) : null}
+              <button
+                type="button"
+                className="hu-button hu-button--secondary"
+                disabled={!ballotReady}
+                aria-disabled={!ballotReady || busy || selectedAbstain}
+                aria-busy={pendingAction?.kind === "abstain"}
+                aria-pressed={selectedAbstain}
+                aria-label={t("publicChoice.candidateBallot.abstain")}
+                aria-describedby="pie-candidate-abstain-help"
+                onClick={() => {
+                  if (!selectedAbstain) void changeBallot({ kind: "abstain" });
+                }}
+              >
+                {pendingAction?.kind === "abstain"
+                  ? t("publicChoice.candidateIntake.saving")
+                  : t("publicChoice.candidateBallot.abstain")}
+              </button>
+              {selectedAbstain ? (
+                <button
+                  type="button"
+                  className="hu-button pc-overview-vote-row__recall"
+                  aria-disabled={busy}
+                  aria-busy={pendingAction?.kind === "recall"}
+                  onClick={() => void changeBallot({ kind: "recall" })}
+                >
+                  {pendingAction?.kind === "recall"
+                    ? t("publicChoice.candidateIntake.recalling")
+                    : t("publicChoice.candidateIntake.recall")}
+                </button>
+              ) : null}
+            </div>
+            {feedbackCandidateId === undefined ? notice : null}
+          </li>
+        ) : null}
 
         {!resultsExpired &&
         !electionBlocked &&
@@ -507,18 +572,11 @@ export function PublicChoiceOverviewCandidateIntake({
         </p>
       ) : null}
 
-      {statusMessage && feedbackAnchor === null ? (
-        <p role="status" className="pie-overview-candidates__status">
-          {statusMessage}
-        </p>
-      ) : null}
-      {error && feedbackAnchor === null ? (
-        <p role="alert" className="pie-overview-candidates__error">
-          {error}
-        </p>
-      ) : null}
+      {(!votingOpen && feedbackCandidateId === undefined) ||
+      (feedbackCandidateId && !candidates.some(({ candidateId }) => candidateId === feedbackCandidateId))
+        ? notice : null}
 
-      {showSubmit && authenticated && !electionBlocked ? (
+      {showSubmit && authenticated && !electionBlocked && !resultsExpired ? (
         <PublicChoiceCandidateSubmitPanel
           initiativeId={initiativeId}
           candidateCount={candidates.length}

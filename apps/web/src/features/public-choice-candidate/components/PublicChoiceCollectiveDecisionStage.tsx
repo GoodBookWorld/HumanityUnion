@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 
 import type {
-  InitiativeDecisionSelectOneAggregates,
   PublicChoiceCandidatePublicProjection,
   PublicInitiativeCollectiveDecisionProjection,
 } from "@hu/types";
@@ -16,6 +15,7 @@ import { downloadPublicChoiceResultsPdf } from "../../public-choice-results-rete
 import {
   createZeroSelectOneAggregates,
   loadPublicChoiceElectionResultSurface,
+  type CandidateElectionAggregates,
 } from "../public-choice-election-result-surface";
 import { usePublicChoiceElectionRefresh } from "../public-choice-election-refresh";
 import { PublicChoiceElectionResultsBoard } from "./PublicChoiceElectionResultsBoard";
@@ -39,8 +39,9 @@ export function PublicChoiceCollectiveDecisionStage({
     null,
   );
   const [candidates, setCandidates] = useState<PublicChoiceCandidatePublicProjection[]>([]);
-  const [selectOneAggregates, setSelectOneAggregates] =
-    useState<InitiativeDecisionSelectOneAggregates>(() => createZeroSelectOneAggregates([]));
+  const [candidateAggregates, setCandidateAggregates] =
+    useState<CandidateElectionAggregates>(() => createZeroSelectOneAggregates([]));
+  const [metadataExpiredAt, setMetadataExpiredAt] = useState<string | null>(null);
   const [electionName, setElectionName] = useState("");
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [downloadBusy, setDownloadBusy] = useState(false);
@@ -61,7 +62,8 @@ export function PublicChoiceCollectiveDecisionStage({
       );
       setCandidates(surface.candidates);
       setDecision(surface.decision);
-      setSelectOneAggregates(surface.selectOneAggregates);
+      setCandidateAggregates(surface.candidateAggregates);
+      setMetadataExpiredAt(surface.initiative?.metadata.publicChoiceResultsExpiredAt ?? null);
       setLoadState("ready");
     } catch {
       if (generation !== loadGenerationRef.current) {
@@ -107,7 +109,7 @@ export function PublicChoiceCollectiveDecisionStage({
     openedAt: decision?.openedAt,
     closesAt: decision?.closesAt,
     closedAt: decision?.closedAt,
-    resultsExpiredAt: decision?.resultsRetention?.resultsExpiredAt,
+    resultsExpiredAt: decision?.resultsRetention?.resultsExpiredAt || metadataExpiredAt,
     resultsRetentionStatus: decision?.resultsRetention?.status,
   });
   const votingOpen = votingStatus === "OPEN";
@@ -118,12 +120,9 @@ export function PublicChoiceCollectiveDecisionStage({
   );
   const resultsLabel = votingOpen
     ? t("author.collectiveDecision.public.resultsCurrent")
-    : resultsExpired
-      ? t("author.collectiveDecision.public.results")
-      : decision?.status === "closed" ||
-          decision?.resultsRetention?.status === "results_available"
-        ? t("author.collectiveDecision.public.resultsFinal")
-        : t("author.collectiveDecision.public.results");
+    : decision?.status === "closed" || decision?.resultsRetention?.status === "results_available"
+      ? t("author.collectiveDecision.public.resultsFinal")
+      : t("author.collectiveDecision.public.results");
   const downloadAvailable =
     Boolean(decision?.resultsRetention?.downloadAvailable) && !resultsExpired;
   const overviewHref = buildInitiativeExperienceHref(initiativeId);
@@ -140,13 +139,17 @@ export function PublicChoiceCollectiveDecisionStage({
         </p>
       </header>
 
-      {!decision && candidates.length === 0 ? (
+      {resultsExpired ? (
+        <p className="pie-election-results__status" role="status">
+          {t("publicChoice.election.resultsExpiredTitle")}
+        </p>
+      ) : !decision && candidates.length === 0 ? (
         <p className="pie-election-results__status">{t("publicChoice.stage.emptyPending")}</p>
       ) : (
         <PublicChoiceElectionResultsBoard
           initiativeId={initiativeId}
           candidates={candidates}
-          aggregates={selectOneAggregates}
+          aggregates={candidateAggregates}
           resultsLabel={resultsLabel}
           votingOpen={votingOpen}
           electionStatus={electionStatusLabel}
@@ -161,7 +164,9 @@ export function PublicChoiceCollectiveDecisionStage({
 
       {votingOpen ? (
         <p className="pie-election-results__status">
-          {t.rich("author.collectiveDecision.public.selectCandidateOnOverview", {
+          {t.rich(candidateAggregates.ballotMode === "SELECT_MULTIPLE_CANDIDATES"
+            ? "publicChoice.candidateBallot.selectMultipleOnOverview"
+            : "author.collectiveDecision.public.selectCandidateOnOverview", {
             overviewLink: (chunks) => <a href={`${overviewHref}#overview`}>{chunks}</a>,
           })}
         </p>

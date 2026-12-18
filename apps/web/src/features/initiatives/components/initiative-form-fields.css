@@ -17,7 +17,8 @@
   gap: var(--hu-space-2, 0.5rem);
 }
 
-.initiative-form-fields__field > span:first-child {
+.initiative-form-fields__field > span:first-child,
+.initiative-form-fields__field > label:first-child {
   font-size: var(--hu-font-size-sm, 0.875rem);
   font-weight: 600;
   color: var(--hu-color-text);

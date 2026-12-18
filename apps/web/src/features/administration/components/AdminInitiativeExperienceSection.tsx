@@ -50,6 +50,7 @@ function ballotFromAdminDetail(
     supportCount: detail.resultSummary.supportCount,
     oppositionCount: detail.resultSummary.oppositionCount,
     abstainCount: detail.resultSummary.abstainCount,
+    totalCandidateSelections: detail.resultSummary.totalCandidateSelections,
     unavailable: false,
     candidates: detail.candidates.map((candidate) => ({
       candidateId: candidate.candidateId,

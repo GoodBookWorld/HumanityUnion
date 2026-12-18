@@ -1,5 +1,6 @@
 import type {
   InitiativeDecisionBallotAggregates,
+  InitiativeDecisionSelectMultipleAggregates,
   InitiativeDecisionSelectOneAggregates,
   InitiativeDecisionVote,
   InitiativeDecisionVoteAggregates,
@@ -99,30 +100,10 @@ export function aggregateSupportOpposeVotes(
   };
 }
 
-/** Pure SELECT_ONE_CANDIDATE aggregation — one effective vote per voter already assumed. */
-export function aggregateSelectOneVotes(
-  votes: readonly InitiativeDecisionVote[],
-  candidateIds: readonly PublicChoiceCandidateId[],
-): InitiativeDecisionSelectOneAggregates {
-  const counts = new Map<string, number>();
-  for (const candidateId of candidateIds) {
-    counts.set(candidateId, 0);
-  }
-
-  let abstain = 0;
-
-  for (const vote of votes) {
-    if (vote.choice === "abstain") {
-      abstain += 1;
-      continue;
-    }
-
-    if (vote.choice === "candidate" && vote.candidateId) {
-      counts.set(vote.candidateId, (counts.get(vote.candidateId) ?? 0) + 1);
-    }
-  }
-
-  const totalEffectiveVoters = votes.length;
+function rankCandidateTallies(
+  counts: ReadonlyMap<PublicChoiceCandidateId, number>,
+  totalEffectiveVoters: number,
+): InitiativeDecisionVoteCandidateTally[] {
   const sorted = [...counts.entries()].sort((a, b) => {
     if (b[1] !== a[1]) {
       return b[1] - a[1];
@@ -156,13 +137,78 @@ export function aggregateSelectOneVotes(
     index = end;
   }
 
+  return candidates;
+}
+
+/** Pure SELECT_ONE_CANDIDATE aggregation — one effective vote per voter already assumed. */
+export function aggregateSelectOneVotes(
+  votes: readonly InitiativeDecisionVote[],
+  candidateIds: readonly PublicChoiceCandidateId[],
+): InitiativeDecisionSelectOneAggregates {
+  const counts = new Map(candidateIds.map((candidateId) => [candidateId, 0]));
+  let abstain = 0;
+
+  for (const vote of votes) {
+    if (vote.choice === "abstain") {
+      abstain += 1;
+      continue;
+    }
+
+    if (vote.choice === "candidate" && vote.candidateId) {
+      counts.set(vote.candidateId, (counts.get(vote.candidateId) ?? 0) + 1);
+    }
+  }
+
+  const totalEffectiveVoters = votes.length;
   return {
     ballotMode: "SELECT_ONE_CANDIDATE",
-    candidates,
+    candidates: rankCandidateTallies(counts, totalEffectiveVoters),
     abstain,
     abstainPercentage: percentageOfTotal(abstain, totalEffectiveVoters),
     totalEffectiveVoters,
     participationBreakdown: aggregatePublicChoiceParticipationBreakdown(votes),
+  };
+}
+
+/** Pure SELECT_MULTIPLE_CANDIDATES aggregation over one effective row per voter identity. */
+export function aggregateSelectMultipleVotes(
+  votes: readonly InitiativeDecisionVote[],
+  candidateIds: readonly PublicChoiceCandidateId[],
+): InitiativeDecisionSelectMultipleAggregates {
+  const counts = new Map(candidateIds.map((candidateId) => [candidateId, 0]));
+  const countedVotes: InitiativeDecisionVote[] = [];
+  let abstain = 0;
+  let totalCandidateSelections = 0;
+
+  for (const vote of votes) {
+    if (vote.choice === "abstain" && !vote.candidateIds?.length && !vote.candidateId) {
+      abstain += 1;
+      countedVotes.push(vote);
+    } else if (vote.choice === "candidate") {
+      const selections = new Set(vote.candidateIds?.filter((id) => id.trim().length > 0));
+      if (selections.size === 0) {
+        continue;
+      }
+
+      countedVotes.push(vote);
+      totalCandidateSelections += selections.size;
+      for (const candidateId of selections) {
+        // As with Select One, accepted selections are not filtered by current candidate visibility.
+        counts.set(candidateId, (counts.get(candidateId) ?? 0) + 1);
+      }
+    }
+  }
+
+  const participationBreakdown = aggregatePublicChoiceParticipationBreakdown(countedVotes);
+  const totalEffectiveVoters = participationBreakdown.totalEffectiveVoters;
+  return {
+    ballotMode: "SELECT_MULTIPLE_CANDIDATES",
+    candidates: rankCandidateTallies(counts, totalEffectiveVoters),
+    abstain,
+    abstainPercentage: percentageOfTotal(abstain, totalEffectiveVoters),
+    totalEffectiveVoters,
+    totalCandidateSelections,
+    participationBreakdown,
   };
 }
 
@@ -173,6 +219,9 @@ export function buildBallotAggregates(input: {
 }): InitiativeDecisionBallotAggregates {
   if (input.ballotMode === "SELECT_ONE_CANDIDATE") {
     return aggregateSelectOneVotes(input.votes, input.candidateIds);
+  }
+  if (input.ballotMode === "SELECT_MULTIPLE_CANDIDATES") {
+    return aggregateSelectMultipleVotes(input.votes, input.candidateIds);
   }
 
   return {

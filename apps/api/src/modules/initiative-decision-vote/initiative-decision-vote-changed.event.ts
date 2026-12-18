@@ -7,6 +7,7 @@ import { InitiativeDecisionVoteEventValidationError } from "./initiative-decisio
 import {
   INITIATIVE_DECISION_VOTE_AGGREGATE_TYPE,
   assertNonEmptyEventField,
+  assertValidEventCandidateSelection,
   assertValidEventChoice,
   assertValidEventTimestamp,
   assertValidEventVoteVersion,
@@ -20,9 +21,11 @@ export interface InitiativeDecisionVoteChangedPayload extends Record<string, unk
   participantId?: string;
   initiativeId: string;
   previousChoice: InitiativeDecisionVoteChoiceExtended;
-  newChoice: InitiativeDecisionVoteChoiceExtended;
+  newChoice: InitiativeDecisionVoteChoiceExtended | null;
   previousCandidateId?: string;
+  previousCandidateIds?: string[];
   newCandidateId?: string;
+  newCandidateIds?: string[];
   changedAt: string;
   previousVoteVersion: number;
   newVoteVersion: number;
@@ -42,12 +45,29 @@ export function assertValidInitiativeDecisionVoteChangedPayload(
   assertNonEmptyEventField(payload.decisionId, "decisionId", EVENT_NAME);
   assertNonEmptyEventField(payload.initiativeId, "initiativeId", EVENT_NAME);
   assertValidEventChoice(payload.previousChoice, "previousChoice", EVENT_NAME);
-  assertValidEventChoice(payload.newChoice, "newChoice", EVENT_NAME);
+  if (payload.newChoice !== null) {
+    assertValidEventChoice(payload.newChoice, "newChoice", EVENT_NAME);
+  } else if (payload.previousCandidateIds?.length !== 1 || payload.newCandidateId !== undefined) {
+    throw new InitiativeDecisionVoteEventValidationError(
+      `${EVENT_NAME} payload can only clear a ballot by withdrawing its last selection.`,
+    );
+  }
+  assertValidEventCandidateSelection(
+    payload.previousCandidateIds, payload.previousCandidateId, payload.previousChoice,
+    "previousCandidateIds", EVENT_NAME,
+  );
+  assertValidEventCandidateSelection(
+    payload.newCandidateIds, payload.newCandidateId, payload.newChoice, "newCandidateIds", EVENT_NAME,
+  );
 
   const sameChoice = payload.previousChoice === payload.newChoice;
-  const sameCandidate =
+  const sameScalarCandidate =
     (payload.previousCandidateId ?? undefined) === (payload.newCandidateId ?? undefined);
-  if (sameChoice && sameCandidate) {
+  const previousSet = new Set(payload.previousCandidateIds);
+  const newSelections = payload.newCandidateIds ?? [];
+  const sameSet = previousSet.size === newSelections.length &&
+    newSelections.every((id) => previousSet.has(id));
+  if (sameChoice && (payload.previousChoice !== "candidate" || (sameScalarCandidate && sameSet))) {
     throw new InitiativeDecisionVoteEventValidationError(
       `${EVENT_NAME} payload previous and new ballot must differ.`,
     );
@@ -70,9 +90,11 @@ export function createInitiativeDecisionVoteChangedEvent(input: {
   participantId?: string;
   initiativeId: string;
   previousChoice: InitiativeDecisionVoteChoiceExtended;
-  newChoice: InitiativeDecisionVoteChoiceExtended;
+  newChoice: InitiativeDecisionVoteChoiceExtended | null;
   previousCandidateId?: string;
+  previousCandidateIds?: string[];
   newCandidateId?: string;
+  newCandidateIds?: string[];
   changedAt: string;
   previousVoteVersion: number;
   newVoteVersion: number;
@@ -96,11 +118,23 @@ export function createInitiativeDecisionVoteChangedEvent(input: {
   if (input.previousCandidateId) {
     payload.previousCandidateId = input.previousCandidateId;
   }
+  if (input.previousCandidateIds !== undefined) {
+    payload.previousCandidateIds = input.previousCandidateIds;
+  }
   if (input.newCandidateId) {
     payload.newCandidateId = input.newCandidateId;
   }
+  if (input.newCandidateIds !== undefined) {
+    payload.newCandidateIds = input.newCandidateIds;
+  }
 
   assertValidInitiativeDecisionVoteChangedPayload(payload);
+  if (payload.previousCandidateIds) {
+    payload.previousCandidateIds = [...payload.previousCandidateIds];
+  }
+  if (payload.newCandidateIds) {
+    payload.newCandidateIds = [...payload.newCandidateIds];
+  }
 
   return createDomainEvent({
     eventId: buildInitiativeDecisionVoteChangedEventId(input.voteId, input.newVoteVersion),

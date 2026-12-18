@@ -19,6 +19,7 @@ import {
   initiativeFormValuesToSaveInput,
   type InitiativeFormValues,
 } from "./InitiativeFormFields";
+import { InitiativeVotingModeField } from "./InitiativeVotingModeField";
 
 import "./initiative-draft-editor.css";
 
@@ -156,6 +157,7 @@ export function InitiativePublishedEditor({
     return (
       <div className="initiative-draft-editor">
         <p className="initiative-draft-editor__readonly">{t("manage.status.archivedReadonly")}</p>
+        {isPublicChoice ? <InitiativeVotingModeField mode={initiative.metadata.ballotMode} /> : null}
       </div>
     );
   }

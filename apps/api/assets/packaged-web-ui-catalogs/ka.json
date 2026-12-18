@@ -3865,6 +3865,31 @@
       "unavailable": "დროებით მიუწვდომელია"
     },
     "publicChoice": {
+      "votingMode": {
+        "label": "Voting Mode",
+        "single": "Select one candidate",
+        "multiple": "Select multiple candidates",
+        "legacy": "Support or oppose (legacy)",
+        "help": "Choose whether voters can select one or several candidates. This setting locks when you first publish.",
+        "locked": "Voting mode is locked after first publication."
+      },
+      "candidateBallot": {
+        "multipleInstructions": "შეგიძლიათ მხარი დაუჭიროთ რამდენიმე კანდიდატს. მხოლოდ ერთი კანდიდატისთვის მხარდაჭერის გასაუქმებლად კვლავ დააჭირეთ მის ღილაკს „მხარდაჭერა“.",
+        "support": "მხარდაჭერა",
+        "supportCandidate": "კანდიდატის მხარდაჭერა: {name}",
+        "abstain": "თავის შეკავება",
+        "singleAbstainHelp": "კანდიდატის არჩევის ნაცვლად შეგიძლიათ თავი შეიკავოთ. ეს ჩაანაცვლებს თქვენს ამჟამინდელ არჩევანს, თუ უკვე გააკეთეთ.",
+        "multipleAbstainHelp": "კანდიდატების მხარდაჭერის ნაცვლად შეგიძლიათ თავი შეიკავოთ. ეს გააუქმებს თქვენს ყველა ამჟამინდელ არჩევანს.",
+        "abstentionRecorded": "თქვენი თავის შეკავება დაფიქსირდა.",
+        "ballotLoadFailed": "თქვენი ბიულეტენი ვერ ჩაიტვირთა.",
+        "retryBallot": "ბიულეტენის ხელახლა ჩატვირთვა",
+        "selectMultipleOnOverview": "კანდიდატების მხარდასაჭერად ან მხარდაჭერის გასაუქმებლად გადადით <overviewLink>მიმოხილვაზე</overviewLink>.",
+        "totalSelections": "კანდიდატების არჩევათა საერთო რაოდენობა: {count, number}",
+        "percentageExplanation": "პროცენტი გამოითვლება ყველა ამომრჩევლის მიხედვით, მათ შორის მათი, ვინც თავი შეიკავა. რადგან რამდენიმე კანდიდატის მხარდაჭერაა შესაძლებელი, პროცენტების ჯამი შეიძლება 100%-ზე მეტი იყოს.",
+        "supportersCount": "{count, plural, other {# მხარდამჭერი}}",
+        "supportersMetricAria": "{count, plural, other {# მხარდამჭერი}}, ყველა ამომრჩევლის {percent}",
+        "candidateShareAria": "იმ ამომრჩეველთა წილი, რომლებმაც მხარი დაუჭირეს კანდიდატს: {name}"
+      },
       "candidateIntake": {
         "addCandidate": "კანდიდატის დამატება",
         "addCandidateCta": "+ კანდიდატის დამატება",

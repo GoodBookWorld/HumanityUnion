@@ -56,11 +56,11 @@ describe("Public Choice Candidates & Voting Pack 02A — contracts", () => {
     assert.match(form, /Create the election first|PUBLIC_CHOICE_ELECTION_CREATE_HELPER/);
   });
 
-  it("Discussion vote panel is legacy-compat only; SELECT_ONE points to Overview", () => {
+  it("Discussion vote panel is legacy-compat only; candidate modes point to Overview", () => {
     const votePanel = readRepo(
       "apps/web/src/features/public-initiative-experience/components/PublicChoiceDiscussionVotePanel.tsx",
     );
-    assert.match(votePanel, /SELECT_ONE_CANDIDATE/);
+    assert.match(votePanel, /isPublicChoiceCandidateElectionBallot\(ballotMode\)/);
     assert.match(votePanel, /SUPPORT_OPPOSE/);
     assert.match(votePanel, /Overview|castOrUpdateInitiativeDecisionVote/);
   });

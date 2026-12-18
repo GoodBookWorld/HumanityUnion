@@ -1,5 +1,5 @@
 /**
- * Public Choice Fix 07A — Overview Select/Recall state machine + Abstain removal.
+ * Public Choice Fix 07A — Overview Select/Recall state machine.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -15,27 +15,25 @@ function read(relativePath: string): string {
 }
 
 describe("Public Choice Fix 07A — Select / Recall UI contracts", () => {
-  it("Abstain row is not rendered in live Overview candidate UI", () => {
+  it("explicit Abstain is available in both candidate modes without changing the single-candidate lock", () => {
     const overview = read(
       "features/public-choice-candidate/components/PublicChoiceOverviewCandidateIntake.tsx",
     );
-    assert.doesNotMatch(overview, />Abstain</);
-    assert.doesNotMatch(overview, /choice:\s*"abstain"/);
-    assert.doesNotMatch(overview, /selectedAbstain/);
-    assert.match(overview, /hasSelection = Boolean\(selectedCandidateId\)/);
+    assert.match(overview, /publicChoice\.candidateBallot\.singleAbstainHelp/);
+    assert.match(overview, /publicChoice\.candidateBallot\.multipleAbstainHelp/);
+    assert.match(overview, /changeBallot\(\{ kind: "abstain" \}\)/);
+    assert.match(overview, /rosterLocked = votingOpen && !multiple && selectedCandidateIds\.size > 0/);
   });
 
   it("Select → Saving… → Recall; Recall → Recalling… → Select", () => {
     const overview = read(
       "features/public-choice-candidate/components/PublicChoiceOverviewCandidateIntake.tsx",
     );
-    assert.match(overview, /Saving…/);
-    assert.match(overview, /Recalling…/);
-    assert.match(overview, /\bSelect\b/);
-    assert.match(overview, /\bRecall\b/);
-    assert.match(overview, /aria-busy=\{pendingId === candidate\.candidateId\}/);
-    assert.match(overview, /aria-busy=\{pendingId === "recall"\}/);
-    assert.match(overview, /aria-pressed="true"/);
+    assert.match(overview, /publicChoice\.candidateIntake\.(saving|recalling)/);
+    assert.match(overview, /publicChoice\.candidateIntake\.select/);
+    assert.match(overview, /publicChoice\.candidateIntake\.recall/);
+    assert.match(overview, /aria-busy=\{Boolean\(pending\)\}/);
+    assert.match(overview, /aria-pressed=\{selected\}/);
     assert.match(overview, /pc-overview-vote-row__recall/);
   });
 
@@ -47,10 +45,11 @@ describe("Public Choice Fix 07A — Select / Recall UI contracts", () => {
     assert.match(overview, /const dimmed = rosterLocked && !selected/);
     assert.match(overview, /pc-overview-vote-row--dimmed/);
     assert.match(overview, /pc-overview-vote-row--selected/);
-    assert.match(overview, /disabled=\{busy \|\| dimmed \|\| !decisionId\}/);
+    assert.match(overview, /canToggle = ballotReady && !dimmed/);
+    assert.match(overview, /aria-disabled=\{!canToggle \|\| busy\}/);
     assert.match(overview, /role="alert"/);
-    assert.match(overview, /Could not record selection/);
-    assert.match(overview, /finally \{\s*setBusy\(false\);\s*setPendingId\(null\);/);
+    assert.match(overview, /publicChoice\.candidateIntake\.couldNotRecord/);
+    assert.match(overview, /finally \{\s*actionInFlight\.current = false;\s*setPendingAction\(null\);/);
     assert.match(css, /\.pc-overview-vote-row--dimmed/);
     assert.match(css, /filter:.*blur/);
     assert.match(css, /\.pc-overview-vote-row--selected[\s\S]*filter:\s*none/);

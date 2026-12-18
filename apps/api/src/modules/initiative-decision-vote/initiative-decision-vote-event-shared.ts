@@ -1,6 +1,7 @@
 import type { InitiativeDecisionVoteChoiceExtended } from "@hu/types";
 
 import { InitiativeDecisionVoteEventValidationError } from "./initiative-decision-vote.errors.js";
+import { isCandidateSelectionSet } from "./initiative-decision-vote-selection.js";
 
 /**
  * Recovery Task 32 Part 4 — both cast and changed events share Aggregate
@@ -45,6 +46,23 @@ export function assertValidEventTimestamp(
   eventName: string,
 ): asserts value is string {
   if (typeof value !== "string" || value.length === 0 || Number.isNaN(Date.parse(value))) {
+    throw new InitiativeDecisionVoteEventValidationError(
+      `${eventName} payload has an invalid ${field}.`,
+    );
+  }
+}
+
+export function assertValidEventCandidateSelection(
+  candidateIds: unknown,
+  candidateId: unknown,
+  choice: unknown,
+  field: string,
+  eventName: string,
+): void {
+  if (
+    candidateIds !== undefined &&
+    (choice !== "candidate" || candidateId !== undefined || !isCandidateSelectionSet(candidateIds))
+  ) {
     throw new InitiativeDecisionVoteEventValidationError(
       `${eventName} payload has an invalid ${field}.`,
     );

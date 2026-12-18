@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { PublicChoiceCandidate } from "@hu/types";
+import type { ClientSession } from "mongodb";
 
 import { MONGO_COLLECTIONS } from "../../../infrastructure/mongodb/mongo-collections.js";
 import { isMongoConfigured } from "../../../infrastructure/mongodb/mongo-config.js";
@@ -67,6 +68,24 @@ export async function getPublicChoiceCandidateById(
   return document ? fromPublicChoiceCandidateMongoDocument(document) : null;
 }
 
+/**
+ * Take a transactional write dependency on the current candidate before a
+ * ballot select or candidate removal. Block/update/delete operations then
+ * serialize with a select even when handled by another API process.
+ */
+export async function acquirePublicChoiceCandidateForVote(
+  initiativeId: string,
+  candidateId: string,
+  session: ClientSession,
+): Promise<PublicChoiceCandidate | null> {
+  const document = await collection().findOneAndUpdate(
+    { initiativeId, candidateId },
+    { $inc: { ballotWriteRevision: 1 } },
+    { session, returnDocument: "after" },
+  );
+  return document ? fromPublicChoiceCandidateMongoDocument(document) : null;
+}
+
 export async function insertPublicChoiceCandidate(
   candidate: PublicChoiceCandidate,
 ): Promise<PublicChoiceCandidate> {
@@ -94,13 +113,16 @@ export async function updatePublicChoiceCandidate(
   return candidate;
 }
 
-export async function deletePublicChoiceCandidate(candidateId: string): Promise<boolean> {
+export async function deletePublicChoiceCandidate(
+  candidateId: string,
+  session?: ClientSession,
+): Promise<boolean> {
   if (shouldUseMemoryCandidateAdapter()) {
     return deleteMemoryCandidate(candidateId);
   }
 
   await ensureCandidateMongoReady();
-  const result = await collection().deleteOne({ candidateId });
+  const result = await collection().deleteOne({ candidateId }, { session });
   return result.deletedCount === 1;
 }
 

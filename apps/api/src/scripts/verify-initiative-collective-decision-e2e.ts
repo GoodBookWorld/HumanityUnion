@@ -335,7 +335,7 @@ async function runMainVerification(): Promise<void> {
     closesAt: futureIsoDate(45),
   });
 
-  const cancelledFromDraft = cancelInitiativeCollectiveDecision(
+  const cancelledFromDraft = await cancelInitiativeCollectiveDecision(
     participantA,
     cancelDraft.decisionId,
   );
@@ -366,7 +366,7 @@ async function runMainVerification(): Promise<void> {
   });
   openInitiativeCollectiveDecision(participantA, openCancelDraft.decisionId);
 
-  const cancelledFromOpened = cancelInitiativeCollectiveDecision(
+  const cancelledFromOpened = await cancelInitiativeCollectiveDecision(
     participantA,
     openCancelDraft.decisionId,
   );
@@ -532,7 +532,7 @@ async function runPersistenceVerification(): Promise<void> {
     participationScope: "world",
     closesAt: futureIsoDate(40),
   });
-  cancelInitiativeCollectiveDecision(participantA, cancelDraft.decisionId);
+  await cancelInitiativeCollectiveDecision(participantA, cancelDraft.decisionId);
   assert(
     createFileInitiativeCollectiveDecisionPersistenceAdapter().load().decisions[
       cancelDraft.decisionId

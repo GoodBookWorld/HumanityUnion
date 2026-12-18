@@ -1,6 +1,6 @@
 "use client";
 
-import type { Initiative } from "@hu/types";
+import { resolvePublicChoiceBallotMode, type Initiative } from "@hu/types";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
@@ -13,6 +13,11 @@ import {
   initiativeFormValuesToSaveInput,
   type InitiativeFormValues,
 } from "../../initiatives/components/InitiativeFormFields";
+import { InitiativeVotingModeField } from "../../initiatives/components/InitiativeVotingModeField";
+import {
+  isInitiativeVotingModeEditable,
+  isInitiativeVotingModeLockedError,
+} from "../../initiatives/initiative-voting-mode";
 import {
   republishEditorInitiative,
   updateEditorInitiative,
@@ -52,6 +57,7 @@ export function EditorInitiativeEditPanel({
   onSaved,
 }: EditorInitiativeEditPanelProps) {
   const t = useTranslations("initiativeExperience.manage");
+  const tVotingMode = useTranslations("initiativeExperience.publicChoice.votingMode");
   const [initiative, setInitiative] = useState(initial);
   const [form, setForm] = useState<FormState>(() => buildFormState(initial));
   const [saving, setSaving] = useState(false);
@@ -66,6 +72,7 @@ export function EditorInitiativeEditPanel({
 
   const isArchived = initiative.lifecyclePhase === "archived";
   const isPublicChoice = initiative.lifecycleProfile === "PUBLIC_CHOICE";
+  const canEditVotingMode = isInitiativeVotingModeEditable(initiative);
   const canRepublish =
     initiative.lifecyclePhase === "published" || initiative.lifecyclePhase === "projected";
 
@@ -75,15 +82,24 @@ export function EditorInitiativeEditPanel({
       description: form.description,
       ...initiativeFormValuesToSaveInput(form.fields, {
         isPublicChoice,
+        canEditVotingMode: canEditVotingMode &&
+          form.fields.ballotMode !== resolvePublicChoiceBallotMode(initiative.metadata.ballotMode),
         countryRequiredMessage: t("messages.publicChoiceCountryRequired"),
       }),
     };
+  }
+
+  function formatEditError(error: unknown): string {
+    return isInitiativeVotingModeLockedError(error)
+      ? tVotingMode("locked")
+      : formatAuthFormError(error);
   }
 
   if (isArchived) {
     return (
       <div className="initiative-draft-editor">
         <p className="hu-caption">Archived initiatives cannot be edited.</p>
+        {isPublicChoice ? <InitiativeVotingModeField mode={initiative.metadata.ballotMode} /> : null}
         <Button type="button" variant="tertiary" onClick={onClose}>
           Close
         </Button>
@@ -97,8 +113,7 @@ export function EditorInitiativeEditPanel({
     <div className="initiative-draft-editor editor-panel__edit">
       <p className="hu-caption">
         Delegated editorial edit — stewardship is unchanged. Allowed fields: title, description,
-        geography, cover/media, activity/participation metadata
-        {isPublicChoice ? ", ballot mode" : ""}.
+        geography, cover/media, activity/participation metadata.
       </p>
 
       <label className="initiative-draft-editor__field">
@@ -124,6 +139,7 @@ export function EditorInitiativeEditPanel({
       <InitiativeFormFields
         values={form.fields}
         lifecycleProfile={initiative.lifecycleProfile}
+        canEditVotingMode={canEditVotingMode}
         initiativeId={initiativeId}
         onChange={(patch) =>
           setForm((current) => ({
@@ -158,7 +174,7 @@ export function EditorInitiativeEditPanel({
                 setMessage("Initiative updated.");
                 onSaved(updated);
               })
-              .catch((err: unknown) => setError(formatAuthFormError(err)))
+              .catch((err: unknown) => setError(formatEditError(err)))
               .finally(() => setSaving(false));
           }}
         >
@@ -181,7 +197,7 @@ export function EditorInitiativeEditPanel({
                   setMessage("Initiative republished.");
                   onSaved(updated);
                 })
-                .catch((err: unknown) => setError(formatAuthFormError(err)))
+                .catch((err: unknown) => setError(formatEditError(err)))
                 .finally(() => setRepublishing(false));
             }}
           >

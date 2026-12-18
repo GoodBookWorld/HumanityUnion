@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { isPublicChoiceCandidateElectionBallot, resolvePublicChoiceBallotMode } from "@hu/types";
 
 import { resolveMediaUrl } from "../../media-upload/media-url";
 
@@ -18,6 +19,7 @@ export interface AdminReadOnlyElectionBallot {
   readonly supportCount: number | null;
   readonly oppositionCount: number | null;
   readonly abstainCount: number | null;
+  readonly totalCandidateSelections?: number;
   readonly candidates: readonly AdminReadOnlyElectionCandidate[];
   /** The administrator detail read failed. Do not fall back to public endpoints. */
   readonly unavailable?: boolean;
@@ -39,15 +41,20 @@ export function AdminReadOnlyElectionBallotView({
   ballot: AdminReadOnlyElectionBallot;
 }) {
   const t = useTranslations("initiativeExperience");
-  const selectOne = ballot.ballotMode === "SELECT_ONE_CANDIDATE";
+  const mode = resolvePublicChoiceBallotMode(ballot.ballotMode);
+  const candidateElection = Boolean(ballot.ballotMode) && isPublicChoiceCandidateElectionBallot(mode);
   const empty = ballot.candidates.length === 0 && !ballot.decisionId;
 
   return (
     <section className="pie-election" aria-labelledby="admin-readonly-election-title">
       <h2 id="admin-readonly-election-title" className="pie-election__title">
-        {selectOne ? t("sidebar.election.candidates") : t("sidebar.election.election")}
+        {candidateElection ? t("sidebar.election.candidates") : t("sidebar.election.election")}
       </h2>
       {ballot.electionTitle ? <p className="pie-election__name">{ballot.electionTitle}</p> : null}
+      {candidateElection ? (
+        <p>{t("publicChoice.votingMode.label")}: {t(mode === "SELECT_MULTIPLE_CANDIDATES"
+          ? "publicChoice.votingMode.multiple" : "publicChoice.votingMode.single")}</p>
+      ) : null}
       {ballot.votingStatus ? (
         <p className="pie-election__status" role="status">
           {ballot.votingStatus}
@@ -83,23 +90,28 @@ export function AdminReadOnlyElectionBallotView({
           })}
         </ol>
       )}
-      {ballot.supportCount !== null &&
-      ballot.oppositionCount !== null &&
-      ballot.abstainCount !== null ? (
+      {ballot.abstainCount !== null ? (
         <ul className="pie-election__ranking" aria-label={t("sidebar.election.resultsAria")}>
-          <li>
-            <span>{t("sidebar.election.support")}</span>
-            <strong>{ballot.supportCount}</strong>
-          </li>
-          <li>
-            <span>{t("sidebar.election.doNotSupport")}</span>
-            <strong>{ballot.oppositionCount}</strong>
-          </li>
+          {ballot.supportCount !== null && ballot.oppositionCount !== null ? (
+            <>
+              <li>
+                <span>{t("sidebar.election.support")}</span>
+                <strong>{ballot.supportCount}</strong>
+              </li>
+              <li>
+                <span>{t("sidebar.election.doNotSupport")}</span>
+                <strong>{ballot.oppositionCount}</strong>
+              </li>
+            </>
+          ) : null}
           <li>
             <span>{t("sidebar.election.abstain")}</span>
             <strong>{ballot.abstainCount}</strong>
           </li>
         </ul>
+      ) : null}
+      {ballot.totalCandidateSelections !== undefined ? (
+        <p>{t("publicChoice.candidateBallot.totalSelections", { count: ballot.totalCandidateSelections })}</p>
       ) : null}
       {ballot.effectiveVoterCount !== null ? (
         <p className="pie-election__status">

@@ -415,7 +415,7 @@ async function main(): Promise<void> {
   console.log("11. Cancelled decision rejects vote changes");
 
   const cancelledDecisionId = await buildOpenedCollectiveDecision();
-  cancelInitiativeCollectiveDecision(steward, cancelledDecisionId);
+  await cancelInitiativeCollectiveDecision(steward, cancelledDecisionId);
   await assertThrows(
     async () => await castOrUpdateInitiativeDecisionVote(verifiedVoter, cancelledDecisionId, {
         choice: "support",

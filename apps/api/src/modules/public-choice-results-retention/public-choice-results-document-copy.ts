@@ -16,6 +16,8 @@ export interface PublicChoiceResultsPdfCopy {
   readonly initiativeUrlLabel: string;
   readonly downloadedLabel: string;
   readonly candidateRanking: string;
+  readonly totalCandidateSelectionsLabel: string;
+  readonly multipleCandidatePercentageNote: string;
   readonly tieSuffix: string;
   readonly votesWord: string;
   readonly abstainLabel: string;
@@ -42,6 +44,9 @@ const COPY: Record<PublicChoiceResultsCopyLocale, PublicChoiceResultsPdfCopy> = 
     initiativeUrlLabel: "Initiative URL",
     downloadedLabel: "Downloaded",
     candidateRanking: "Candidate ranking",
+    totalCandidateSelectionsLabel: "Total candidate selections",
+    multipleCandidatePercentageNote:
+      "Percentages are based on effective voters. Voters may select more than one candidate.",
     tieSuffix: " (tie)",
     votesWord: "votes",
     abstainLabel: "Abstain",
@@ -66,6 +71,9 @@ const COPY: Record<PublicChoiceResultsCopyLocale, PublicChoiceResultsPdfCopy> = 
     initiativeUrlLabel: "URL ініціативи",
     downloadedLabel: "Завантажено",
     candidateRanking: "Рейтинг кандидатів",
+    totalCandidateSelectionsLabel: "Усього голосів за кандидатів",
+    multipleCandidatePercentageNote:
+      "Відсотки розраховано від кількості ефективних виборців. Виборці можуть обрати кількох кандидатів.",
     tieSuffix: " (нічия)",
     votesWord: "голосів",
     abstainLabel: "Утриматися",
@@ -91,6 +99,8 @@ const COPY: Record<PublicChoiceResultsCopyLocale, PublicChoiceResultsPdfCopy> = 
     initiativeUrlLabel: "倡議網址",
     downloadedLabel: "下載時間",
     candidateRanking: "候選人排名",
+    totalCandidateSelectionsLabel: "候選人獲選總次數",
+    multipleCandidatePercentageNote: "百分比以有效投票人數為基準。投票人可選擇多位候選人。",
     tieSuffix: "（平手）",
     votesWord: "票",
     abstainLabel: "棄權",
@@ -116,6 +126,9 @@ const COPY: Record<PublicChoiceResultsCopyLocale, PublicChoiceResultsPdfCopy> = 
     initiativeUrlLabel: "رابط المبادرة",
     downloadedLabel: "تاريخ التنزيل",
     candidateRanking: "ترتيب المرشحين",
+    totalCandidateSelectionsLabel: "إجمالي اختيارات المرشحين",
+    multipleCandidatePercentageNote:
+      "تُحسب النسب المئوية بناءً على عدد الناخبين الفعليين. يمكن للناخبين اختيار أكثر من مرشح.",
     tieSuffix: " (تعادل)",
     votesWord: "أصوات",
     abstainLabel: "امتناع",

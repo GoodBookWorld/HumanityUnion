@@ -166,9 +166,9 @@ describe("Public Choice Fix 07C — shared aggregate surface", () => {
     const allowlist = readWeb(
       "features/public-initiative-experience/public-choice-sidebar-allowlist.ts",
     );
-    assert.match(overview, /Saving…/);
-    assert.match(overview, /Recalling…/);
-    assert.doesNotMatch(overview, />Abstain</);
+    assert.match(overview, /publicChoice\.candidateIntake\.saving/);
+    assert.match(overview, /publicChoice\.candidateIntake\.recalling/);
+    assert.match(overview, /publicChoice\.candidateBallot\.abstain/);
     assert.match(allowlist, /candidates/);
     assert.match(allowlist, /related_initiatives/);
   });

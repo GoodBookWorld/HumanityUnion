@@ -152,26 +152,23 @@ describe("Public Choice Architecture Pack 02A — Candidate domain", () => {
 });
 
 describe("Public Choice Architecture Pack 02A — ballot modes", () => {
-  it("persists SUPPORT_OPPOSE / SELECT_ONE_CANDIDATE on PUBLIC_CHOICE create", () => {
-    const support = validateCreateInitiativeDraftInput({
+  it("accepts candidate modes, but not legacy SUPPORT_OPPOSE, on PUBLIC_CHOICE create", () => {
+    const election = {
       title: "Election",
       description: "Desc",
       lifecycleProfile: "PUBLIC_CHOICE",
       countrySlug: "ca",
       participationScope: "country",
-      ballotMode: "SUPPORT_OPPOSE",
-    });
-    assert.equal(support.ballotMode, "SUPPORT_OPPOSE");
-
-    const select = validateCreateInitiativeDraftInput({
-      title: "Election",
-      description: "Desc",
-      lifecycleProfile: "PUBLIC_CHOICE",
-      countrySlug: "ca",
-      participationScope: "country",
-      ballotMode: "SELECT_ONE_CANDIDATE",
-    });
-    assert.equal(select.ballotMode, "SELECT_ONE_CANDIDATE");
+    };
+    assert.equal(validateCreateInitiativeDraftInput(election).ballotMode, "SELECT_ONE_CANDIDATE");
+    assert.equal(
+      validateCreateInitiativeDraftInput({ ...election, ballotMode: "SELECT_MULTIPLE_CANDIDATES" }).ballotMode,
+      "SELECT_MULTIPLE_CANDIDATES",
+    );
+    assert.throws(
+      () => validateCreateInitiativeDraftInput({ ...election, ballotMode: "SUPPORT_OPPOSE" }),
+      /ballotMode must be/,
+    );
 
     assert.throws(
       () =>

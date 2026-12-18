@@ -1,12 +1,12 @@
 /**
  * Public Choice Architecture Pack 02A — Decision Vote ballot payload helpers.
- * Persistence choice values stay canonical; SELECT_ONE uses choice "candidate".
+ * Both candidate ballot modes use choice "candidate".
  */
 
 import type { InitiativeDecisionVoteChoice } from "./initiative-decision-vote.js";
 import type { PublicChoiceBallotMode } from "./public-choice-ballot-mode.js";
 
-/** Extended choice set: Pack 02A adds `candidate` for SELECT_ONE_CANDIDATE selections. */
+/** Extended choice set for candidate elections and legacy ternary ballots. */
 export type InitiativeDecisionVoteChoiceExtended =
   | InitiativeDecisionVoteChoice
   | "candidate";
@@ -22,7 +22,7 @@ export type InitiativeDecisionVoterKind = "participant" | "visitor";
 
 export interface CastInitiativeDecisionVotePayload {
   readonly choice: InitiativeDecisionVoteChoiceExtended;
-  /** Required when choice === "candidate" (SELECT_ONE_CANDIDATE). */
+  /** Required for a candidate selection; a multi-ballot request adds only this candidate. */
   readonly candidateId?: string;
 }
 
@@ -50,7 +50,6 @@ export function validateVotePayloadForBallotMode(
     return { ok: true };
   }
 
-  // SELECT_ONE_CANDIDATE
   if (payload.choice === "abstain") {
     if (payload.candidateId) {
       return { ok: false, reason: "Abstain must not include a candidateId." };
@@ -69,6 +68,6 @@ export function validateVotePayloadForBallotMode(
 
   return {
     ok: false,
-    reason: "SELECT_ONE_CANDIDATE accepts only a candidate selection or abstain.",
+    reason: `${ballotMode} accepts only a candidate selection or abstain.`,
   };
 }
