@@ -4,7 +4,7 @@ import {
   normalizeRegionInput,
   OTHER_REGION_SLUG,
 } from "@hu/geography";
-import type { Initiative } from "@hu/types";
+import type { Initiative, ParticipationScope } from "@hu/types";
 
 import { resolveActiveParticipationArea } from "../participation-area/participation-area.store.js";
 
@@ -14,10 +14,19 @@ export interface InitiativeSearchGeography {
   community: string;
 }
 
+export function resolveInitiativeParticipationScope(initiative: Initiative): ParticipationScope {
+  return initiative.metadata.participationScope ?? "community";
+}
+
+export function isWorldScopedInitiative(initiative: Initiative): boolean {
+  return resolveInitiativeParticipationScope(initiative) === "world";
+}
+
 export function resolveInitiativeSearchGeography(
   initiative: Initiative | null | undefined,
 ): InitiativeSearchGeography {
-  if (!initiative) {
+  // Affiliation is retained on the record, but isn't participation geography.
+  if (!initiative || isWorldScopedInitiative(initiative)) {
     return { country: "", region: "", community: "" };
   }
 

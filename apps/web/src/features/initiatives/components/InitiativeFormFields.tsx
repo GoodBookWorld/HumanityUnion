@@ -88,11 +88,7 @@ export function InitiativeFormFields({
   const t = useTranslations("initiativeExperience");
   const presentation = getInitiativeLifecycleProfilePresentation(lifecycleProfile);
 
-  const showGeography =
-    presentation.requireCountry ||
-    values.participationScope === "community" ||
-    values.participationScope === "region" ||
-    values.participationScope === "country";
+  const showGeography = values.participationScope !== "world";
 
   const associationLabel = presentation.isPublicChoice
     ? t("manage.fields.electionName")
@@ -132,9 +128,7 @@ export function InitiativeFormFields({
           <option value="community">{t("manage.scopes.community")}</option>
           <option value="region">{t("manage.scopes.region")}</option>
           <option value="country">{t("manage.scopes.country")}</option>
-          {presentation.requireCountry ? null : (
-            <option value="world">{t("manage.scopes.world")}</option>
-          )}
+          <option value="world">{t("manage.scopes.world")}</option>
         </select>
       </label>
 
@@ -150,7 +144,7 @@ export function InitiativeFormFields({
                 patchAfterCountryChange(nextCountry, getCountryLabel(nextCountry) ?? ""),
               );
             }}
-            required={presentation.requireCountry || values.participationScope !== "world"}
+            required
           />
           {(values.participationScope === "region" ||
             values.participationScope === "community") && (
@@ -345,7 +339,7 @@ export function buildInitiativeFormValuesFromMetadata(
 
 export function initiativeFormValuesToSaveInput(
   values: InitiativeFormValues,
-  options?: { isPublicChoice?: boolean },
+  options?: { isPublicChoice?: boolean; countryRequiredMessage?: string },
 ): {
   communityAssociation: string | undefined;
   activityArea: string;
@@ -362,6 +356,15 @@ export function initiativeFormValuesToSaveInput(
   completionDate: string | undefined;
   ballotMode: PublicChoiceBallotMode | undefined;
 } {
+  if (
+    options?.isPublicChoice &&
+    options.countryRequiredMessage &&
+    values.participationScope !== "world" &&
+    !values.countryCode.trim()
+  ) {
+    throw new Error(options.countryRequiredMessage);
+  }
+
   return {
     communityAssociation: values.communityAssociation || undefined,
     activityArea: values.activityArea,

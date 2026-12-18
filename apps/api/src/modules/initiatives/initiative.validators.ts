@@ -278,8 +278,11 @@ function readActivityAreaFields(
   return validateActivityAreaFields(activityArea, activityAreaOther);
 }
 
-function assertPublicChoiceCountry(countrySlug: string | undefined): void {
-  if (!countrySlug?.trim()) {
+export function assertPublicChoiceCountry(
+  metadata: Pick<Initiative["metadata"], "participationScope" | "countrySlug">,
+): void {
+  // An omitted scope retains the legacy community behavior.
+  if (metadata.participationScope !== "world" && !metadata.countrySlug?.trim()) {
     throw new Error("Country is required for Public Choice initiatives.");
   }
 }
@@ -294,10 +297,11 @@ export function validateCreateInitiativeDraftInput(body: unknown): CreateInitiat
   const isPublicChoice = lifecycleProfile === "PUBLIC_CHOICE";
   const activityAreaFields = readActivityAreaFields(record, { required: !isPublicChoice });
   const countrySlug = normalizeOptionalText(record.countrySlug);
+  const participationScope = validateParticipationScope(record.participationScope);
   const ballotMode = validateOptionalBallotMode(record.ballotMode, isPublicChoice);
 
   if (isPublicChoice) {
-    assertPublicChoiceCountry(countrySlug);
+    assertPublicChoiceCountry({ countrySlug, participationScope });
   }
 
   assertOptionalStructuredGeography(
@@ -316,7 +320,7 @@ export function validateCreateInitiativeDraftInput(body: unknown): CreateInitiat
     countrySlug,
     regionSlug: normalizeOptionalText(record.regionSlug),
     communityAssociation: normalizeOptionalText(record.communityAssociation),
-    participationScope: validateParticipationScope(record.participationScope),
+    participationScope,
     ...activityAreaFields,
     imageUrl: normalizeOptionalText(record.imageUrl),
     imageAltText: normalizeOptionalText(record.imageAltText),
@@ -447,7 +451,7 @@ export function validateInitiativeForPublication(initiative: Initiative): void {
   const isPublicChoice = initiative.lifecycleProfile === "PUBLIC_CHOICE";
 
   if (isPublicChoice) {
-    assertPublicChoiceCountry(initiative.metadata.countrySlug);
+    assertPublicChoiceCountry(initiative.metadata);
   } else {
     normalizeText(initiative.metadata.activityArea, "Activity area");
 

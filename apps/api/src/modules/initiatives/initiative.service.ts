@@ -38,7 +38,11 @@ import {
 } from "../community-intelligence/index.js";
 import { notifyInterestedParticipantsOfPublishedInitiative } from "../notifications/initiative-interest-match.service.js";
 import { deleteRemindersByRelatedEntity } from "../reminders/reminder.service.js";
-import { enrichInitiativeMetadataGeography } from "./initiative-geography.js";
+import {
+  enrichInitiativeMetadataGeography,
+  isWorldScopedInitiative,
+  resolveInitiativeParticipationScope,
+} from "./initiative-geography.js";
 import { assertInitiativeOwnership } from "./initiative-ownership.js";
 import { ensurePublicChoiceElectionVotingDecision } from "../initiative-collective-decision/ensure-public-choice-election-decision.js";
 import { emitInitiativePublished } from "../admin-notifications/events/initiative-published.event.js";
@@ -50,13 +54,13 @@ import {
   updateInitiative,
 } from "./initiative.store.js";
 import { toLatestInitiativeCardProjection } from "./initiative-latest-initiatives.projection.js";
-import { resolveInitiativeParticipationScope } from "./initiative-world-initiatives.projection.js";
 import {
   removeProjectedInitiativeCard,
   removeProjectedInitiativeCardFromAllCommunities,
   upsertProjectedInitiativeCard,
 } from "./initiative-projection.store.js";
 import {
+  assertPublicChoiceCountry,
   type CreateInitiativeDraftInput,
   type SaveInitiativeDraftInput,
   validateInitiativeForPublication,
@@ -169,6 +173,14 @@ function buildMetadataPatch(
   input: SaveInitiativeDraftInput,
 ): Initiative["metadata"] {
   const content = applyInitiativeContentUpdate(initiative, input);
+  const participationScope = content.participationScope ?? "community";
+  const isPublicChoice = resolveInitiativeLifecycleProfile(initiative.lifecycleProfile) === "PUBLIC_CHOICE";
+
+  // Validate edits that set scope against the merged geography, not the
+  // PATCH payload alone. Leave unrelated edits to legacy records alone.
+  if (isPublicChoice && input.participationScope !== undefined) {
+    assertPublicChoiceCountry({ participationScope, countrySlug: content.countrySlug });
+  }
 
   return {
     ...initiative.metadata,
@@ -177,13 +189,12 @@ function buildMetadataPatch(
     regionSlug: content.regionSlug ?? initiative.metadata.regionSlug,
     region: input.region ?? initiative.metadata.region,
     communitySlug: content.communitySlug ?? initiative.metadata.communitySlug ?? "",
-    participationScope:
-      content.participationScope ?? initiative.metadata.participationScope ?? "community",
+    participationScope,
     activityArea: content.activityArea ?? initiative.metadata.activityArea,
     activityAreaOther: content.activityAreaOther,
     category: content.activityArea ?? initiative.metadata.activityArea,
     ballotMode:
-      resolveInitiativeLifecycleProfile(initiative.lifecycleProfile) === "PUBLIC_CHOICE"
+      isPublicChoice
         ? resolvePublicChoiceBallotMode(
             input.ballotMode !== undefined ? input.ballotMode : initiative.metadata.ballotMode,
           )
@@ -197,6 +208,13 @@ function buildMetadataPatch(
 }
 
 function syncProjectedInitiativeCard(initiative: Initiative, previousCommunitySlug?: string): void {
+  if (isWorldScopedInitiative(initiative)) {
+    // A formerly local record can keep its affiliation without keeping its
+    // cached local discovery card.
+    removeProjectedInitiativeCardFromAllCommunities(initiative.initiativeId);
+    return;
+  }
+
   if (previousCommunitySlug && previousCommunitySlug !== initiative.metadata.communitySlug) {
     removeProjectedInitiativeCard(previousCommunitySlug, initiative.initiativeId);
   }
@@ -437,6 +455,10 @@ export function updatePublishedInitiativeContent(
     throw new Error("Initiative not found.");
   }
 
+  if (isWorldScopedInitiative(initiative) || isWorldScopedInitiative(updated)) {
+    syncProjectedInitiativeCard(updated, initiative.metadata.communitySlug);
+  }
+
   invalidateGlobalSearchIndex();
   invalidateCommunityIntelligenceCache(initiative.initiativeId);
 
@@ -521,9 +543,14 @@ export function publishInitiative(identity: RequestIdentity, initiativeId: strin
     throw new Error("Initiative not found.");
   }
 
-  const geographyMetadata = enrichInitiativeMetadataGeography(projected, identity.participantId);
+  // World Public Choice does not inherit affiliation from the steward. Keep
+  // any supplied affiliation and preserve the existing Standard behavior.
   const projectedWithGeography =
-    updateInitiative(initiativeId, { metadata: geographyMetadata }) ?? projected;
+    projected.lifecycleProfile === "PUBLIC_CHOICE" && isWorldScopedInitiative(projected)
+      ? projected
+      : updateInitiative(initiativeId, {
+          metadata: enrichInitiativeMetadataGeography(projected, identity.participantId),
+        }) ?? projected;
 
   syncProjectedInitiativeCard(projectedWithGeography);
   createInitialInitiativeVersionRevision(projectedWithGeography, identity.participantId);

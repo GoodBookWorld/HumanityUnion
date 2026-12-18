@@ -189,12 +189,9 @@ export function StartNewInitiativeButton({ onCreated }: StartNewInitiativeButton
   ]);
 
   async function persistDraft(): Promise<Initiative> {
-    if (lifecycleProfile === "PUBLIC_CHOICE" && !formValues.countryCode.trim()) {
-      throw new Error(t("messages.publicChoiceCountryRequired"));
-    }
-
     const saveInput = initiativeFormValuesToSaveInput(formValues, {
       isPublicChoice: lifecycleProfile === "PUBLIC_CHOICE",
+      countryRequiredMessage: t("messages.publicChoiceCountryRequired"),
     });
     const payloadBase =
       lifecycleProfile === "PUBLIC_CHOICE"
@@ -405,14 +402,7 @@ export function StartNewInitiativeButton({ onCreated }: StartNewInitiativeButton
             name="lifecycleProfile"
             value="PUBLIC_CHOICE"
             checked={lifecycleProfile === "PUBLIC_CHOICE"}
-            onChange={() => {
-              setLifecycleProfile("PUBLIC_CHOICE");
-              setFormValues((current) =>
-                current.participationScope === "world"
-                  ? { ...current, participationScope: "country" }
-                  : current,
-              );
-            }}
+            onChange={() => setLifecycleProfile("PUBLIC_CHOICE")}
           />
           <span>
             <strong>{t("lifecycleRoute.publicChoice.title")}</strong>

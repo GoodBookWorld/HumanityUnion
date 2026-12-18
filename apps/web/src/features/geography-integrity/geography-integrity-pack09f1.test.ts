@@ -99,14 +99,15 @@ describe("Geography Integrity Pack 09F1 — surface wiring", () => {
     assert.match(form, /RegionSelect/);
     assert.match(form, /CitySelect/);
     assert.match(form, /patchAfterCountryChange/);
-    assert.match(form, /Free-text fallback/);
+    assert.match(form, /isCanonicalOtherRegion\(values\.regionCode\)[\s\S]*?t\("manage\.fields\.regionName"\)/);
     assert.doesNotMatch(form, /toGeographyCountryOptions\(\)/);
   });
 
-  it("Public Choice keeps Country required and World unavailable via presentation", () => {
+  it("the shared World option suppresses geography fields without changing local requirements", () => {
     const form = readWeb("features/initiatives/components/InitiativeFormFields.tsx");
-    assert.match(form, /presentation\.requireCountry/);
-    assert.match(form, /presentation\.requireCountry \? null : <option value="world">/);
+    assert.match(form, /<option value="world">\{t\("manage\.scopes\.world"\)\}<\/option>/);
+    assert.match(form, /const showGeography = values\.participationScope !== "world"/);
+    assert.match(form, /<CountrySelect[\s\S]+?\brequired/);
   });
 
   it("Country search uses RegionSelect + CitySelect for fixed Country page", () => {

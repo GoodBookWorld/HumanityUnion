@@ -1,14 +1,8 @@
-import type {
-  Initiative,
-  ParticipationScope,
-  WorldInitiativeCardProjection,
-} from "@hu/types";
-import {
-  resolveInitiativeCoverMedia,
-  resolveInitiativeLifecycleProfile,
-} from "@hu/types";
+import type { Initiative, WorldInitiativeCardProjection } from "@hu/types";
+import { resolveInitiativeCoverMedia, resolveInitiativeLifecycleProfile } from "@hu/types";
 
 import { formatPublicGeography } from "../../shared/format-public-geography.js";
+import { isWorldScopedInitiative } from "./initiative-geography.js";
 import { isInitiativeEligibleForPublicProjection } from "./initiative-public-projection.access.js";
 import { resolveFirstPublishedAt } from "./resolve-first-published-at.js";
 
@@ -51,17 +45,10 @@ function resolveGeographyLabel(initiative: Initiative): string {
   });
 }
 
-export function resolveInitiativeParticipationScope(initiative: Initiative): ParticipationScope {
-  return initiative.metadata.participationScope ?? "community";
-}
-
-export function isWorldScopedInitiative(initiative: Initiative): boolean {
-  return resolveInitiativeParticipationScope(initiative) === "world";
-}
-
 export function toWorldInitiativeCardProjection(
   initiative: Initiative,
 ): WorldInitiativeCardProjection {
+  const isWorld = isWorldScopedInitiative(initiative);
   const activityArea =
     initiative.metadata.activityArea === "Other" && initiative.metadata.activityAreaOther
       ? initiative.metadata.activityAreaOther
@@ -75,10 +62,12 @@ export function toWorldInitiativeCardProjection(
     title: initiative.title,
     summary: summarizeText(initiative.description),
     activityArea,
-    geographyLabel: resolveGeographyLabel(initiative),
-    countryCode: metadata.countrySlug,
-    regionCode: metadata.regionSlug,
-    communitySlug: metadata.communitySlug,
+    geographyLabel: isWorld ? formatPublicGeography({}) : resolveGeographyLabel(initiative),
+    ...(!isWorld && {
+      countryCode: metadata.countrySlug,
+      regionCode: metadata.regionSlug,
+      communitySlug: metadata.communitySlug,
+    }),
     imageUrl: initiative.metadata.imageUrl,
     coverMedia: resolveInitiativeCoverMedia(initiative.metadata),
     startDate: initiative.metadata.startDate,

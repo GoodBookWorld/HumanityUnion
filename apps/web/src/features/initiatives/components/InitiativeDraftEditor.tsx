@@ -81,6 +81,7 @@ export function InitiativeDraftEditor({ initiative, onUpdated }: InitiativeDraft
       description: form.description,
       ...initiativeFormValuesToSaveInput(form.fields, {
         isPublicChoice: initiative.lifecycleProfile === "PUBLIC_CHOICE",
+        countryRequiredMessage: t("manage.messages.publicChoiceCountryRequired"),
       }),
     };
   }

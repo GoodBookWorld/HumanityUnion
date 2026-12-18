@@ -33,6 +33,7 @@ import {
 } from "../../../src/modules/editor-grants/index.js";
 import {
   getInitiativeForEditor,
+  republishInitiativeAsEditor,
   updateInitiativeAsEditor,
 } from "../../../src/modules/initiatives/initiative-editor.service.js";
 import {
@@ -179,6 +180,64 @@ describe("Pack 12B2 — Initiative Editor Mongo", () => {
     }
     await disconnectMongoClient();
     assert.equal(cleanupSucceeded, true, "isolated hu_test_* database must be dropped");
+  });
+
+  it("uses the same World validation without widening delegated Editor authority", async () => {
+    const worldId = `initiative-02b-world-${testRunId}`;
+    const affiliatedId = `initiative-02b-affiliated-${testRunId}`;
+    initiativeIds.push(worldId, affiliatedId);
+    const local = buildInitiative({ initiativeId: affiliatedId, stewardId: stewardParticipantId });
+    createInitiative({
+      ...local,
+      lifecycleProfile: "PUBLIC_CHOICE",
+      metadata: { ...local.metadata, participationScope: "country", communitySlug: "" },
+    });
+    createInitiative({
+      ...local,
+      initiativeId: worldId,
+      lifecycleProfile: "PUBLIC_CHOICE",
+      metadata: {
+        ...local.metadata,
+        participationScope: "world",
+        countrySlug: undefined,
+        regionSlug: undefined,
+        communitySlug: "",
+      },
+    });
+    const edit = (initiativeId: string, participationScope: "world" | "country") =>
+      updateInitiativeAsEditor({
+        actorUserId: editorUserId,
+        initiativeId,
+        body: { participationScope },
+      });
+
+    await assert.rejects(() => edit(worldId, "world"), AdministrationScopeMismatchError);
+    const affiliated = await edit(affiliatedId, "world");
+    assert.equal(affiliated.metadata.participationScope, "world");
+    assert.equal(affiliated.metadata.countrySlug, "CA");
+    assert.equal(affiliated.stewardId, stewardParticipantId);
+
+    await updateEditorGrant({
+      actorUserId: adminUserId,
+      editorGrantId,
+      body: { geographicScope: { level: "WORLD" } },
+    });
+    try {
+      await assert.rejects(() => edit(worldId, "country"), /Country is required for Public Choice/);
+      const saved = await edit(worldId, "world");
+      assert.equal(saved.metadata.countrySlug, undefined);
+      const republished = await republishInitiativeAsEditor({
+        actorUserId: editorUserId, initiativeId: worldId, body: { participationScope: "world" },
+      });
+      assert.equal(republished.metadata.regionSlug, undefined);
+      assert.equal(republished.stewardId, stewardParticipantId);
+    } finally {
+      await updateEditorGrant({
+        actorUserId: adminUserId,
+        editorGrantId,
+        body: { geographicScope: { level: "COUNTRY", countryCode: "CA" } },
+      });
+    }
   });
 
   it("updates in-scope Initiative; denies out-of-scope, blocked, and mid-session deactivation", async () => {

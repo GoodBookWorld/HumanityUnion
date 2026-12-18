@@ -6,6 +6,18 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { NextIntlClientProvider } from "next-intl";
+import ar from "../i18n/messages/ar.json";
+import en from "../i18n/messages/en.json";
+import {
+  InitiativeFormFields,
+  initiativeFormValuesToSaveInput,
+  type InitiativeFormValues,
+} from "../initiatives/components/InitiativeFormFields";
+
+(globalThis as { React?: typeof React }).React = React;
 
 import {
   getInitiativeLifecycleProfilePresentation,
@@ -64,14 +76,72 @@ describe("Public Choice Experience Pack 01 — creation form", () => {
   const create = readWeb("src/features/initiatives/components/StartNewInitiativeButton.tsx");
   const validators = readRepo("apps/api/src/modules/initiatives/initiative.validators.ts");
 
-  it("wires profile into shared form and validates Country for PUBLIC_CHOICE", () => {
+  it("wires profile, localized country feedback, and World into shared forms", () => {
     assert.match(create, /lifecycleProfile=\{lifecycleProfile\}/);
     assert.match(form, /getInitiativeLifecycleProfilePresentation/);
-    assert.match(form, /communityAssociationLabel/);
+    assert.match(form, /manage\.fields\.electionName/);
     assert.match(form, /presentation\.showActivityArea/);
-    assert.match(create, /Country is required for Public Choice/);
+    assert.match(create, /countryRequiredMessage: t\("messages\.publicChoiceCountryRequired"\)/);
+    assert.match(create, /onChange=\{\(\) => setLifecycleProfile\("PUBLIC_CHOICE"\)\}/);
     assert.match(validators, /Country is required for Public Choice initiatives/);
     assert.match(validators, /isPublicChoice/);
+  });
+
+  const world: InitiativeFormValues = {
+    participationScope: "world",
+    communityAssociation: "",
+    activityArea: "",
+    activityAreaOther: "",
+    countryCode: "",
+    countryLabel: "",
+    regionCode: "",
+    regionLabel: "",
+    communityCode: "",
+    communityLabel: "",
+  };
+
+  it("renders localized World in LTR and RTL and does not render country/region controls for World", () => {
+    for (const { locale, dir, messages } of [
+      { locale: "en", dir: "ltr", messages: en },
+      { locale: "ar", dir: "rtl", messages: ar },
+    ]) {
+      const render = (values: InitiativeFormValues, profile: "STANDARD" | "PUBLIC_CHOICE") =>
+        renderToStaticMarkup(React.createElement(NextIntlClientProvider, {
+          locale, messages, timeZone: "UTC", children: React.createElement(
+            "div", { dir }, React.createElement(InitiativeFormFields, {
+              values, lifecycleProfile: profile, onChange: () => undefined,
+              onImageUpload: async () => "/fixture.webp",
+              onVideoLinkSubmit: async () => { throw new Error("not used"); },
+            }),
+          ),
+        }));
+      const worldLabel = messages.initiativeExperience.manage.scopes.world;
+      for (const profile of ["STANDARD", "PUBLIC_CHOICE"] as const) {
+        const html = render(world, profile);
+        assert.ok(html.includes(`dir="${dir}"`));
+        assert.ok(html.includes(`<option value="world" selected="">${worldLabel}</option>`));
+        assert.doesNotMatch(html, /id="initiative-(country|region)"/);
+      }
+
+      const regional = render({ ...world, participationScope: "region", countryCode: "US" }, "PUBLIC_CHOICE");
+      assert.match(regional, /id="initiative-country"/);
+      assert.match(regional, /id="initiative-region"/);
+    }
+  });
+
+  it("submits scope without geography, preserves supplied affiliation, and validates local scopes", () => {
+    const countryRequiredMessage = ar.initiativeExperience.manage.messages.publicChoiceCountryRequired;
+    const options = { isPublicChoice: true, countryRequiredMessage };
+    const payload = initiativeFormValuesToSaveInput(world, options);
+    assert.equal(payload.participationScope, "world");
+    assert.equal(payload.countrySlug, undefined);
+    assert.equal(payload.regionSlug, undefined);
+    assert.equal(initiativeFormValuesToSaveInput({ ...world, countryCode: "US", regionCode: "CA" }, options).regionSlug, "CA");
+    for (const scope of ["country", "region", "community"] as const) {
+      assert.throws(() => initiativeFormValuesToSaveInput({ ...world, participationScope: scope }, options), {
+        message: countryRequiredMessage,
+      });
+    }
   });
 });
 

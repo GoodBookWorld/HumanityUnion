@@ -72,6 +72,7 @@ export function InitiativePublishedEditor({
       description: form.description,
       ...initiativeFormValuesToSaveInput(form.fields, {
         isPublicChoice,
+        countryRequiredMessage: t("manage.messages.publicChoiceCountryRequired"),
       }),
     };
   }

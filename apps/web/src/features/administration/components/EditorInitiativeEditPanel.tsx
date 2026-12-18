@@ -1,6 +1,7 @@
 "use client";
 
 import type { Initiative } from "@hu/types";
+import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 import { Button } from "../../../design-system/components/Button";
@@ -50,6 +51,7 @@ export function EditorInitiativeEditPanel({
   onClose,
   onSaved,
 }: EditorInitiativeEditPanelProps) {
+  const t = useTranslations("initiativeExperience.manage");
   const [initiative, setInitiative] = useState(initial);
   const [form, setForm] = useState<FormState>(() => buildFormState(initial));
   const [saving, setSaving] = useState(false);
@@ -71,7 +73,10 @@ export function EditorInitiativeEditPanel({
     return {
       title: form.title,
       description: form.description,
-      ...initiativeFormValuesToSaveInput(form.fields, { isPublicChoice }),
+      ...initiativeFormValuesToSaveInput(form.fields, {
+        isPublicChoice,
+        countryRequiredMessage: t("messages.publicChoiceCountryRequired"),
+      }),
     };
   }
 
@@ -145,7 +150,8 @@ export function EditorInitiativeEditPanel({
             setSaving(true);
             setError(null);
             setMessage(null);
-            void updateEditorInitiative(initiativeId, buildInput())
+            void Promise.resolve()
+              .then(() => updateEditorInitiative(initiativeId, buildInput()))
               .then((updated) => {
                 setInitiative(updated);
                 setForm(buildFormState(updated));
@@ -167,7 +173,8 @@ export function EditorInitiativeEditPanel({
               setRepublishing(true);
               setError(null);
               setMessage(null);
-              void republishEditorInitiative(initiativeId, buildInput())
+              void Promise.resolve()
+                .then(() => republishEditorInitiative(initiativeId, buildInput()))
                 .then((updated) => {
                   setInitiative(updated);
                   setForm(buildFormState(updated));
