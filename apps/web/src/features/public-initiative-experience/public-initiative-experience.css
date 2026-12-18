@@ -1428,7 +1428,6 @@
   object-fit: cover;
 }
 
-.pie-election-page__results,
 .pie-election-page--expired {
   display: grid;
   gap: 1.25rem;
@@ -1438,7 +1437,28 @@
 }
 
 .pie-election-page__results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--hu-space-6);
   padding-block-start: 0;
+  overflow-wrap: anywhere;
+}
+
+.pie-election-page__results > [role="alert"] {
+  grid-column: 1 / -1;
+}
+
+.pie-election-page__results-sidebar {
+  display: grid;
+  gap: var(--hu-space-6);
+  min-width: 0;
+}
+
+@media (min-width: 900px) {
+  .pie-election-page__results {
+    grid-template-columns: minmax(0, 7fr) minmax(16rem, 3fr);
+  }
 }
 
 .pie-election-page__hero-shell {
@@ -1492,6 +1512,11 @@
   color: var(--hu-color-text-muted);
   font-size: 0.9rem;
   line-height: 1.45;
+}
+
+.pie-election-page__results-sidebar .pie-election-page__disclaimer:dir(rtl) {
+  border-left: 0;
+  border-inline-start: 3px solid var(--hu-color-border, #cfcfcf);
 }
 
 .pie-election-results {
@@ -1622,7 +1647,7 @@
   gap: 0.5rem;
 }
 
-.pie-election-results__participation h3 {
+.pie-election-results__participation :is(h2, h3) {
   margin: 0;
 }
 

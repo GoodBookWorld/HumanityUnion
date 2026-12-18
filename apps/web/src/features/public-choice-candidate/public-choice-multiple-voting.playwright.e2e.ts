@@ -262,6 +262,58 @@ test.describe("Public Choice Multiple Choice results in Chromium", () => {
   });
 
   for (const [locale, direction, catalog] of cases) {
+    test(`election results columns and stacking: ${locale} ${direction}`, async ({ page, context }) => {
+      await context.addCookies([{ name: "hu_lang", value: locale, url: webOrigin! }]);
+      await page.goto(`${webOrigin}/initiatives/public/${initiativeId}/election`);
+      await expect(page.locator("html")).toHaveAttribute("dir", direction);
+      const results = page.locator(".pie-election-page__results");
+      const primary = results.locator(":scope > .pie-election-results");
+      const sidebar = results.locator(":scope > .pie-election-page__results-sidebar");
+      const participation = sidebar.locator(":scope > .pie-election-results__participation");
+      const disclaimer = sidebar.getByRole("note", { name: catalog.initiativeExperience.publicChoice.results.disclaimerTitle });
+      await expect(results.locator(".pie-election-results__participation")).toHaveCount(1);
+      await expect(participation.getByRole("heading", {
+        name: catalog.initiativeExperience.publicChoice.results.participationTitle, level: 2,
+      })).toBeVisible();
+      await expect(participation.locator("li strong")).toHaveText(["3", "1 (33.3%)", "1 (33.3%)", "1 (33.3%)"]);
+      await expect(primary.getByRole("meter")).toHaveCount(2);
+      await expect(primary.getByRole("meter").first()).toHaveAttribute("aria-valuenow", "66.7");
+      await expect(disclaimer).toHaveCSS("border-inline-start-width", "3px");
+      await expect(disclaimer).toHaveCSS("border-inline-end-width", "0px");
+
+      for (const width of [1440, 900, 899, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        const [shell, hero, board, side, breakdown, note] = await Promise.all([
+          results.boundingBox(), page.locator(".pie-election-page__hero-shell").boundingBox(),
+          primary.boundingBox(), sidebar.boundingBox(), participation.boundingBox(), disclaimer.boundingBox(),
+        ]);
+        if (!shell || !hero || !board || !side || !breakdown || !note) {
+          throw new Error(`Election layout is missing a section at ${width}px`);
+        }
+        const heroContent = (await page.locator(".pie-election-page__intro > .pie-hero__top").boundingBox())!;
+        const start = ({ x, width: inlineSize }: typeof board) => direction === "rtl" ? x + inlineSize : x;
+        const end = ({ x, width: inlineSize }: typeof board) => direction === "rtl" ? x : x + inlineSize;
+        expect(shell.x).toBeCloseTo(hero.x, 0);
+        expect(shell.width).toBeCloseTo(hero.width, 0);
+        expect(start(board)).toBeCloseTo(start(heroContent), 0);
+        expect(end(side)).toBeCloseTo(end(heroContent), 0);
+        expect(side.y).toBeCloseTo(breakdown.y, 0);
+        expect(note.y - (breakdown.y + breakdown.height)).toBeGreaterThanOrEqual(16);
+        if (width >= 900) {
+          expect(board.y).toBeCloseTo(side.y, 0);
+          const gap = direction === "rtl" ? end(board) - start(side) : start(side) - end(board);
+          expect(gap).toBeGreaterThanOrEqual(16);
+          expect(board.width / (board.width + side.width)).toBeCloseTo(0.7, 1);
+        } else {
+          expect(side.y - (board.y + board.height)).toBeGreaterThanOrEqual(16);
+          expect(board.width).toBeCloseTo(side.width, 0);
+        }
+        for (const section of [primary, sidebar]) {
+          expect(await section.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+        }
+      }
+    });
+
     for (const width of [1440, 390]) {
       test(`initiative and election hero parity: ${locale} ${direction} at ${width}px`, async ({ page, context }) => {
         const apiEvents: string[] = [];

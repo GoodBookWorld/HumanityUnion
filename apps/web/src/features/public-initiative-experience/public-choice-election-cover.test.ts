@@ -87,7 +87,7 @@ test("the election intro reuses hero layout and uses the full approved cover wit
   assert.match(page, /<dt>\{t\("hero\.status"\)\}<\/dt><dd>\{electionStatusLabel\}[\s\S]+?votingOpen[\s\S]+?href=\{overviewVoteHref\}/);
   assert.match(page, /className="pie-hero__description"[\s\S]+?chrome="body"[\s\S]+?content=\{initiativePresentation\.description\}/);
   assert.match(page, /className="pie-election-page pie-election-page--expired"/);
-  assert.match(page, /<\/section>\s*<\/div>\s*<div className="pie-election-page__results">/);
+  assert.match(page, /<\/section>\s*<\/div>\s*<div className="pie-page pie-election-page__results">/);
   const css = read("./public-initiative-experience.css");
   assert.match(css, /__intro-media\s*\{[^}]*aspect-ratio:\s*auto;[^}]*overflow:\s*visible/);
   assert.match(css, /__intro-media .pie-hero__image\s*\{[^}]*object-fit:\s*contain/);

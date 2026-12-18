@@ -20,15 +20,17 @@ function formatPercent(value: number): string {
   return `${value.toFixed(1)}%`;
 }
 
-function ParticipationBreakdown({
+export function ParticipationBreakdown({
   breakdown,
+  heading: Heading = "h3",
 }: {
   breakdown: InitiativeDecisionSelectOneAggregates["participationBreakdown"];
+  heading?: "h2" | "h3";
 }) {
   const t = useTranslations("initiativeExperience");
   return (
     <section className="pie-election-results__participation" aria-labelledby="pie-participation-title">
-      <h3 id="pie-participation-title">{t("publicChoice.results.participationTitle")}</h3>
+      <Heading id="pie-participation-title">{t("publicChoice.results.participationTitle")}</Heading>
       <p className="pie-election-results__participation-note">
         {t("publicChoice.results.participationNote")}
       </p>
@@ -74,6 +76,7 @@ export interface PublicChoiceElectionResultsBoardProps {
   shareSlot?: ReactNode;
   /** When voting is open, link back to Overview (or another vote surface). */
   voteHref?: string;
+  showParticipation?: boolean;
   showDisclaimer?: boolean;
 }
 
@@ -93,6 +96,7 @@ export function PublicChoiceElectionResultsBoard({
   downloadBusy,
   shareSlot,
   voteHref,
+  showParticipation = true,
   showDisclaimer = true,
 }: PublicChoiceElectionResultsBoardProps) {
   const t = useTranslations("initiativeExperience");
@@ -295,7 +299,7 @@ export function PublicChoiceElectionResultsBoard({
         <span>{formatVoteShare(aggregates.abstainPercentage)}</span>
       </div>
 
-      <ParticipationBreakdown breakdown={aggregates.participationBreakdown} />
+      {showParticipation ? <ParticipationBreakdown breakdown={aggregates.participationBreakdown} /> : null}
 
       {showDisclaimer ? (
         <section

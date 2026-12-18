@@ -26,7 +26,10 @@ import {
 } from "../../civic-share";
 import { TranslatedContentView } from "../../language";
 import { resolveMediaUrl } from "../../media-upload/media-url";
-import { PublicChoiceElectionResultsBoard } from "../../public-choice-candidate/components/PublicChoiceElectionResultsBoard";
+import {
+  ParticipationBreakdown,
+  PublicChoiceElectionResultsBoard,
+} from "../../public-choice-candidate/components/PublicChoiceElectionResultsBoard";
 import {
   createZeroSelectOneAggregates,
   loadPublicChoiceElectionResultSurface,
@@ -451,7 +454,7 @@ export function PublicChoiceElectionPage({ initiativeId }: { initiativeId: strin
         </section>
       </div>
 
-      <div className="pie-election-page__results">
+      <div className="pie-page pie-election-page__results">
         {downloadError ? <p role="alert">{downloadError}</p> : null}
 
         {candidateElection ? (
@@ -469,6 +472,7 @@ export function PublicChoiceElectionPage({ initiativeId }: { initiativeId: strin
             downloadBusy={downloadBusy}
             shareSlot={shareSlot}
             voteHref={overviewVoteHref}
+            showParticipation={false}
             showDisclaimer={false}
           />
         ) : (
@@ -491,10 +495,15 @@ export function PublicChoiceElectionPage({ initiativeId }: { initiativeId: strin
           />
         )}
 
-        <section className="pie-election-page__disclaimer" role="note" aria-labelledby="pie-disclaimer-title">
-          <h2 id="pie-disclaimer-title">{t("publicChoice.results.disclaimerTitle")}</h2>
-          <p>{t("publicChoice.results.disclaimerBody", { siteName })}</p>
-        </section>
+        <div className="pie-election-page__results-sidebar">
+          {candidateElection ? (
+            <ParticipationBreakdown breakdown={candidateAggregates.participationBreakdown} heading="h2" />
+          ) : null}
+          <section className="pie-election-page__disclaimer" role="note" aria-labelledby="pie-disclaimer-title">
+            <h2 id="pie-disclaimer-title">{t("publicChoice.results.disclaimerTitle")}</h2>
+            <p>{t("publicChoice.results.disclaimerBody", { siteName })}</p>
+          </section>
+        </div>
       </div>
     </article>
   );
