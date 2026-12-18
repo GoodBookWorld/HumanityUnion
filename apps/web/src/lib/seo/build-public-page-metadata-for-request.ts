@@ -10,6 +10,7 @@
  */
 
 import type { Metadata } from "next";
+import { cache } from "react";
 import {
   DEFAULT_PLATFORM_LANGUAGE,
   isSeoIndexableLanguage,
@@ -126,12 +127,17 @@ function hasExplicitMetadataIdentity(input: ResolvePublicSeoMetadataDocumentPath
 export async function resolvePublicSeoMetadataDocumentPaths(
   input: ResolvePublicSeoMetadataDocumentPathsInput,
 ): Promise<ResolvedPublicSeoMetadataDocumentPaths> {
-  return withSeoMetadataOperation(async () => {
-    if (hasExplicitMetadataIdentity(input)) {
-      return resolvePublicSeoMetadataDocumentPathsUncounted(input);
-    }
+  if (hasExplicitMetadataIdentity(input)) {
+    return withSeoMetadataOperation(() => resolvePublicSeoMetadataDocumentPathsUncounted(input));
+  }
+  return resolveRequestDocumentPaths(normalizeCanonicalPath(input.localeFreeCanonicalPath));
+}
+
+// Metadata and the server-rendered share controls can reuse the same SEO decision
+// within a render. The underlying equivalence gate still coalesces matching requests.
+const resolveRequestDocumentPaths = cache(async (localeFreePath: string) =>
+  withSeoMetadataOperation(async () => {
     const signals = await readPublicSeoMetadataEquivalenceSignals();
-    const localeFreePath = normalizeCanonicalPath(input.localeFreeCanonicalPath);
     return shareInFlightSeoMetadataResolution(
       seoMetadataEquivalenceKey(localeFreePath, signals),
       () =>
@@ -141,8 +147,8 @@ export async function resolvePublicSeoMetadataDocumentPaths(
           useUncachedCatalog: true,
         }),
     );
-  });
-}
+  }),
+);
 
 async function resolvePublicSeoMetadataDocumentPathsUncounted(
   input: ResolvePublicSeoMetadataDocumentPathsInput,

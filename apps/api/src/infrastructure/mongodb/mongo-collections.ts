@@ -102,6 +102,7 @@ export const MONGO_COLLECTIONS = {
   initiativeCollaborationSessionAttendances: "initiative_collaboration_session_attendances",
   sharedDocuments: "shared_documents",
   mediaUploadRecords: "media_upload_records",
+  initiativeSocialPreviews: "initiative_social_previews",
   initiativeImprovementProposalsCollections: "initiative_improvement_proposals_collections",
   initiativeProposalReactions: "initiative_proposal_reactions",
   initiativeRevisionReactions: "initiative_revision_reactions",

@@ -1,17 +1,25 @@
 import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
+import { DEFAULT_PLATFORM_LANGUAGE } from "@hu/types";
 
 import { CanonicalInitiativeExperienceLoader } from "../../../../features/public-initiative-experience/components/CanonicalInitiativeExperienceLoader";
+import {
+  publicInitiativeCanonicalPath,
+  selectInitiativeSocialImage,
+  toOpenGraphLocale,
+} from "../../../../features/public-initiative-experience/initiative-social-metadata";
+import { loadInitiativePageSeoOverride } from "../../../../features/public-initiative-experience/initiative-social-metadata-for-request";
 import {
   initiativeMetadataFieldsFromPresentationSeed,
   loadInitiativeDocumentServerData,
 } from "../../../../features/public-initiative-experience/load-initiative-document-server-data";
 import { selectInitiativeDetailDescription } from "../../../../features/public-initiative-experience/select-initiative-detail-description";
 import { resolveBrandForMetadata } from "../../../../features/brand-localization/resolve-brand-for-metadata";
-import { resolveMediaUrl } from "../../../../features/media-upload/media-url";
-import { buildPublicPageMetadataForRequest } from "../../../../lib/seo/build-public-page-metadata-for-request";
+import {
+  buildPublicPageMetadataForRequest,
+  resolvePublicSeoMetadataDocumentPaths,
+} from "../../../../lib/seo/build-public-page-metadata-for-request";
 import { applyPageSeoOverrideToMetadataInput } from "../../../../lib/seo/apply-page-seo-override";
-import { fetchPublicSeoPageOverride } from "../../../../lib/seo/fetch-public-seo-page-override";
 import { resolveLocalizedPublicMetadataCopy } from "../../../../lib/seo/resolve-localized-public-metadata-copy";
 import { JsonLdScript, buildWebPageJsonLd } from "../../../../lib/seo/structured-data";
 
@@ -36,19 +44,13 @@ export async function generateMetadata({
   params,
 }: PublicInitiativePageProps): Promise<Metadata> {
   const { initiativeId } = await params;
-  const localeFreeCanonicalPath = `/initiatives/public/${encodeURIComponent(initiativeId)}`;
+  const localeFreeCanonicalPath = publicInitiativeCanonicalPath(initiativeId);
   const requestLocale = await getLocale();
   const brand = await resolveBrandForMetadata(requestLocale);
 
   try {
     const documentData = await loadInitiativeDocumentServerData(initiativeId);
     const initiative = documentData.initiative;
-    const rawImage =
-      initiative.metadata.imageUrl ??
-      initiative.metadata.coverMedia?.thumbnailUrl ??
-      initiative.metadata.coverMedia?.url ??
-      undefined;
-    const resolvedImage = resolveMediaUrl(rawImage);
     const description =
       initiative.description.trim() || `${initiative.title} on ${brand.seoSiteName}`;
 
@@ -65,10 +67,12 @@ export async function generateMetadata({
       translatedDescription: translationFields.translatedDescription,
     });
 
-    const override = await fetchPublicSeoPageOverride({
-      family: "initiative",
-      entityKey: initiativeId,
-    });
+    const override = await loadInitiativePageSeoOverride(initiativeId);
+    // Keep existing Admin copy precedence, but do not feed a raw override image URL to SEO.
+    const { seoTitle, seoDescription, socialTitle, socialDescription } = override?.fields ?? {};
+    const sourceLocale = initiative.metadata.language || DEFAULT_PLATFORM_LANGUAGE;
+    const socialLocale = localized.usedTranslation ? documentData.documentLocale : sourceLocale;
+    const coverImage = initiative.socialImage;
 
     return buildPublicPageMetadataForRequest({
       ...applyPageSeoOverrideToMetadataInput(
@@ -78,14 +82,22 @@ export async function generateMetadata({
           canonicalPath: localeFreeCanonicalPath,
           socialTitle: localized.title,
           socialDescription: localized.description,
-          imageUrl: resolvedImage,
-          imageAlt: initiative.metadata.imageAltText || localized.title,
+          socialImage: selectInitiativeSocialImage({
+            overrideImage: override?.socialImage,
+            coverImage: coverImage && {
+              ...coverImage,
+              alt: localized.usedTranslation ? coverImage.alt : initiative.metadata.imageAltText || coverImage.alt,
+            },
+            localizedTitle: localized.title,
+            localizedBrand: brand.siteName,
+          }),
           openGraphType: "website",
+          openGraphLocale: toOpenGraphLocale(socialLocale),
           descriptionMaxLength: 200,
           titleBrandSuffix: brand.seoTitleSuffix,
           openGraphSiteName: brand.openGraphBrandName || brand.seoSiteName,
         },
-        override?.fields,
+        { seoTitle, seoDescription, socialTitle, socialDescription },
       ),
       localeFreeCanonicalPath,
     });
@@ -114,12 +126,13 @@ export async function generateMetadata({
  */
 export default async function PublicInitiativePage({ params }: PublicInitiativePageProps) {
   const { initiativeId } = await params;
-  const canonicalPath = `/initiatives/public/${encodeURIComponent(initiativeId)}`;
+  const canonicalPath = publicInitiativeCanonicalPath(initiativeId);
   const locale = await getLocale();
   const brand = await resolveBrandForMetadata(locale);
   const tNav = await getTranslations("navigation");
 
   let structuredData = null;
+  let canonicalSharePath = canonicalPath;
   let initialPresentation:
     | { title: string; description: string }
     | undefined;
@@ -135,11 +148,11 @@ export default async function PublicInitiativePage({ params }: PublicInitiativeP
       description: selectInitiativeDetailDescription(initiative.description),
     };
 
-    const rawImage =
-      initiative.metadata.imageUrl ??
-      initiative.metadata.coverMedia?.thumbnailUrl ??
-      initiative.metadata.coverMedia?.url ??
-      undefined;
+    const [override, documentPaths] = await Promise.all([
+      loadInitiativePageSeoOverride(initiativeId).catch(() => null),
+      resolvePublicSeoMetadataDocumentPaths({ localeFreeCanonicalPath: canonicalPath }),
+    ]);
+    canonicalSharePath = documentPaths.selfCanonicalPath;
     const description =
       (initialPresentation?.description || initiative.description).trim() ||
       `${initialPresentation?.title || initiative.title} on ${brand.seoSiteName}`;
@@ -148,7 +161,12 @@ export default async function PublicInitiativePage({ params }: PublicInitiativeP
       name: initialPresentation?.title || initiative.title,
       description,
       canonicalPath,
-      imageUrl: resolveMediaUrl(rawImage),
+      imageUrl: selectInitiativeSocialImage({
+        overrideImage: override?.socialImage,
+        coverImage: initiative.socialImage,
+        localizedTitle: initialPresentation?.title || initiative.title,
+        localizedBrand: brand.siteName,
+      }).url,
       breadcrumbs: [
         { name: tNav("home"), path: "/" },
         { name: tNav("initiatives"), path: "/initiatives" },
@@ -165,6 +183,7 @@ export default async function PublicInitiativePage({ params }: PublicInitiativeP
       <JsonLdScript data={structuredData} />
       <CanonicalInitiativeExperienceLoader
         initiativeId={initiativeId}
+        canonicalSharePath={canonicalSharePath}
         initialPresentation={initialPresentation}
         initialPublicSummary={initialPublicSummary}
       />

@@ -264,9 +264,12 @@ describe("SEO Pack 01 — route migration and Country readiness", () => {
 
   it("Initiative generateMetadata uses shared request-aware builder", () => {
     const page = readWeb("app/initiatives/public/[initiativeId]/page.tsx");
+    const social = readWeb("features/public-initiative-experience/initiative-social-metadata.ts");
     assert.match(page, /buildPublicPageMetadataForRequest/);
-    assert.match(page, /\/initiatives\/public\/\$\{encodeURIComponent\(initiativeId\)\}/);
-    assert.match(page, /resolveMediaUrl/);
+    assert.match(page, /publicInitiativeCanonicalPath\(initiativeId\)/);
+    assert.match(social, /\/initiatives\/public\/\$\{encodeURIComponent\(initiativeId\)\}/);
+    assert.match(page, /selectInitiativeSocialImage/);
+    assert.doesNotMatch(page, /resolveMediaUrl/);
     assert.doesNotMatch(page, /function resolveSiteOrigin/);
     assert.doesNotMatch(page, /function toAbsoluteUrl/);
   });

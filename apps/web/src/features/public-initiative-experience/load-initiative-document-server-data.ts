@@ -40,10 +40,15 @@ export function initiativeMetadataFieldsFromPresentationSeed(input: {
   };
 }
 
+// The election can check the public profile before loading any localized copy.
+export const loadInitiativeDocumentPublicProjection = cache((initiativeId: string) =>
+  getPublicInitiative(initiativeId),
+);
+
 async function loadInitiativeDocumentServerDataUncached(
   initiativeId: string,
 ): Promise<InitiativeDocumentServerData> {
-  const initiative = await getPublicInitiative(initiativeId);
+  const initiative = await loadInitiativeDocumentPublicProjection(initiativeId);
   const documentLocale = await resolveDocumentHtmlLocale();
   const presentationSeed = await loadInitiativeDetailPresentationSeed({
     initiativeId,

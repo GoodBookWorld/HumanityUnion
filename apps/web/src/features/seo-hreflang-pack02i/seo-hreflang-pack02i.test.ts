@@ -138,7 +138,7 @@ describe("SEO Pack 02I / Step 07C.2 — hreflang ACTIVE for SEO perimeter", () =
     assert.match(page, /resolveLocalizedPublicMetadataCopy/);
     assert.match(page, /loadInitiativeDocumentServerData/);
     assert.doesNotMatch(page, /generateContentTranslation/);
-    assert.match(page, /localeFreeCanonicalPath\s*=\s*`\/initiatives\/public\//);
+    assert.match(page, /localeFreeCanonicalPath\s*=\s*publicInitiativeCanonicalPath\(initiativeId\)/);
     assert.match(page, /buildPublicPageMetadataForRequest/);
   });
 });

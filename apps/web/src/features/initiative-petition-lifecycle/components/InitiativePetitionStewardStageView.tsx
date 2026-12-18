@@ -24,6 +24,7 @@ import "./initiative-petition-stage-workspace.css";
 
 export interface InitiativePetitionStewardStageViewProps {
   readonly initiativeId: string;
+  readonly canonicalSharePath?: string;
   /** This Initiative's active Petitions (already scoped to `initiativeId`). */
   readonly list: InitiativePetitionListState;
   /** The page's validated `?petition=` selection. */
@@ -48,6 +49,7 @@ export interface InitiativePetitionStewardStageViewProps {
  */
 export function InitiativePetitionStewardStageView({
   initiativeId,
+  canonicalSharePath,
   list,
   selection,
   onOpenPetition,
@@ -142,6 +144,7 @@ export function InitiativePetitionStewardStageView({
         <InitiativePetitionPublicResult
           key={view.petitionId}
           petitionId={view.petitionId}
+          canonicalSharePath={canonicalSharePath}
           onSignatureChange={onSignatureChange}
           scrollIntoViewOnLoad={shouldScrollToPetitionDocument({
             scrollRequestPetitionId,

@@ -19,6 +19,10 @@ import {
   AdministrationUnauthorizedError,
 } from "../administration/administration.errors.js";
 import { record as recordAdministrationAudit } from "../administration/audit.service.js";
+import { getInitiativeById } from "../initiatives/initiative.store.js";
+import { isInitiativeEligibleForPublicProjection } from "../initiatives/initiative-public-projection.access.js";
+import { scheduleSocialPreviewPreparation } from "../social-preview/social-preview-lifecycle.js";
+import { getPreparedSocialPreview } from "../social-preview/social-preview.service.js";
 import {
   SeoPageOverrideForbiddenTargetError,
   SeoPageOverrideNotFoundError,
@@ -175,6 +179,9 @@ export async function upsertAdminSeoPageOverride(input: {
   };
 
   await upsertSeoPageOverride(saved);
+  if (family === "initiative" && fields.socialImageUrl && fields.socialImageUrl !== existing?.fields.socialImageUrl) {
+    scheduleSocialPreviewPreparation(entityKey, "override");
+  }
   await recordAdministrationAudit({
     actorParticipantId: admin.participantId,
     action: existing ? "seo.page_override.update" : "seo.page_override.create",
@@ -242,7 +249,12 @@ export async function getPublicSeoPageOverride(input: {
   if (!existing || !seoPageOverrideHasCustomFields(existing.fields)) {
     return null;
   }
-  return toPublicView(existing, { family, entityKey, canonicalPath });
+  const view = toPublicView(existing, { family, entityKey, canonicalPath });
+  if (family !== "initiative" || !existing.fields.socialImageUrl) return view;
+  const initiative = getInitiativeById(entityKey);
+  if (!initiative || !isInitiativeEligibleForPublicProjection(initiative)) return view;
+  const socialImage = await getPreparedSocialPreview(existing.fields.socialImageUrl);
+  return socialImage ? { ...view, socialImage } : view;
 }
 
 export function mergeSeoOverrideFields(

@@ -57,6 +57,7 @@ export const CATALOGUE_EVENTS = {
   blogSubscriptionConfirmed: "BlogSubscriptionConfirmed",
   /** Pack 22E.1 — Initiative reached projected/public publish (not draft create). */
   initiativePublished: "InitiativePublished",
+  initiativeSocialPreviewRequested: "InitiativeSocialPreviewRequested",
   // Admin Foundation Pack 02 — immutable audit outbox signal.
   administrationAuditRecorded: "AdministrationAuditRecorded",
   /** Pack 02G Task 04 — durable content-translation warm work (not TranslationPublished/Corrected). */

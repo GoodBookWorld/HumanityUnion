@@ -1,7 +1,10 @@
 import { Router } from "express";
+import { resolveInitiativeLifecycleProfile } from "@hu/types";
 
 import { createSuccessResponse } from "../../shared/http-response.js";
 import { ordinaryPublicNoStore } from "../../shared/ordinary-public-no-store.js";
+import { getPreparedSocialPreview } from "../social-preview/social-preview.service.js";
+import { resolveInitiativeSocialPreviewSource } from "../social-preview/social-preview-source.js";
 import { getInitiativeById } from "./initiative.store.js";
 import {
   canExposePublicInitiativeProjection,
@@ -35,9 +38,15 @@ publicInitiativeRouter.get("/:initiativeId", async (req, res) => {
     return;
   }
 
-  res.json(
-    createSuccessResponse(await toPublicInitiativeProjection(initiative), "Public initiative loaded."),
-  );
+  const [projection, socialImage] = await Promise.all([
+    toPublicInitiativeProjection(initiative),
+    getPreparedSocialPreview(resolveInitiativeSocialPreviewSource(initiative.metadata)),
+  ]);
+  res.json(createSuccessResponse({
+    ...projection,
+    lifecycleProfile: resolveInitiativeLifecycleProfile(initiative.lifecycleProfile),
+    ...(socialImage ? { socialImage } : {}),
+  }, "Public initiative loaded."));
 });
 
 export default publicInitiativeRouter;

@@ -27,6 +27,8 @@ import {
 import { LocalSecureDocumentStorageProvider } from "../shared-documents/secure-document-storage.provider.js";
 import { MediaUploadService, listMediaRecordsByInitiativeId } from "../media-upload/media-upload.service.js";
 import { scheduleContentTranslationWarmAfterMutation } from "../language/content-translation-warm-enqueue.js";
+import { scheduleSocialPreviewPreparation } from "../social-preview/social-preview-lifecycle.js";
+import { resolveInitiativeSocialPreviewSource } from "../social-preview/social-preview-source.js";
 import {
   deleteNotificationsByRelatedEntity,
   emitCivicNotificationEvent,
@@ -454,6 +456,11 @@ export function updatePublishedInitiativeContent(
     });
   }
 
+  const nextCover = resolveInitiativeSocialPreviewSource(updated.metadata);
+  if (nextCover && nextCover !== resolveInitiativeSocialPreviewSource(initiative.metadata)) {
+    scheduleSocialPreviewPreparation(updated.initiativeId, "cover");
+  }
+
   return updated;
 }
 
@@ -552,6 +559,7 @@ export function publishInitiative(identity: RequestIdentity, initiativeId: strin
     sourceRecordId: initiativeId,
     reason: "public_mutation",
   });
+  scheduleSocialPreviewPreparation(initiativeId, "all");
 
   void notifyInterestedParticipantsOfPublishedInitiative(
     projectedWithGeography,
@@ -682,6 +690,7 @@ export function republishInitiativeContent(
   syncProjectedInitiativeCard(republished, previousCommunitySlug);
   invalidateGlobalSearchIndex();
   invalidateCommunityIntelligenceCache(initiativeId);
+  scheduleSocialPreviewPreparation(initiativeId, "all");
 
   // Pack 1.2 — republish can change CT-eligible title/description; warm via existing outbox.
   if (

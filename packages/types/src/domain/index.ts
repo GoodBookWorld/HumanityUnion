@@ -1020,6 +1020,7 @@ export type {
   PublicExperienceRouteStatus,
 } from "./public-latest-initiatives.js";
 export type { PublicInitiativeProjection } from "./public-initiative.js";
+export type { PublicSocialImage } from "./public-social-image.js";
 export type {
   CreateInitiativeCommentInput,
   InitiativeComment,

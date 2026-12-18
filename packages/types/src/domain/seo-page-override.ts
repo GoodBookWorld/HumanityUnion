@@ -3,6 +3,8 @@
  * Blog continues to use BlogPublicationOptimization.
  */
 
+import type { PublicSocialImage } from "./public-social-image.js";
+
 export const SEO_PAGE_OVERRIDE_FAMILIES = [
   "country",
   "initiative",
@@ -40,6 +42,7 @@ export interface SeoPageOverridePublicView {
   readonly canonicalPath: string;
   readonly fields: SeoPageOverrideFields;
   readonly mode: "automatic" | "customized";
+  readonly socialImage?: PublicSocialImage;
 }
 
 export interface SeoPageOverrideUpsertInput {

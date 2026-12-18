@@ -1,3 +1,4 @@
+import type { PublicSocialImage } from "@hu/types";
 import type { Metadata } from "next";
 
 import { shouldDisallowSearchIndexing } from "../platform-indexing";
@@ -18,9 +19,13 @@ export interface BuildPublicPageMetadataInput {
   canonicalPath: string;
   imageUrl?: string | null;
   imageAlt?: string | null;
+  /** Prepared social image, or a trusted static asset path. Takes precedence over legacy image fields. */
+  socialImage?: PublicSocialImage;
   socialTitle?: string | null;
   socialDescription?: string | null;
   openGraphType?: PublicPageOpenGraphType;
+  /** Open Graph locale, in language_TERRITORY form. */
+  openGraphLocale?: string;
   /**
    * Brand segment after `|`. Default `Humanity Union`.
    * Blog preserves intentional `Blog | Humanity Union`.
@@ -74,9 +79,10 @@ export function buildPublicPageMetadata(input: BuildPublicPageMetadataInput): Me
     normalizeMetaDescription(input.socialDescription, input.descriptionMaxLength) ??
     description;
 
-  const absoluteImage = input.imageUrl?.trim()
-    ? toAbsolutePublicUrl(input.imageUrl.trim(), origin)
-    : undefined;
+  const image = input.socialImage;
+  const imageUrl = (image ? image.url : input.imageUrl)?.trim();
+  const absoluteImage = imageUrl ? toAbsolutePublicUrl(imageUrl, origin) : undefined;
+  const imageAlt = (image ? image.alt : input.imageAlt)?.trim();
 
   const platformDisallow = shouldDisallowSearchIndexing();
   const disallowIndexing = platformDisallow || input.indexable === false;
@@ -105,13 +111,15 @@ export function buildPublicPageMetadata(input: BuildPublicPageMetadataInput): Me
       ...(socialDescription ? { description: socialDescription } : {}),
       url: canonicalForMetadata,
       type: openGraphType,
+      ...(input.openGraphLocale ? { locale: input.openGraphLocale } : {}),
       ...(openGraphSiteName ? { siteName: openGraphSiteName } : {}),
       ...(absoluteImage
         ? {
             images: [
               {
                 url: absoluteImage,
-                ...(input.imageAlt?.trim() ? { alt: input.imageAlt.trim() } : {}),
+                ...(image ? { width: image.width, height: image.height, type: image.mimeType } : {}),
+                ...(imageAlt ? { alt: imageAlt } : {}),
               },
             ],
           }
@@ -121,7 +129,9 @@ export function buildPublicPageMetadata(input: BuildPublicPageMetadataInput): Me
       card: absoluteImage ? "summary_large_image" : "summary",
       title: resolvedSocialTitle,
       ...(socialDescription ? { description: socialDescription } : {}),
-      ...(absoluteImage ? { images: [absoluteImage] } : {}),
+      ...(absoluteImage
+        ? { images: image && imageAlt ? [{ url: absoluteImage, alt: imageAlt }] : [absoluteImage] }
+        : {}),
     },
   };
 }

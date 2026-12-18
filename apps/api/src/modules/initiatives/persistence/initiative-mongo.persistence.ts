@@ -49,3 +49,9 @@ export async function flushInitiativeMongoPersistence(): Promise<void> {
 
   await handles.flush();
 }
+
+export async function awaitInitiativeMongoPersistence(): Promise<void> {
+  if (isMongoPersistenceMode("INITIATIVE_PERSISTENCE")) {
+    await handles.waitForPendingWrite();
+  }
+}

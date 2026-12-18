@@ -29,6 +29,7 @@ import "./initiative-petition-stage-workspace.css";
 
 interface InitiativePetitionPublicResultProps {
   readonly petitionId: string;
+  readonly canonicalSharePath?: string;
   /**
    * True in Public Preview — editing disabled, result shown exactly as
    * visitors will see it, except the Signature widget is replaced with a
@@ -155,8 +156,10 @@ export function InitiativePetitionPublicDocument({
 /** Shares the Petition with the title and summary the reader is currently shown. */
 function InitiativePetitionShareButton({
   projection,
+  canonicalSharePath,
 }: {
   readonly projection: PublicPetitionProjection;
+  readonly canonicalSharePath?: string;
 }) {
   const t = useTranslations("initiativeExperience");
   const { petitionIdentity, petitionSubject, shareReference } = projection;
@@ -176,6 +179,7 @@ function InitiativePetitionShareButton({
               petitionId: petitionIdentity.petitionId,
               title: reading.title,
               shareUrl: shareReference.url,
+              canonicalSharePath,
               optionalText: reading.summary || undefined,
             })
           : null
@@ -203,6 +207,7 @@ function InitiativePetitionShareButton({
  */
 export function InitiativePetitionPublicResult({
   petitionId,
+  canonicalSharePath,
   isPreview = false,
   onSignatureChange,
   scrollIntoViewOnLoad = false,
@@ -297,7 +302,10 @@ export function InitiativePetitionPublicResult({
       <section className="ipl-support" aria-label={t("author.petition.public.signaturesAria")}>
         <div className="ipl-support__header">
           <p className="ipl-support__title">{t("author.petition.public.signaturesTitle")}</p>
-          <InitiativePetitionShareButton projection={projection} />
+          <InitiativePetitionShareButton
+            projection={projection}
+            canonicalSharePath={canonicalSharePath}
+          />
         </div>
         <div
           className="ipl-support__counters"

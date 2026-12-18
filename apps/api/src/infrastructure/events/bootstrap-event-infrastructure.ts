@@ -9,6 +9,7 @@ import { registerBlogPublicationDeliveryHandlers } from "../../modules/blog/blog
 import { registerBlogAdminSubscriberMessageHandlers } from "../../modules/blog/blog-subscription-admin-message.index.js";
 import { registerAdminNotificationHandlers } from "../../modules/admin-notifications/index.js";
 import { registerContentTranslationWarmHandlers } from "../../modules/language/content-translation-warm-consumer.js";
+import { registerInitiativeSocialPreviewHandlers } from "../../modules/social-preview/social-preview-lifecycle.js";
 import { startOutboxDispatcher } from "../outbox/outbox.dispatcher.js";
 import { logger } from "../../shared/observability/logger.js";
 
@@ -38,6 +39,7 @@ export async function bootstrapEventInfrastructure(): Promise<void> {
   registerBlogAdminSubscriberMessageHandlers();
   registerAdminNotificationHandlers();
   registerContentTranslationWarmHandlers();
+  registerInitiativeSocialPreviewHandlers();
   startOutboxDispatcher();
 
   logger.info("event_infrastructure.ready", { component: "event-infrastructure" });

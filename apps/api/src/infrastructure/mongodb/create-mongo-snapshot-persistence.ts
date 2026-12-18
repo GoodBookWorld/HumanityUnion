@@ -7,6 +7,8 @@ export interface MongoSnapshotPersistenceHandles<TSnapshot extends { version: 1 
     save(snapshot: TSnapshot): void;
   };
   hydrate(): Promise<void>;
+  /** Observe the currently queued write without clearing the live write chain. */
+  waitForPendingWrite(): Promise<void>;
   flush(): Promise<void>;
   /** Test-only. Replaces the adapter cache without scheduling a Mongo write. */
   installHydratedSnapshotForTests(snapshot: TSnapshot): void;
@@ -75,6 +77,10 @@ export function createMongoSnapshotPersistence<TSnapshot extends { version: 1 }>
       }
 
       cache = snapshot;
+    },
+    async waitForPendingWrite(): Promise<void> {
+      await pendingWrite;
+      if (lastPersistError) throw lastPersistError;
     },
     async flush(): Promise<void> {
       if (pendingWrite) {

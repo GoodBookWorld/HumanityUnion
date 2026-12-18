@@ -446,6 +446,7 @@ const DEFAULT_PETITION_SELECTION: PetitionViewerSelection = { kind: "default" };
 
 interface PublicInitiativeCenterPanelProps {
   experience: PublicInitiativeExperienceProjection;
+  canonicalSharePath?: string;
   communityName?: string;
   activeTab: CenterTab;
   activeStageId: string;
@@ -513,6 +514,7 @@ interface PublicInitiativeCenterPanelProps {
 
 export function PublicInitiativeCenterPanel({
   experience,
+  canonicalSharePath,
   communityName,
   activeTab,
   activeStageId,
@@ -616,6 +618,7 @@ export function PublicInitiativeCenterPanel({
           <CivicShareButton
             payload={buildPublicInitiativeSharePayload({
               initiativeId: experience.initiativeId,
+              canonicalSharePath,
               title:
                 presentationTitle?.trim() ||
                 experience.initiative.title,
@@ -695,6 +698,7 @@ export function PublicInitiativeCenterPanel({
                   isOwnerRoute && petitionList && onSelectPetition && onClearPetitionSelection ? (
                     <InitiativePetitionStewardStageView
                       initiativeId={experience.initiativeId}
+                      canonicalSharePath={canonicalSharePath}
                       list={petitionList}
                       selection={petitionSelection}
                       onOpenPetition={onSelectPetition}
@@ -792,6 +796,7 @@ export function PublicInitiativeCenterPanel({
                                 key={petitionView.petitionId}
                                 petitionId={petitionView.petitionId}
                                 isPreview={isStagePreviewMode}
+                                canonicalSharePath={canonicalSharePath}
                                 onSignatureChange={onPetitionSignatureChange}
                                 scrollIntoViewOnLoad={shouldScrollToPetitionDocument({
                                   scrollRequestPetitionId: petitionScrollRequestId,

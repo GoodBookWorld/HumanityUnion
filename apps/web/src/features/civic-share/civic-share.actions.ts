@@ -40,8 +40,10 @@ export async function copyCivicShareLink(
     return { ok: false, channel: "copy", reason: "Share is only available for public content." };
   }
 
-  const absoluteUrl = resolveAbsoluteCivicShareUrl(payload.url, origin);
+  return copyCivicShareLinkResolved(resolveAbsoluteCivicShareUrl(payload.url, origin));
+}
 
+async function copyCivicShareLinkResolved(absoluteUrl: string): Promise<CivicShareActionResult> {
   try {
     if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(absoluteUrl);
@@ -62,7 +64,13 @@ export async function shareCivicViaNative(
     return { ok: false, channel: "native", reason: "Share is only available for public content." };
   }
 
-  const absoluteUrl = resolveAbsoluteCivicShareUrl(payload.url, origin);
+  return shareCivicViaNativeResolved(payload, resolveAbsoluteCivicShareUrl(payload.url, origin));
+}
+
+async function shareCivicViaNativeResolved(
+  payload: CivicSharePayload,
+  absoluteUrl: string,
+): Promise<CivicShareActionResult> {
   const data = buildWebShareData(payload, absoluteUrl);
 
   if (!canUseWebShareApi(typeof navigator !== "undefined" ? navigator : null, data)) {
@@ -107,11 +115,11 @@ export async function shareCivicChannel(
       }
       return { ok: true, channel };
     case "instagram": {
-      const native = await shareCivicViaNative(payload, origin);
+      const native = await shareCivicViaNativeResolved(payload, absoluteUrl);
       if (native.ok) {
         return { ok: true, channel: "instagram", detail: "Opened system share" };
       }
-      const copied = await copyCivicShareLink(payload, origin);
+      const copied = await copyCivicShareLinkResolved(absoluteUrl);
       if (copied.ok) {
         return {
           ok: true,
@@ -126,10 +134,22 @@ export async function shareCivicChannel(
       };
     }
     case "copy":
-      return copyCivicShareLink(payload, origin);
+      return copyCivicShareLinkResolved(absoluteUrl);
     default:
       return { ok: false, channel, reason: "Unknown channel" };
   }
+}
+
+function initiativeSharePath(initiativeId: string): string {
+  return `/initiatives/public/${encodeURIComponent(initiativeId)}`;
+}
+
+/** Accept only an SSR self-canonical path for this Initiative. Eligibility is decided by SEO. */
+function resolveInitiativeSharePath(localeFreePath: string, canonicalSharePath?: string): string {
+  const prefix = canonicalSharePath?.match(/^\/[a-z][a-z0-9-]*(?=\/)/)?.[0];
+  return prefix && canonicalSharePath === `${prefix}${localeFreePath}`
+    ? canonicalSharePath
+    : localeFreePath;
 }
 
 export function buildPublicInitiativeSharePayload(input: {
@@ -137,9 +157,14 @@ export function buildPublicInitiativeSharePayload(input: {
   title: string;
   image?: string;
   optionalText?: string;
+  /** Request-resolved self-canonical path, not the UI locale or current browser URL. */
+  canonicalSharePath?: string;
   origin?: string;
 }): CivicSharePayload {
-  const path = `/initiatives/public/${encodeURIComponent(input.initiativeId)}`;
+  const path = resolveInitiativeSharePath(
+    initiativeSharePath(input.initiativeId),
+    input.canonicalSharePath,
+  );
   return {
     url: resolveAbsoluteCivicShareUrl(path, input.origin),
     title: input.title,
@@ -158,14 +183,27 @@ export function buildPublicPetitionSharePayload(input: {
   optionalText?: string;
   /** Prefer shareReference.url when available and public. */
   shareUrl?: string | null;
+  canonicalSharePath?: string;
   origin?: string;
 }): CivicSharePayload {
-  const path =
-    input.shareUrl?.trim() ||
-    `/initiatives/public/${encodeURIComponent(input.initiativeId)}#petition`;
+  const localeFreePath = initiativeSharePath(input.initiativeId);
+  const canonicalPath = resolveInitiativeSharePath(localeFreePath, input.canonicalSharePath);
+  const reference = input.shareUrl?.trim();
+  let deepLink = withPetitionQuery(reference || canonicalPath, input.petitionId);
+
+  if (reference && canonicalPath !== localeFreePath) {
+    // Only rebase the Initiative-owned reference, leaving legacy or non-public
+    // references to the existing share validation. Keep its origin, query and hash.
+    const relativeBase = "https://relative.invalid";
+    const url = new URL(deepLink, relativeBase);
+    if (url.pathname === localeFreePath) {
+      url.pathname = canonicalPath;
+      deepLink = url.origin === relativeBase ? `${url.pathname}${url.search}${url.hash}` : url.href;
+    }
+  }
 
   return {
-    url: resolveAbsoluteCivicShareUrl(withPetitionQuery(path, input.petitionId), input.origin),
+    url: resolveAbsoluteCivicShareUrl(deepLink, input.origin),
     title: input.title,
     image: input.image,
     optionalText: input.optionalText,

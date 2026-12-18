@@ -51,6 +51,7 @@ import "../public-initiative-experience.css";
 
 interface PublicInitiativeExperiencePageProps {
   experience: PublicInitiativeExperienceProjection;
+  canonicalSharePath?: string;
   /** Steward Manage panel record — loaded only when viewer is steward; never grants Manage by itself. */
   manageInitiative?: Initiative | null;
   onManageInitiativeUpdated?: (initiative: Initiative) => void;
@@ -71,6 +72,7 @@ interface PublicInitiativeExperiencePageProps {
 
 export function PublicInitiativeExperiencePage({
   experience: initialExperience,
+  canonicalSharePath,
   manageInitiative = null,
   onManageInitiativeUpdated,
   onExperienceRefetch,
@@ -595,6 +597,7 @@ export function PublicInitiativeExperiencePage({
             ) : null}
             <PublicInitiativeCenterPanel
               experience={experience}
+              canonicalSharePath={canonicalSharePath}
               communityName={communityName}
               activeTab={activeTab}
               activeStageId={selectedStageId}

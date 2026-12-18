@@ -15,6 +15,8 @@ import "../../initiative-owner-studio/initiative-owner-studio.css";
 
 interface CanonicalInitiativeExperienceLoaderProps {
   readonly initiativeId: string;
+  /** Self-canonical path resolved by the server for this public document. */
+  readonly canonicalSharePath?: string;
   /** Pack 08I.9 — SSR warm title/description seed (GET resolve only). */
   readonly initialPresentation?: {
     readonly title: string;
@@ -35,6 +37,7 @@ interface CanonicalInitiativeExperienceLoaderProps {
  */
 export function CanonicalInitiativeExperienceLoader({
   initiativeId,
+  canonicalSharePath,
   initialPresentation,
   initialPublicSummary,
 }: CanonicalInitiativeExperienceLoaderProps) {
@@ -95,6 +98,7 @@ export function CanonicalInitiativeExperienceLoader({
     return (
       <PublicInitiativeExperiencePage
         experience={experience}
+        canonicalSharePath={canonicalSharePath}
         manageInitiative={manageInitiative}
         initialPresentation={initialPresentation}
         onManageInitiativeUpdated={(updated) => {

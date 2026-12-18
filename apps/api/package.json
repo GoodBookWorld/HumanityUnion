@@ -59,6 +59,7 @@
     "materialize:initiative-plp": "tsx src/scripts/materialize-initiative-plp.ts",
     "materialize:participant-public-plp": "tsx src/scripts/materialize-participant-public-plp.ts",
     "reconcile:public-localization": "tsx src/scripts/reconcile-public-localization.ts",
+    "backfill:initiative-social-previews": "tsx src/scripts/backfill-initiative-social-previews.ts",
     "verify:staging": "tsx src/scripts/verify-staging.ts",
     "verify:initiative-lifecycle": "tsx src/scripts/verify-initiative-lifecycle.ts",
     "inspect:mongo-topology": "tsx src/scripts/inspect-mongo-topology.ts",
@@ -84,6 +85,7 @@
     "nodemailer": "^9.0.3",
     "pdfkit": "^0.19.1",
     "qrcode": "^1.5.4",
+    "sharp": "0.34.5",
     "stripe": "^18.5.0",
     "tsx": "^4.22.4"
   },
