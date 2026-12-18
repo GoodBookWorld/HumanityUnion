@@ -82,11 +82,13 @@ test("the election intro reuses hero layout and uses the full approved cover wit
   const page = read("./components/PublicChoiceElectionPage.tsx");
   assert.match(page, /resolveInitiativeCoverMedia\(initiative\.metadata\)/);
   assert.match(page, /coverMedia\?\.type === "image"\s+\? resolveMediaUrl\(coverMedia\.url\)/);
-  assert.match(page, /className="pie-hero pie-election-page__intro"/);
+  assert.match(page, /className="pie-page pie-election-page__hero-shell">\s*<section className="pie-hero pie-election-page__intro"/);
   assert.match(page, /className="pie-hero__top"[\s\S]+?className="pie-hero__image"[\s\S]+?className="pie-hero__title"[\s\S]+?className="pie-hero__description"/);
-  assert.match(page, /publicChoice\.election\.status[\s\S]+?votingOpen[\s\S]+?href=\{overviewVoteHref\}/);
+  assert.match(page, /<dt>\{t\("hero\.status"\)\}<\/dt><dd>\{electionStatusLabel\}[\s\S]+?votingOpen[\s\S]+?href=\{overviewVoteHref\}/);
+  assert.match(page, /className="pie-hero__description"[\s\S]+?chrome="body"[\s\S]+?content=\{initiativePresentation\.description\}/);
   assert.match(page, /className="pie-election-page pie-election-page--expired"/);
+  assert.match(page, /<\/section>\s*<\/div>\s*<div className="pie-election-page__results">/);
   const css = read("./public-initiative-experience.css");
-  assert.match(css, /__intro-media\s*\{[^}]*aspect-ratio:\s*auto/);
+  assert.match(css, /__intro-media\s*\{[^}]*aspect-ratio:\s*auto;[^}]*overflow:\s*visible/);
   assert.match(css, /__intro-media .pie-hero__image\s*\{[^}]*object-fit:\s*contain/);
 });

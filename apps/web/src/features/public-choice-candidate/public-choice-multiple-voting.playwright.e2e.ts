@@ -11,6 +11,7 @@ const fixtureOrigin = process.env.PUBLIC_CHOICE_E2E_FIXTURE_ORIGIN;
 const initiativeId = "initiative-browser-fixture";
 const decisionId = "collective-decision-browser-fixture";
 const votingMode = "SELECT_MULTIPLE_CANDIDATES";
+const description = "Browser test fixture.\nA second line in the first paragraph.\n\nA separate paragraph.";
 let server: ReturnType<typeof createServer> | undefined;
 
 const coverSizes = {
@@ -61,29 +62,44 @@ function dataFor(url: URL) {
     sequenceNumber: 1, ballotMode: votingMode, ballotAggregates, statistics: { totalVotesCast: 3 },
   };
   const root = `/api/v1/public/initiatives/${initiativeId}`;
+  const initiative = {
+    initiativeId, title: "Fixture election", description,
+    lifecycleProfile: "PUBLIC_CHOICE",
+    metadata: {
+      ballotMode: votingMode,
+      participationScope: "world",
+      countrySlug: "CA",
+      regionSlug: "CA-BC",
+      communitySlug: "16536",
+      imageUrl: "/images/legacy-election-thumbnail.png",
+      imageAltText: "Election cover fixture",
+      coverMedia: {
+        type: "image",
+        url: "/images/full-election-cover.svg",
+        verificationStatus: "approved",
+      },
+    },
+  };
   const routes: Record<string, unknown> = {
     "/api/v1/languages": {
       languages: cases.map(([locale, textDirection]) => ({
         languageId: `lang-${locale}`, locale, textDirection, aliases: [], seoIndexingEnabled: true,
       })),
     },
-    [root]: {
-      initiativeId, title: "Fixture election", description: "Browser test fixture",
-      lifecycleProfile: "PUBLIC_CHOICE",
-      metadata: {
-        ballotMode: votingMode,
-        participationScope: "world",
-        countrySlug: "CA",
-        regionSlug: "CA-BC",
-        communitySlug: "16536",
-        imageUrl: "/images/legacy-election-thumbnail.png",
-        imageAltText: "Election cover fixture",
-        coverMedia: {
-          type: "image",
-          url: "/images/full-election-cover.svg",
-          verificationStatus: "approved",
-        },
+    [root]: initiative,
+    [`${root}/experience`]: {
+      initiativeId, initiative, viewerIsSteward: false, lifecycleProfile: "PUBLIC_CHOICE",
+      currentStageId: "initiative", lifecycleStages: [], stageContent: [],
+      hero: {
+        title: initiative.title, summary: description, status: "discussion",
+        geography: { activityArea: "", label: "" }, activityArea: "", currentStageLabel: "",
+        firstPublishedAt: decision.openedAt, lastUpdatedAt: decision.openedAt, stewardDisplayName: "Owner",
+        imageUrl: initiative.metadata.imageUrl, coverMedia: initiative.metadata.coverMedia,
       },
+      supportStatistics: { currentUserSignal: "none" },
+      revisionHistory: { initiative, versions: [], revisions: [] },
+      relatedCivicRecords: [], relatedInitiatives: [], latestInitiatives: [],
+      discussion: { commentCount: 0, initialComments: [], hasMoreComments: false },
     },
     [`${root}/candidates`]: { candidates },
     [`${root}/collective-decisions`]: [decision],
@@ -247,7 +263,7 @@ test.describe("Public Choice Multiple Choice results in Chromium", () => {
 
   for (const [locale, direction, catalog] of cases) {
     for (const width of [1440, 390]) {
-      test(`${locale} ${direction} at ${width}px`, async ({ page, context }) => {
+      test(`initiative and election hero parity: ${locale} ${direction} at ${width}px`, async ({ page, context }) => {
         const apiEvents: string[] = [];
         page.on("response", (response) => {
           if (response.url().includes("/api/v1/")) apiEvents.push(`${response.status()} ${response.url()}`);
@@ -257,16 +273,22 @@ test.describe("Public Choice Multiple Choice results in Chromium", () => {
         });
         await context.addCookies([{ name: "hu_lang", value: locale, url: webOrigin! }]);
         await page.setViewportSize({ width, height: 900 });
+        const initiativePage = await context.newPage();
+        await initiativePage.setViewportSize({ width, height: 900 });
         const [coverWidth, coverHeight] = coverSizes[locale];
-        await page.route("**/images/full-election-cover.svg", (route) =>
+        await context.route("**/images/full-election-cover.svg", (route) =>
           route.fulfill({
             contentType: "image/svg+xml",
             body: `<svg xmlns="http://www.w3.org/2000/svg" width="${coverWidth}" height="${coverHeight}"><rect width="100%" height="100%" fill="green"/></svg>`,
           }),
         );
         const path = `/initiatives/public/${initiativeId}`;
-        const response = await page.goto(`${webOrigin}${path}/election`);
+        const [response, initiativeResponse] = await Promise.all([
+          page.goto(`${webOrigin}${path}/election`),
+          initiativePage.goto(`${webOrigin}${path}`),
+        ]);
         expect(response?.status()).toBe(200);
+        expect(initiativeResponse?.status()).toBe(200);
         const html = page.locator("html");
         await expect(html).toHaveAttribute("lang", locale);
         await expect(html).toHaveAttribute("dir", direction);
@@ -280,19 +302,54 @@ test.describe("Public Choice Multiple Choice results in Chromium", () => {
         await expect(election).toContainText(copy.candidateBallot.percentageExplanation);
         await expect(election.getByRole("meter").first()).toHaveAttribute("aria-valuenow", "66.7");
         const hero = election.locator(".pie-election-page__intro");
-        await expect(hero).toContainText(copy.election.geography.replace(
-          "{value}", catalog.initiativeExperience.manage.scopes.world,
-        ));
-        await expect(hero.locator(".pie-election-page__meta")).not.toContainText(/Canada|كندا|Kanada|קנדה/);
+        const referenceHero = initiativePage.locator(".pie-layout__hero > .pie-hero");
+        const metadata = hero.locator(".pie-election-page__meta");
+        await expect(metadata.getByText(catalog.initiativeExperience.manage.scopes.world, { exact: true })).toBeVisible();
+        await expect(metadata).not.toContainText(/Canada|كندا|Kanada|קנדה/);
+        for (const label of [
+          catalog.initiativeExperience.manage.fields.startOfVoting,
+          catalog.initiativeExperience.manage.fields.endOfVoting,
+          catalog.initiativeExperience.hero.status, copy.votingMode.label, copy.results.totalVoters,
+        ]) {
+          await expect(metadata.getByText(label, { exact: true })).toBeVisible();
+        }
         const cover = hero.getByRole("img", { name: "Election cover fixture" });
-        await expect(cover).toHaveAttribute("src", "/images/full-election-cover.svg");
-        await expect(cover).toHaveCSS("object-fit", "contain");
-        await expect.poll(() => cover.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight]))
-          .toEqual([coverWidth, coverHeight]);
+        const referenceCover = referenceHero.locator("img.pie-hero__image");
+        for (const image of [cover, referenceCover]) {
+          await expect(image).toHaveAttribute("src", "/images/full-election-cover.svg");
+          await expect(image).toHaveCSS("object-fit", "contain");
+          await expect.poll(() => image.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight]))
+            .toEqual([coverWidth, coverHeight]);
+        }
+        for (const selector of [".pie-hero__top", ".pie-hero__media", ".pie-hero__content", ".pie-hero__description"]) {
+          const rendered = (await hero.locator(selector).boundingBox())!;
+          const reference = (await referenceHero.locator(selector).boundingBox())!;
+          expect(rendered.x, selector).toBeCloseTo(reference.x, 0);
+          expect(rendered.width, selector).toBeCloseTo(reference.width, 0);
+        }
+        for (const selector of [
+          ".pie-hero__title .hu-translated-content__body",
+          ".pie-hero__meta dt",
+          ".pie-hero__meta dd",
+          ".pie-hero__description .hu-translated-content__body",
+        ]) {
+          const typeStyle = (node: Element) => {
+            const style = getComputedStyle(node);
+            return [style.fontSize, style.fontWeight, style.lineHeight, style.textTransform];
+          };
+          expect(await hero.locator(selector).first().evaluate(typeStyle), selector)
+            .toEqual(await referenceHero.locator(selector).first().evaluate(typeStyle));
+        }
+        const narrative = hero.locator(".pie-hero__description .hu-translated-content__body");
+        await expect(narrative).toHaveCSS("white-space", "pre-wrap");
+        expect(await narrative.textContent()).toBe(description);
+        await expect(hero.locator(".pie-hero__media")).toHaveCSS("aspect-ratio", "auto");
+        await expect(hero.locator(".pie-hero__media")).toHaveCSS("overflow", "visible");
         const coverBox = await cover.boundingBox();
         const titleBox = await hero.getByRole("heading", { name: "Fixture election", level: 1 }).boundingBox();
         expect(coverBox).not.toBeNull();
         expect(titleBox).not.toBeNull();
+        expect(coverBox!.width / coverBox!.height).toBeCloseTo(coverWidth / coverHeight, 2);
         if (width === 390) {
           expect(titleBox!.y).toBeGreaterThanOrEqual(coverBox!.y + coverBox!.height);
         } else if (direction === "rtl") {

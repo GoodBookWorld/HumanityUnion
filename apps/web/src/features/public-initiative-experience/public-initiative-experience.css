@@ -1428,7 +1428,8 @@
   object-fit: cover;
 }
 
-.pie-election-page {
+.pie-election-page__results,
+.pie-election-page--expired {
   display: grid;
   gap: 1.25rem;
   max-width: 48rem;
@@ -1436,21 +1437,17 @@
   padding: 1.5rem 1rem 2.5rem;
 }
 
+.pie-election-page__results {
+  padding-block-start: 0;
+}
+
+.pie-election-page__hero-shell {
+  padding-block-end: 0;
+}
+
 .pie-election-page__header {
   display: grid;
   gap: 0.75rem;
-}
-
-.pie-election-page__meta {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  color: var(--hu-color-text-muted);
-  min-width: 0;
-}
-
-.pie-election-page__meta li {
-  overflow-wrap: anywhere;
 }
 
 .pie-election-page__ranking {
@@ -2201,17 +2198,26 @@
 
 .pie-election-page__intro-media {
   aspect-ratio: auto;
+  overflow: visible;
 }
 
 .pie-election-page__intro-media .pie-hero__image {
   display: block;
+  width: auto;
   height: auto;
+  max-width: 100%;
   max-height: 24rem;
+  margin-inline: auto;
+  border-radius: inherit;
   object-fit: contain;
 }
 
-.pie-election-page__intro-body {
+.pie-election-page__intro .pie-hero__content {
   min-width: 0;
+}
+
+.pie-election-page__intro .pie-hero__title > .hu-translated-content__body {
+  display: block;
 }
 
 .pie-election-page__vote {

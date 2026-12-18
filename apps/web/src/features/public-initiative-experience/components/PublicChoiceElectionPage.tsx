@@ -24,6 +24,7 @@ import {
   CivicShareButton,
   resolveAbsoluteCivicShareUrl,
 } from "../../civic-share";
+import { TranslatedContentView } from "../../language";
 import { resolveMediaUrl } from "../../media-upload/media-url";
 import { PublicChoiceElectionResultsBoard } from "../../public-choice-candidate/components/PublicChoiceElectionResultsBoard";
 import {
@@ -241,10 +242,10 @@ export function PublicChoiceElectionPage({ initiativeId }: { initiativeId: strin
   const configuredMode = resolvePublicChoiceBallotMode(
     initiative?.metadata.ballotMode ?? ballotMode,
   );
-  const votingModeLabel = isPublicChoiceCandidateElectionBallot(configuredMode) ? (
-    <>{t("publicChoice.votingMode.label")}: {t(configuredMode === "SELECT_MULTIPLE_CANDIDATES"
-      ? "publicChoice.votingMode.multiple" : "publicChoice.votingMode.single")}</>
-  ) : null;
+  const votingModeLabel = isPublicChoiceCandidateElectionBallot(configuredMode)
+    ? t(configuredMode === "SELECT_MULTIPLE_CANDIDATES"
+      ? "publicChoice.votingMode.multiple" : "publicChoice.votingMode.single")
+    : null;
 
   const votingStatus = resolvePublicChoiceElectionVotingStatus({
     decisionStatus: decision?.status,
@@ -369,7 +370,7 @@ export function PublicChoiceElectionPage({ initiativeId }: { initiativeId: strin
         <header className="pie-election-page__header">
           <p className="pie-election-page__eyebrow">{t("publicChoice.election.eyebrow", { siteName })}</p>
           <h1 className="pie-election-page__title">{electionName}</h1>
-          {votingModeLabel ? <p>{votingModeLabel}</p> : null}
+          {votingModeLabel ? <p>{t("publicChoice.votingMode.label")}: {votingModeLabel}</p> : null}
           <p role="status" className="pie-election-page__expired-message">
             {t("publicChoice.election.resultsExpiredTitle")}
           </p>
@@ -384,103 +385,114 @@ export function PublicChoiceElectionPage({ initiativeId }: { initiativeId: strin
 
   return (
     <article className="pie-election-page">
-      <section className="pie-hero pie-election-page__intro" aria-labelledby="pie-election-title">
-        <div className="pie-hero__top">
-          <div
-            className={cover ? "pie-hero__media pie-election-page__intro-media" : "pie-hero__media"}
-            aria-hidden={cover ? undefined : true}
-          >
-            {cover ? (
-              <img
-                className="pie-hero__image"
-                src={cover}
-                alt={initiative?.metadata.imageAltText || electionName}
-              />
-            ) : null}
-          </div>
-          <div className="pie-hero__content pie-election-page__intro-body">
-            <p className="pie-hero__parent">
-              <Link href={initiativeHref}>{t("publicChoice.election.backToInitiative")}</Link>
-            </p>
-            <p className="pie-election-page__eyebrow">
-              {t("publicChoice.election.eyebrow", { siteName })}
-            </p>
-            <h1 id="pie-election-title" className="pie-hero__title">
-              <span dir="auto">{electionName}</span>
-            </h1>
-            <ul className="pie-hero__meta-grid pie-election-page__meta" role="list">
-              <li>
-                {t("publicChoice.election.geography", { value: geography || "—" })}
-              </li>
-              <li>
-                {t("publicChoice.election.startOfVoting", { value: startOfVoting ?? "—" })}
-              </li>
-              <li>
-                {t("publicChoice.election.endOfVoting", { value: endOfVoting ?? "—" })}
-              </li>
-              <li>{t("publicChoice.election.status", { status: electionStatusLabel })}</li>
-              {votingModeLabel ? <li>{votingModeLabel}</li> : null}
-              <li>{t("publicChoice.election.totalVotersMeta", { count: totalVoters })}</li>
-            </ul>
-            {votingOpen ? (
-              <p className="pie-election-page__vote">
-                <Link className="hu-button hu-button--primary" href={overviewVoteHref}>
-                  {t("publicChoice.results.voteOnOverview")}
-                </Link>
+      <div className="pie-page pie-election-page__hero-shell">
+        <section className="pie-hero pie-election-page__intro" aria-labelledby="pie-election-title">
+          <div className="pie-hero__top">
+            <div className="pie-hero__media pie-election-page__intro-media" aria-hidden={cover ? undefined : true}>
+              {cover ? (
+                <img
+                  className="pie-hero__image"
+                  src={cover}
+                  alt={initiative?.metadata.imageAltText || electionName}
+                />
+              ) : null}
+            </div>
+            <div className="pie-hero__content">
+              <p className="pie-hero__parent">
+                <Link href={initiativeHref}>{t("publicChoice.election.backToInitiative")}</Link>
               </p>
-            ) : null}
+              <p className="pie-election-page__eyebrow">
+                {t("publicChoice.election.eyebrow", { siteName })}
+              </p>
+              <h1 id="pie-election-title" className="pie-hero__title">
+                <span className="hu-translated-content__body" dir="auto">{electionName}</span>
+              </h1>
+              <div className="pie-hero__meta-grid pie-election-page__meta" role="group" aria-label={t("hero.detailsAria")}>
+                <dl className="pie-hero__meta">
+                  <div><dt>{t("hero.geography")}</dt><dd>{geography || "—"}</dd></div>
+                  <div><dt>{t("manage.fields.startOfVoting")}</dt><dd>{startOfVoting ?? "—"}</dd></div>
+                  <div><dt>{t("manage.fields.endOfVoting")}</dt><dd>{endOfVoting ?? "—"}</dd></div>
+                </dl>
+                <dl className="pie-hero__meta">
+                  <div><dt>{t("hero.status")}</dt><dd>{electionStatusLabel}</dd></div>
+                  {votingModeLabel ? (
+                    <div><dt>{t("publicChoice.votingMode.label")}</dt><dd>{votingModeLabel}</dd></div>
+                  ) : null}
+                  <div>
+                    <dt>{t("publicChoice.results.totalVoters")}</dt>
+                    <dd>{new Intl.NumberFormat(locale).format(totalVoters)}</dd>
+                  </div>
+                </dl>
+              </div>
+              {votingOpen ? (
+                <p className="pie-election-page__vote">
+                  <Link className="hu-button hu-button--primary" href={overviewVoteHref}>
+                    {t("publicChoice.results.voteOnOverview")}
+                  </Link>
+                </p>
+              ) : null}
+            </div>
           </div>
-        </div>
-        {initiativePresentation.description ? (
-          <div className="pie-hero__description">
-            <p dir="auto">{initiativePresentation.description}</p>
-          </div>
-        ) : null}
-      </section>
+          {initiativePresentation.description ? (
+            <div className="pie-hero__description">
+              <TranslatedContentView
+                chrome="body"
+                content={initiativePresentation.description}
+                originalContent={initiativePresentation.description}
+                activeLanguage={initiativePresentation.activeLanguage}
+                originalLanguage={initiativePresentation.activeLanguage}
+                canViewOriginal={false}
+              />
+            </div>
+          ) : null}
+        </section>
+      </div>
 
-      {downloadError ? <p role="alert">{downloadError}</p> : null}
+      <div className="pie-election-page__results">
+        {downloadError ? <p role="alert">{downloadError}</p> : null}
 
-      {candidateElection ? (
-        <PublicChoiceElectionResultsBoard
-          initiativeId={initiativeId}
-          candidates={candidates}
-          aggregates={candidateAggregates}
-          resultsLabel={resultsLabel}
-          votingOpen={votingOpen}
-          electionStatus={electionStatusLabel}
-          downloadAvailable={downloadAvailable}
-          onDownload={() => {
-            void handleDownload();
-          }}
-          downloadBusy={downloadBusy}
-          shareSlot={shareSlot}
-          voteHref={overviewVoteHref}
-          showDisclaimer={false}
-        />
-      ) : (
-        <SupportOpposeResults
-          aggregates={aggregates?.ballotMode === "SUPPORT_OPPOSE" ? aggregates : null}
-          resultsLabel={resultsLabel}
-          votingOpen={votingOpen}
-          downloadAvailable={downloadAvailable}
-          onDownload={() => {
-            void handleDownload();
-          }}
-          downloadBusy={downloadBusy}
-          shareSlot={shareSlot}
-          fallback={{
-            support: decision?.statistics.supportCount ?? 0,
-            doNotSupport: decision?.statistics.doNotSupportCount ?? 0,
-            abstain: decision?.statistics.abstainCount ?? 0,
-            total: decision?.statistics.totalVotesCast ?? 0,
-          }}
-        />
-      )}
+        {candidateElection ? (
+          <PublicChoiceElectionResultsBoard
+            initiativeId={initiativeId}
+            candidates={candidates}
+            aggregates={candidateAggregates}
+            resultsLabel={resultsLabel}
+            votingOpen={votingOpen}
+            electionStatus={electionStatusLabel}
+            downloadAvailable={downloadAvailable}
+            onDownload={() => {
+              void handleDownload();
+            }}
+            downloadBusy={downloadBusy}
+            shareSlot={shareSlot}
+            voteHref={overviewVoteHref}
+            showDisclaimer={false}
+          />
+        ) : (
+          <SupportOpposeResults
+            aggregates={aggregates?.ballotMode === "SUPPORT_OPPOSE" ? aggregates : null}
+            resultsLabel={resultsLabel}
+            votingOpen={votingOpen}
+            downloadAvailable={downloadAvailable}
+            onDownload={() => {
+              void handleDownload();
+            }}
+            downloadBusy={downloadBusy}
+            shareSlot={shareSlot}
+            fallback={{
+              support: decision?.statistics.supportCount ?? 0,
+              doNotSupport: decision?.statistics.doNotSupportCount ?? 0,
+              abstain: decision?.statistics.abstainCount ?? 0,
+              total: decision?.statistics.totalVotesCast ?? 0,
+            }}
+          />
+        )}
 
-      <section className="pie-election-page__disclaimer" role="note" aria-labelledby="pie-disclaimer-title">
-        <h2 id="pie-disclaimer-title">{t("publicChoice.results.disclaimerTitle")}</h2>
-        <p>{t("publicChoice.results.disclaimerBody", { siteName })}</p>
-      </section>
+        <section className="pie-election-page__disclaimer" role="note" aria-labelledby="pie-disclaimer-title">
+          <h2 id="pie-disclaimer-title">{t("publicChoice.results.disclaimerTitle")}</h2>
+          <p>{t("publicChoice.results.disclaimerBody", { siteName })}</p>
+        </section>
+      </div>
     </article>
   );
 }
