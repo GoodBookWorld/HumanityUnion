@@ -22,10 +22,15 @@ import { buildPublicPetitionHref } from "../petition/public-petition-href.js";
 import { listDecisionsByInitiative } from "../initiative-collective-decision/initiative-collective-decision.store.js";
 import { listPublishedAnalysesByInitiative } from "../initiative-collaborative-analysis/initiative-collaborative-analysis.store.js";
 import { getAnalysisById } from "../initiative-collaborative-analysis/initiative-collaborative-analysis.store.js";
+import { isInitiativeCollaborativeAnalysisPubliclyReadable } from "../initiative-collaborative-analysis/initiative-collaborative-analysis-public-access.js";
+import { isDecisionSessionPubliclyReadable } from "../decision-session/decision-session-public-access.js";
 import { getSessionById } from "../decision-session/decision-session.store.js";
 import { listSessionsByInitiative } from "../decision-session/decision-session.store.js";
-import { listProposalsByInitiative } from "../initiative-improvement-proposal/initiative-improvement-proposal.store.js";
-import { getProposalById } from "../initiative-improvement-proposal/initiative-improvement-proposal.store.js";
+import { isPublicImprovementProposalStatus } from "../initiative-improvement-proposal/initiative-improvement-proposal-public-access.js";
+import {
+  getProposalById,
+  listProposalsByInitiative,
+} from "../initiative-improvement-proposal/initiative-improvement-proposal.store.js";
 import { getTrackingById } from "../initiative-implementation-tracking/initiative-implementation-tracking.store.js";
 import { listPublicTrackingsByInitiative } from "../initiative-implementation-tracking/initiative-implementation-tracking.store.js";
 import { getImpactById } from "../initiative-public-impact/initiative-public-impact.store.js";
@@ -35,6 +40,7 @@ import {
   listRevisionsByInitiative,
 } from "../initiative-version-revision/initiative-version-revision.store.js";
 import { getInitiativeById } from "../initiatives/initiative.store.js";
+import { isInitiativeEligibleForPublicProjection } from "../initiatives/initiative-public-projection.access.js";
 import { resolveInitiativeSearchGeography } from "../initiatives/initiative-geography.js";
 import {
   getPublishedPublicArchiveRecordById,
@@ -166,15 +172,23 @@ async function resolveInitiativeId(
       return entityId;
     case "analysis": {
       const analysis = getAnalysisById(entityId);
-      return analysis?.initiativeId ?? null;
+      return analysis && isInitiativeCollaborativeAnalysisPubliclyReadable(analysis)
+        ? analysis.initiativeId
+        : null;
     }
     case "improvement_proposal": {
       const proposal = getProposalById(entityId);
-      return proposal?.initiativeId ?? null;
+      if (!proposal || !isPublicImprovementProposalStatus(proposal.status)) {
+        return null;
+      }
+      const initiative = getInitiativeById(proposal.initiativeId);
+      return initiative && isInitiativeEligibleForPublicProjection(initiative)
+        ? initiative.initiativeId
+        : null;
     }
     case "decision_session": {
       const session = getSessionById(entityId);
-      return session?.initiativeId ?? null;
+      return session && isDecisionSessionPubliclyReadable(session) ? session.initiativeId : null;
     }
     case "collective_decision": {
       const decision = getDecisionById(entityId);
@@ -329,24 +343,26 @@ function initiativeRelatedRecords(initiativeId: string): RelatedRecord[] {
     ),
   );
 
-  for (const analysis of listPublishedAnalysesByInitiative(initiativeId)) {
-    records.push(
-      relatedRecord("analysis", analysis.analysisId, analysis.title, analysis.summary, "produced"),
-    );
-  }
+  if (isInitiativeEligibleForPublicProjection(initiative)) {
+    for (const analysis of listPublishedAnalysesByInitiative(initiativeId)) {
+      records.push(
+        relatedRecord("analysis", analysis.analysisId, analysis.title, analysis.summary, "produced"),
+      );
+    }
 
-  for (const proposal of listProposalsByInitiative(initiativeId).filter(
-    (p) => p.status !== "draft",
-  )) {
-    records.push(
-      relatedRecord(
-        "improvement_proposal",
-        proposal.proposalId,
-        proposal.targetSection,
-        proposal.proposedChange,
-        "produced",
-      ),
-    );
+    for (const proposal of listProposalsByInitiative(initiativeId).filter(
+      (record) => isPublicImprovementProposalStatus(record.status),
+    )) {
+      records.push(
+        relatedRecord(
+          "improvement_proposal",
+          proposal.proposalId,
+          proposal.targetSection,
+          proposal.proposedChange,
+          "produced",
+        ),
+      );
+    }
   }
 
   for (const revision of listRevisionsByInitiative(initiativeId)) {
@@ -362,9 +378,7 @@ function initiativeRelatedRecords(initiativeId: string): RelatedRecord[] {
     );
   }
 
-  for (const session of listSessionsByInitiative(initiativeId).filter(
-    (s) => s.status !== "draft",
-  )) {
+  for (const session of listSessionsByInitiative(initiativeId).filter(isDecisionSessionPubliclyReadable)) {
     records.push(
       relatedRecord(
         "decision_session",

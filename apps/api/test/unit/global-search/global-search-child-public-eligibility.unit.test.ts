@@ -22,6 +22,9 @@ const {
 const { searchPublicCivicRecords } = await import(
   "../../../src/modules/global-search/global-search.service.js"
 );
+const { buildIntegrationView } = await import(
+  "../../../src/modules/capability02-integration/capability02-integration.service.js"
+);
 const { createInitiative, deleteInitiative } = await import(
   "../../../src/modules/initiatives/initiative.store.js"
 );
@@ -202,6 +205,41 @@ describe("HU-UI-HYGIENE-02A public search child eligibility", () => {
     deleteArchiveRecordsByAuthorIdForTests(PARTICIPANT);
     deleteInitiative(INITIATIVE);
     setMediaResourceForceMemoryForTests(false);
+  });
+
+  it("uses search eligibility for integration detail and related records", async () => {
+    const closedSession = seedSession("closed");
+    const session = seedSession("published");
+    const proposal = seedProposal("submitted");
+    seedAnalysis();
+
+    for (const [type, id] of [
+      ["analysis", ANALYSIS],
+      ["decision_session", session],
+      ["improvement_proposal", proposal],
+    ] as const) {
+      assert.equal((await buildIntegrationView(type, id))?.searchMetadata?.entityId, id);
+    }
+
+    updateSession(session, { status: "archived" });
+    updateProposal(proposal, { status: "archived" });
+    updateAnalysis(ANALYSIS, { status: "archived" });
+
+    assert.equal(await buildIntegrationView("analysis", ANALYSIS), null);
+    assert.equal(await buildIntegrationView("decision_session", session), null);
+    assert.equal(await buildIntegrationView("improvement_proposal", proposal), null);
+    assert.equal(
+      (await buildIntegrationView("decision_session", closedSession))?.searchMetadata?.entityId,
+      closedSession,
+    );
+
+    const view = await buildIntegrationView("initiative", INITIATIVE);
+    assert.ok(view);
+    assert.deepEqual(view.relatedRecords.map((record) => record.entityId), [closedSession]);
+    assert.deepEqual(
+      view.context.relatedSections.flatMap((section) => section.records.map((record) => record.entityId)),
+      [closedSession],
+    );
   });
 
   it("cold indexing matches detail eligibility for all session and legacy proposal statuses", async () => {
