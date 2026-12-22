@@ -37,6 +37,7 @@ import {
   assertPublicCivicArchiveEligibleForResolved,
   type ResolvedPublicCivicArchiveEligibilitySource,
 } from "./public-civic-archive-eligibility.js";
+import { isPublicVerificationFixtureRecord } from "./public-civic-archive-fixture-guard.js";
 import {
   createArchiveRecord,
   getArchiveRecordById,
@@ -64,16 +65,20 @@ function getOwnedDraft(
   archiveRecordId: string,
   identity: RequestIdentity,
 ): PublicCivicArchiveRecord {
-  const record = getArchiveRecordById(archiveRecordId);
-
-  if (!record) {
-    throw new Error("Archive record not found.");
-  }
+  const record = getParticipantArchiveRecord(archiveRecordId);
 
   if (record.authorId !== identity.participantId) {
     throw new Error("You do not have access to this archive record.");
   }
 
+  return record;
+}
+
+function getParticipantArchiveRecord(archiveRecordId: string): PublicCivicArchiveRecord {
+  const record = getArchiveRecordById(archiveRecordId);
+  if (!record || isPublicVerificationFixtureRecord(record)) {
+    throw new Error("Archive record not found.");
+  }
   return record;
 }
 
@@ -359,7 +364,8 @@ async function buildArchiveSnapshotFieldsForResolved(
 export function listMyPublicCivicArchiveRecords(
   identity: RequestIdentity,
 ): PublicCivicArchiveRecord[] {
-  return listArchiveRecordsByAuthor(identity.participantId);
+  return listArchiveRecordsByAuthor(identity.participantId)
+    .filter((record) => !isPublicVerificationFixtureRecord(record));
 }
 
 export async function createPublicCivicArchiveDraft(
@@ -413,11 +419,7 @@ export function publishPublicCivicArchive(
   identity: RequestIdentity,
   archiveRecordId: string,
 ): PublicCivicArchiveRecord {
-  const record = getArchiveRecordById(archiveRecordId);
-
-  if (!record) {
-    throw new Error("Archive record not found.");
-  }
+  const record = getParticipantArchiveRecord(archiveRecordId);
 
   const initiative = getInitiativeById(record.initiativeId);
 
@@ -465,11 +467,7 @@ export function getMyPublicCivicArchiveRecord(
   identity: RequestIdentity,
   archiveRecordId: string,
 ): PublicCivicArchiveRecord {
-  const record = getArchiveRecordById(archiveRecordId);
-
-  if (!record) {
-    throw new Error("Archive record not found.");
-  }
+  const record = getParticipantArchiveRecord(archiveRecordId);
 
   if (record.authorId !== identity.participantId && record.stewardId !== identity.participantId) {
     throw new Error("You do not have access to this archive record.");

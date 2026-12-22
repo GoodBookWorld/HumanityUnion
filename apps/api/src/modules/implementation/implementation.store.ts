@@ -9,6 +9,7 @@ import type {
   ParticipantId,
 } from "@hu/types";
 
+import { shouldSeedLegacyBootstrapFixtures } from "../../config/legacy-bootstrap-fixtures.js";
 import { getDecision } from "../collective-decision/collective-decision.store.js";
 import { getImplementationCommitment } from "../implementation-commitment/implementation-commitment.store.js";
 import { getFrozenPolicy } from "../implementation-commitment/frozen-policy.fixture.js";
@@ -90,11 +91,13 @@ export interface AttachEvidenceInput {
   link?: EvidenceLink | null;
 }
 
-const implementations = new Map<string, Implementation>([
-  [bootstrapImplementation.implementationId, structuredClone(bootstrapImplementation)],
-]);
+const implementations = new Map<string, Implementation>();
 
-refreshDerivedState(implementations.get(bootstrapImplementation.implementationId)!);
+if (shouldSeedLegacyBootstrapFixtures()) {
+  const fixture = structuredClone(bootstrapImplementation);
+  refreshDerivedState(fixture);
+  implementations.set(fixture.implementationId, fixture);
+}
 
 function getMutableImplementation(implementationId: string): Implementation | null {
   return implementations.get(implementationId) ?? null;

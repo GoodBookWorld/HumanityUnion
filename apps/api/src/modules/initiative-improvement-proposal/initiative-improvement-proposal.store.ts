@@ -1,5 +1,6 @@
 import type { InitiativeImprovementProposal } from "@hu/types";
 
+import { isPublicImprovementProposalStatus } from "./initiative-improvement-proposal-public-access.js";
 import { resolveInitiativeImprovementProposalPersistenceAdapter } from "./persistence/resolve-initiative-improvement-proposal-persistence.js";
 import { snapshotFromProposals } from "./persistence/initiative-improvement-proposal-persistence.types.js";
 
@@ -16,13 +17,6 @@ export interface InitiativeImprovementProposalUpdate {
   implementedInRevisionId?: string;
   implementedInVersion?: number;
 }
-
-const PUBLIC_STATUSES = new Set<InitiativeImprovementProposal["status"]>([
-  "submitted",
-  "accepted",
-  "partially_accepted",
-  "declined",
-]);
 
 const persistence = resolveInitiativeImprovementProposalPersistenceAdapter();
 
@@ -69,7 +63,7 @@ export function listProposals(): InitiativeImprovementProposal[] {
  * revisions, reactions, candidates, or Activity Proposal module records.
  */
 export function countPublicImprovementProposals(): number {
-  return listProposals().filter((proposal) => PUBLIC_STATUSES.has(proposal.status)).length;
+  return listProposals().filter((proposal) => isPublicImprovementProposalStatus(proposal.status)).length;
 }
 
 export function listProposalsByAuthor(authorId: string): InitiativeImprovementProposal[] {
@@ -88,13 +82,13 @@ export function listPublicProposalsByInitiative(
   initiativeId: string,
 ): InitiativeImprovementProposal[] {
   return listProposalsByInitiative(initiativeId)
-    .filter((proposal) => PUBLIC_STATUSES.has(proposal.status))
+    .filter((proposal) => isPublicImprovementProposalStatus(proposal.status))
     .sort(sortByRecency);
 }
 
 export function listPublicProposalsByAnalysis(analysisId: string): InitiativeImprovementProposal[] {
   return listProposalsByAnalysis(analysisId)
-    .filter((proposal) => PUBLIC_STATUSES.has(proposal.status))
+    .filter((proposal) => isPublicImprovementProposalStatus(proposal.status))
     .sort(sortByRecency);
 }
 

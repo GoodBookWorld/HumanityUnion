@@ -1,5 +1,6 @@
 import { Router } from "express";
 
+import { ordinaryPublicNoStore } from "../../shared/ordinary-public-no-store.js";
 import {
   addMilestoneHandler,
   addPhaseHandler,
@@ -21,15 +22,16 @@ import {
 
 const implementationRouter = Router();
 
-implementationRouter.get("/", listImplementationsHandler);
-implementationRouter.get("/by-initiative/:initiativeId", getImplementationByInitiativeHandler);
+implementationRouter.get("/", ordinaryPublicNoStore, listImplementationsHandler);
+implementationRouter.get("/by-initiative/:initiativeId", ordinaryPublicNoStore, getImplementationByInitiativeHandler);
 implementationRouter.get(
   "/by-collective-decision/:decisionId",
+  ordinaryPublicNoStore,
   getImplementationByCollectiveDecisionHandler,
 );
-implementationRouter.get("/by-petition/:petitionId", getImplementationByPetitionHandler);
-implementationRouter.get("/by-commitment/:commitmentId", getImplementationByCommitmentHandler);
-implementationRouter.get("/:implementationId", getImplementationHandler);
+implementationRouter.get("/by-petition/:petitionId", ordinaryPublicNoStore, getImplementationByPetitionHandler);
+implementationRouter.get("/by-commitment/:commitmentId", ordinaryPublicNoStore, getImplementationByCommitmentHandler);
+implementationRouter.get("/:implementationId", ordinaryPublicNoStore, getImplementationHandler);
 implementationRouter.post("/", createImplementationHandler);
 implementationRouter.patch("/:implementationId", patchImplementationHandler);
 implementationRouter.post("/:implementationId/start", startImplementationHandler);

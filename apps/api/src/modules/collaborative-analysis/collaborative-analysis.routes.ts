@@ -2,6 +2,12 @@ import { Router, type Response } from "express";
 import type { CollaborativeAnalysis, Contribution, Signal } from "@hu/types";
 
 import { createSuccessResponse } from "../../shared/http-response.js";
+import {
+  getLegacyPublicInitiative,
+  getPublicInitiativeForLegacyAnalysis,
+  isLegacyAnalysisFixtureId,
+} from "../../shared/legacy-stage-public-access.js";
+import { ordinaryPublicNoStore } from "../../shared/ordinary-public-no-store.js";
 import { listPublishedAnalysesByInitiative } from "../initiative-collaborative-analysis/initiative-collaborative-analysis.store.js";
 import {
   createAnalysis,
@@ -35,16 +41,16 @@ function handleStoreError(res: Response, error: unknown): void {
   res.status(400).json(createFailureResponse(message));
 }
 
-collaborativeAnalysisRouter.get("/", (_req, res) => {
-  const analyses = listAnalyses();
+collaborativeAnalysisRouter.get("/", ordinaryPublicNoStore, (_req, res) => {
+  const analyses = listAnalyses().filter(getPublicInitiativeForLegacyAnalysis);
 
   res.json(createSuccessResponse(analyses, "Collaborative analyses loaded."));
 });
 
-collaborativeAnalysisRouter.get("/:analysisId", (req, res) => {
-  const analysis = getAnalysisById(req.params.analysisId);
+collaborativeAnalysisRouter.get("/:analysisId", ordinaryPublicNoStore, (req, res) => {
+  const analysis = getAnalysisById(String(req.params.analysisId ?? ""));
 
-  if (!analysis) {
+  if (!analysis || !getPublicInitiativeForLegacyAnalysis(analysis)) {
     res.status(404).json(createFailureResponse("Collaborative Analysis not found."));
     return;
   }
@@ -155,10 +161,12 @@ collaborativeAnalysisRouter.patch("/:analysisId", (req, res) => {
   }
 });
 
-initiativeCollaborativeAnalysisRouter.get("/:initiativeId/analysis", (req, res) => {
-  const analysis = getAnalysisByInitiativeId(req.params.initiativeId);
+initiativeCollaborativeAnalysisRouter.get<{ initiativeId: string }>("/:initiativeId/analysis", ordinaryPublicNoStore, (req, res) => {
+  const initiativeId = req.params.initiativeId;
+  const initiative = getLegacyPublicInitiative(initiativeId);
+  const analysis = initiative && getAnalysisByInitiativeId(initiativeId);
 
-  if (analysis) {
+  if (analysis && getPublicInitiativeForLegacyAnalysis(analysis)) {
     res.json(createSuccessResponse(analysis, "Collaborative Analysis loaded."));
     return;
   }
@@ -169,7 +177,9 @@ initiativeCollaborativeAnalysisRouter.get("/:initiativeId/analysis", (req, res) 
   // progression must not treat this route as lifecycle authority.
   // Intended removal/deprecation: Phase 03–04 (migrate remaining callers to
   // initiative-analyses).
-  const publishedCanonical = listPublishedAnalysesByInitiative(req.params.initiativeId)[0] ?? null;
+  const publishedCanonical = initiative && listPublishedAnalysesByInitiative(initiativeId).find(
+    (record) => !isLegacyAnalysisFixtureId(record.analysisId),
+  );
 
   if (publishedCanonical) {
     res.json(

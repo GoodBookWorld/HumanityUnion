@@ -62,6 +62,16 @@ export interface RrpApplicationDecisionHistoryEntry {
   readonly note: string | null;
 }
 
+/** Owner-facing history omits internal actor IDs and private review notes. */
+export interface RrpApplicationParticipantHistoryEntry {
+  readonly fromStatus: RrpApplicationStatus;
+  readonly toStatus: RrpApplicationStatus;
+  readonly at: string;
+  readonly byRole: RrpApplicationDecisionActorRole;
+  /** Only the explanation explicitly intended for an information request. */
+  readonly note: string | null;
+}
+
 /**
  * Private Mongo-backed RRP application record.
  * HU-RRP-04B — initial submission is a voluntary expression of interest.
@@ -124,7 +134,7 @@ export interface RrpApplicationDetail {
   readonly submittedAt: string | null;
   readonly reviewedAt: string | null;
   readonly revision: number;
-  readonly decisionHistory: readonly RrpApplicationDecisionHistoryEntry[];
+  readonly decisionHistory: readonly RrpApplicationParticipantHistoryEntry[];
   /**
    * True when an active platform Representative designation exists for this
    * application’s country (internal designation only — not legal authority).

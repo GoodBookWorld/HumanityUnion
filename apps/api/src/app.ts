@@ -114,6 +114,7 @@ import {
   publicOfficialResponsesByInitiativeRouter,
 } from "./modules/official-response/index.js";
 import {
+  adminCivicArchiveRouter,
   publicCivicArchiveRouter,
   publicCivicArchiveByImpactRouter,
   publicCivicArchiveByInitiativeRouter,
@@ -358,6 +359,7 @@ app.use("/api/v1/admin/system-health", adminWebSystemHealthRouter);
 app.use("/api/v1/internal/system-health", internalWebSystemHealthRouter);
 app.use("/api/v1/admin/seo/page-overrides", adminSeoPageOverridesRouter);
 app.use("/api/v1/admin/seo/search-performance", adminSearchPerformanceRouter);
+app.use("/api/v1/admin/civic-archive", adminCivicArchiveRouter);
 app.use("/api/v1/public/seo/page-overrides", publicSeoPageOverridesRouter);
 app.use("/api/v1/beta-invites", betaInviteRouter);
 app.use("/api/v1/admin/participants", adminParticipantDirectoryRouter);

@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 
 import { createSuccessResponse } from "../../shared/http-response.js";
+import { getPublicInitiativeForLegacyImplementation } from "../../shared/legacy-stage-public-access.js";
 import {
   mapImplementationLinks,
   mapImplementationListResponse,
@@ -99,7 +100,9 @@ function respondWithImplementation(
 }
 
 export function listImplementationsHandler(_req: Request, res: Response): void {
-  const implementations = mapImplementationListResponse(listImplementations());
+  const implementations = mapImplementationListResponse(
+    listImplementations().filter(getPublicInitiativeForLegacyImplementation),
+  );
 
   res.json(createSuccessResponse(implementations, "Implementations loaded."));
 }
@@ -115,7 +118,7 @@ export function getImplementationHandler(req: Request, res: Response): void {
 
   const implementation = getImplementation(implementationId);
 
-  if (!implementation) {
+  if (!implementation || !getPublicInitiativeForLegacyImplementation(implementation)) {
     res.status(404).json(createFailureResponse("Implementation not found."));
     return;
   }
@@ -138,7 +141,7 @@ export function getImplementationByInitiativeHandler(req: Request, res: Response
 
   const implementation = getImplementationByInitiativeId(initiativeId);
 
-  if (!implementation) {
+  if (!implementation || !getPublicInitiativeForLegacyImplementation(implementation)) {
     res.status(404).json(createFailureResponse("Implementation not found."));
     return;
   }
@@ -161,7 +164,7 @@ export function getImplementationByCollectiveDecisionHandler(req: Request, res: 
 
   const implementation = getImplementationByCollectiveDecisionId(decisionId);
 
-  if (!implementation) {
+  if (!implementation || !getPublicInitiativeForLegacyImplementation(implementation)) {
     res.status(404).json(createFailureResponse("Implementation not found."));
     return;
   }
@@ -184,7 +187,7 @@ export function getImplementationByPetitionHandler(req: Request, res: Response):
 
   const implementation = getImplementationByPetitionId(petitionId);
 
-  if (!implementation) {
+  if (!implementation || !getPublicInitiativeForLegacyImplementation(implementation)) {
     res.status(404).json(createFailureResponse("Implementation not found."));
     return;
   }
@@ -207,7 +210,7 @@ export function getImplementationByCommitmentHandler(req: Request, res: Response
 
   const implementation = getImplementationByCommitmentId(commitmentId);
 
-  if (!implementation) {
+  if (!implementation || !getPublicInitiativeForLegacyImplementation(implementation)) {
     res.status(404).json(createFailureResponse("Implementation not found."));
     return;
   }

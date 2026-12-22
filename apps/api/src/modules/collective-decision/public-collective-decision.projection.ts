@@ -3,28 +3,9 @@ import type {
   PublicCollectiveDecisionProjection,
   PublicDecisionOutcome,
   PublicDecisionResult,
-  PublicDecisionSubject,
 } from "@hu/types";
 
-import { getInitiativeById } from "../initiatives/initiative.store.js";
-
-function buildDecisionSubject(decision: CollectiveDecision): PublicDecisionSubject {
-  if (decision.decisionSubjectType === "Initiative") {
-    const initiative = getInitiativeById(decision.decisionSubjectId);
-
-    return {
-      subjectType: decision.decisionSubjectType,
-      subjectId: decision.decisionSubjectId,
-      title: initiative?.title ?? decision.decisionSubjectId,
-    };
-  }
-
-  return {
-    subjectType: decision.decisionSubjectType,
-    subjectId: decision.decisionSubjectId,
-    title: decision.decisionSubjectId,
-  };
-}
+import { getPublicInitiativeForLegacyDecision } from "../../shared/legacy-stage-public-access.js";
 
 function buildPublicDecisionResult(decision: CollectiveDecision): PublicDecisionResult | null {
   if (!decision.decisionResult) {
@@ -67,10 +48,19 @@ function buildPublicOutcome(decision: CollectiveDecision): PublicDecisionOutcome
 
 export function toPublicCollectiveDecisionProjection(
   decision: CollectiveDecision,
-): PublicCollectiveDecisionProjection {
+): PublicCollectiveDecisionProjection | null {
+  const initiative = getPublicInitiativeForLegacyDecision(decision);
+  if (!initiative) {
+    return null;
+  }
+
   return {
     decisionId: decision.decisionId,
-    decisionSubject: buildDecisionSubject(decision),
+    decisionSubject: {
+      subjectType: "Initiative",
+      subjectId: initiative.initiativeId,
+      title: initiative.title,
+    },
     decisionTemplate: decision.decisionMechanism,
     status: decision.status,
     decisionSummary: decision.ballot.question,

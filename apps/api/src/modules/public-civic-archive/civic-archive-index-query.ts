@@ -8,8 +8,6 @@ export interface CivicArchiveLifecycleIndexQuery {
   activityArea?: string;
   implementationYear?: number;
   outcomeStatus?: CivicArchiveOutcomeStatus;
-  includeVerificationFixtures?: boolean;
-  verificationRunId?: string;
 }
 
 function readString(value: unknown): string | undefined {
@@ -61,7 +59,5 @@ export function parseCivicArchiveIndexQuery(
     implementationYear:
       parseArchiveYear(query.archiveYear) ?? parseArchiveYear(query.implementationYear),
     outcomeStatus: parseOutcomeStatus(query.outcomeStatus),
-    includeVerificationFixtures: query.includeVerificationFixtures === "true",
-    verificationRunId: readString(query.verificationRunId),
   };
 }

@@ -9,7 +9,7 @@ import type {
   SignalType,
 } from "@hu/types";
 
-import { getInitiativeById } from "../initiatives/initiative.store.js";
+import { getPublicInitiativeForLegacyAnalysis } from "../../shared/legacy-stage-public-access.js";
 
 const CONTRIBUTION_TYPES: ContributionType[] = [
   "Evidence",
@@ -112,13 +112,16 @@ function buildSignalStatistics(analysis: CollaborativeAnalysis): PublicSignalSta
 
 export function toPublicCollaborativeAnalysisProjection(
   analysis: CollaborativeAnalysis,
-): PublicCollaborativeAnalysisProjection {
-  const initiative = getInitiativeById(analysis.initiativeId);
+): PublicCollaborativeAnalysisProjection | null {
+  const initiative = getPublicInitiativeForLegacyAnalysis(analysis);
+  if (!initiative) {
+    return null;
+  }
 
   return {
     analysisId: analysis.analysisId,
-    initiativeId: analysis.initiativeId,
-    initiativeTitle: initiative?.title ?? "Unknown Initiative",
+    initiativeId: initiative.initiativeId,
+    initiativeTitle: initiative.title,
     status: analysis.status,
     readiness: {
       readinessScore: analysis.readiness.readinessScore,

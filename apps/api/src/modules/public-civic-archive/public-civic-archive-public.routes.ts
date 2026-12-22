@@ -1,8 +1,8 @@
 import { Router } from "express";
 
 import { createSuccessResponse } from "../../shared/http-response.js";
+import { ordinaryPublicNoStore } from "../../shared/ordinary-public-no-store.js";
 import { getInitiativeById } from "../initiatives/initiative.store.js";
-import { canExposePublicInitiativeProjection } from "../initiatives/public-initiative.projection.js";
 import { getImpactById } from "../initiative-public-impact/initiative-public-impact.store.js";
 import { parseCivicArchiveIndexQuery } from "./civic-archive-index-query.js";
 import {
@@ -17,6 +17,7 @@ import {
   getPublishedPublicCivicArchiveForImpact,
   listPublicCivicArchiveForInitiative,
 } from "./public-civic-archive.projection.js";
+import { isPublicCivicArchiveRoot } from "./public-civic-archive.store.js";
 
 function createFailureResponse(message: string) {
   return {
@@ -30,12 +31,11 @@ function createFailureResponse(message: string) {
 
 const publicCivicArchivePublicRouter = Router();
 
-publicCivicArchivePublicRouter.get("/", async (req, res) => {
+publicCivicArchivePublicRouter.get("/", ordinaryPublicNoStore, async (req, res) => {
   const indexQuery = parseCivicArchiveIndexQuery(req.query as Record<string, unknown>);
   const records = await listCivicArchiveLifecycleRecords(indexQuery);
   const metrics = computeCivicArchiveLifecycleMetricsForRecords(records);
 
-  res.setHeader("Cache-Control", "no-store");
   res.json(
     createSuccessResponse(records, "Public civic archive index loaded.", {
       metrics,
@@ -44,7 +44,7 @@ publicCivicArchivePublicRouter.get("/", async (req, res) => {
   );
 });
 
-publicCivicArchivePublicRouter.get("/:archiveRecordId", async (req, res) => {
+publicCivicArchivePublicRouter.get("/:archiveRecordId", ordinaryPublicNoStore, async (req, res) => {
   const id = Array.isArray(req.params.archiveRecordId)
     ? (req.params.archiveRecordId[0] ?? "")
     : (req.params.archiveRecordId ?? "");
@@ -60,13 +60,13 @@ publicCivicArchivePublicRouter.get("/:archiveRecordId", async (req, res) => {
 
 export const publicCivicArchiveByInitiativeRouter = Router();
 
-publicCivicArchiveByInitiativeRouter.get("/:initiativeId/civic-archive", async (req, res) => {
+publicCivicArchiveByInitiativeRouter.get("/:initiativeId/civic-archive", ordinaryPublicNoStore, async (req, res) => {
   const initiativeId = Array.isArray(req.params.initiativeId)
     ? (req.params.initiativeId[0] ?? "")
     : (req.params.initiativeId ?? "");
   const initiative = getInitiativeById(initiativeId);
 
-  if (!initiative || !canExposePublicInitiativeProjection(initiative)) {
+  if (!isPublicCivicArchiveRoot(initiative)) {
     res.status(404).json(createFailureResponse("Initiative not found."));
     return;
   }
@@ -87,18 +87,23 @@ publicCivicArchiveByInitiativeRouter.get("/:initiativeId/civic-archive", async (
 
 export const publicCivicArchiveByImpactRouter = Router();
 
-publicCivicArchiveByImpactRouter.get("/:impactId/civic-archive", async (req, res) => {
+publicCivicArchiveByImpactRouter.get("/:impactId/civic-archive", ordinaryPublicNoStore, async (req, res) => {
   const impactId = Array.isArray(req.params.impactId)
     ? (req.params.impactId[0] ?? "")
     : (req.params.impactId ?? "");
   const impact = getImpactById(impactId);
 
-  if (!impact || impact.status === "draft") {
+  if (
+    !impact ||
+    impact.status === "draft" ||
+    !isPublicCivicArchiveRoot(getInitiativeById(impact.initiativeId))
+  ) {
     res.status(404).json(createFailureResponse("Public impact record not found."));
     return;
   }
 
-  const projection = await getPublishedPublicCivicArchiveForImpact(impactId);
+  const impactArchive = await getPublishedPublicCivicArchiveForImpact(impactId);
+  const projection = impactArchive?.initiativeId === impact.initiativeId ? impactArchive : null;
   const lifecycle = await getCivicArchiveLifecycleRecord(impact.initiativeId);
 
   if (!projection && !lifecycle) {

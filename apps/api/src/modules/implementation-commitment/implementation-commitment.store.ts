@@ -6,6 +6,7 @@ import type {
   ParticipantId,
 } from "@hu/types";
 
+import { shouldSeedLegacyBootstrapFixtures } from "../../config/legacy-bootstrap-fixtures.js";
 import { getDecision } from "../collective-decision/collective-decision.store.js";
 import { getMemberById } from "../member/member-access.js";
 import { getPetition } from "../petition/petition.store.js";
@@ -55,14 +56,13 @@ export interface AddContributionItemInput {
   profile?: ContributionProfileUpdate;
 }
 
-const commitments = new Map<string, ImplementationCommitment>([
-  [
-    bootstrapImplementationCommitment.implementationCommitmentId,
-    structuredClone(bootstrapImplementationCommitment),
-  ],
-]);
+const commitments = new Map<string, ImplementationCommitment>();
 
-refreshDerivedState(commitments.get(bootstrapImplementationCommitment.implementationCommitmentId)!);
+if (shouldSeedLegacyBootstrapFixtures()) {
+  const fixture = structuredClone(bootstrapImplementationCommitment);
+  refreshDerivedState(fixture);
+  commitments.set(fixture.implementationCommitmentId, fixture);
+}
 
 function getMutableCommitment(implementationCommitmentId: string): ImplementationCommitment | null {
   return commitments.get(implementationCommitmentId) ?? null;

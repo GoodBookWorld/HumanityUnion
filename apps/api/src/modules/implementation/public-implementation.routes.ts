@@ -1,6 +1,7 @@
 import { Router } from "express";
 
 import { createSuccessResponse } from "../../shared/http-response.js";
+import { ordinaryPublicNoStore } from "../../shared/ordinary-public-no-store.js";
 import { getImplementation } from "./implementation.store.js";
 import { toPublicImplementationProjection } from "./public-implementation.projection.js";
 
@@ -16,21 +17,16 @@ function createFailureResponse(message: string) {
   };
 }
 
-publicImplementationRouter.get("/:implementationId", async (req, res) => {
+publicImplementationRouter.get("/:implementationId", ordinaryPublicNoStore, async (req, res) => {
   const implementationId = Array.isArray(req.params.implementationId)
     ? req.params.implementationId[0]
     : req.params.implementationId;
   const implementation = getImplementation(implementationId ?? "");
 
-  if (!implementation) {
-    res.status(404).json(createFailureResponse("Public Implementation not found."));
-    return;
-  }
-
-  const projection = await toPublicImplementationProjection(implementation);
+  const projection = implementation ? await toPublicImplementationProjection(implementation) : null;
 
   if (!projection) {
-    res.status(404).json(createFailureResponse("Public Implementation not available."));
+    res.status(404).json(createFailureResponse("Public Implementation not found."));
     return;
   }
 

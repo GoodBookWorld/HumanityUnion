@@ -6,18 +6,12 @@ import type {
 } from "@hu/types";
 
 import { getMemberById } from "../member/member-access.js";
+import { isPublicImprovementProposalStatus } from "./initiative-improvement-proposal-public-access.js";
 import {
   getProposalById,
   listPublicProposalsByAnalysis,
   listPublicProposalsByInitiative,
 } from "./initiative-improvement-proposal.store.js";
-
-const PUBLIC_STATUSES = new Set<InitiativeImprovementProposal["status"]>([
-  "submitted",
-  "accepted",
-  "partially_accepted",
-  "declined",
-]);
 
 async function resolveAuthorDisplayName(authorId: string): Promise<string> {
   const member = await getMemberById(authorId);
@@ -28,11 +22,11 @@ async function resolveAuthorDisplayName(authorId: string): Promise<string> {
 function toPublicStatus(
   status: InitiativeImprovementProposal["status"],
 ): PublicInitiativeImprovementProposalProjection["status"] {
-  if (!PUBLIC_STATUSES.has(status)) {
+  if (!isPublicImprovementProposalStatus(status)) {
     throw new Error("Proposal status is not publicly visible.");
   }
 
-  return status as PublicInitiativeImprovementProposalProjection["status"];
+  return status;
 }
 
 export async function toPublicInitiativeImprovementProposalProjection(
@@ -112,7 +106,7 @@ export async function getPublicInitiativeImprovementProposal(
 ): Promise<PublicInitiativeImprovementProposalProjection | null> {
   const proposal = getProposalById(proposalId);
 
-  if (!proposal || !PUBLIC_STATUSES.has(proposal.status)) {
+  if (!proposal || !isPublicImprovementProposalStatus(proposal.status)) {
     return null;
   }
 

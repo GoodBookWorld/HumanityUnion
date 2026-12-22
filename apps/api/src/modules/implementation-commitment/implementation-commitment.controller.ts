@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 
 import { createSuccessResponse } from "../../shared/http-response.js";
+import { getPublicInitiativeForLegacyCommitment } from "../../shared/legacy-stage-public-access.js";
 import {
   mapImplementationCommitmentLinks,
   mapImplementationCommitmentListResponse,
@@ -97,7 +98,9 @@ function respondWithCommitment(
 }
 
 export function listImplementationCommitmentsHandler(_req: Request, res: Response): void {
-  const commitments = mapImplementationCommitmentListResponse(listImplementationCommitments());
+  const commitments = mapImplementationCommitmentListResponse(
+    listImplementationCommitments().filter(getPublicInitiativeForLegacyCommitment),
+  );
 
   res.json(createSuccessResponse(commitments, "Implementation Commitments loaded."));
 }
@@ -113,7 +116,7 @@ export function getImplementationCommitmentHandler(req: Request, res: Response):
 
   const commitment = getImplementationCommitment(commitmentId);
 
-  if (!commitment) {
+  if (!commitment || !getPublicInitiativeForLegacyCommitment(commitment)) {
     res.status(404).json(createFailureResponse("Implementation Commitment not found."));
     return;
   }
@@ -141,7 +144,7 @@ export function getImplementationCommitmentByCollectiveDecisionHandler(
 
   const commitment = getImplementationCommitmentByCollectiveDecisionId(decisionId!);
 
-  if (!commitment) {
+  if (!commitment || !getPublicInitiativeForLegacyCommitment(commitment)) {
     res.status(404).json(createFailureResponse("Implementation Commitment not found."));
     return;
   }
@@ -166,7 +169,7 @@ export function getImplementationCommitmentByInitiativeHandler(req: Request, res
 
   const commitment = getImplementationCommitmentByInitiativeId(initiativeId!);
 
-  if (!commitment) {
+  if (!commitment || !getPublicInitiativeForLegacyCommitment(commitment)) {
     res.status(404).json(createFailureResponse("Implementation Commitment not found."));
     return;
   }
@@ -191,7 +194,7 @@ export function getImplementationCommitmentByPetitionHandler(req: Request, res: 
 
   const commitment = getImplementationCommitmentByPetitionId(petitionId!);
 
-  if (!commitment) {
+  if (!commitment || !getPublicInitiativeForLegacyCommitment(commitment)) {
     res.status(404).json(createFailureResponse("Implementation Commitment not found."));
     return;
   }

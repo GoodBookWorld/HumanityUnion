@@ -1,6 +1,7 @@
 import { Router } from "express";
 
 import { createSuccessResponse } from "../../shared/http-response.js";
+import { ordinaryPublicNoStore } from "../../shared/ordinary-public-no-store.js";
 import { getDecision } from "./collective-decision.store.js";
 import { toPublicCollectiveDecisionProjection } from "./public-collective-decision.projection.js";
 
@@ -16,23 +17,19 @@ function createFailureResponse(message: string) {
   };
 }
 
-publicCollectiveDecisionRouter.get("/:decisionId", (req, res) => {
+publicCollectiveDecisionRouter.get("/:decisionId", ordinaryPublicNoStore, (req, res) => {
   const decisionId = Array.isArray(req.params.decisionId)
     ? req.params.decisionId[0]
     : req.params.decisionId;
   const decision = getDecision(decisionId ?? "");
+  const projection = decision ? toPublicCollectiveDecisionProjection(decision) : null;
 
-  if (!decision) {
+  if (!projection) {
     res.status(404).json(createFailureResponse("Collective Decision not found."));
     return;
   }
 
-  res.json(
-    createSuccessResponse(
-      toPublicCollectiveDecisionProjection(decision),
-      "Public collective decision loaded.",
-    ),
-  );
+  res.json(createSuccessResponse(projection, "Public collective decision loaded."));
 });
 
 export default publicCollectiveDecisionRouter;

@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import type { CollectiveDecision } from "@hu/types";
 
 import { createSuccessResponse } from "../../shared/http-response.js";
+import { getPublicInitiativeForLegacyDecision } from "../../shared/legacy-stage-public-access.js";
 import {
   mapCollectiveDecisionListResponse,
   mapCollectiveDecisionResponse,
@@ -54,7 +55,7 @@ function getDecisionId(req: Request): string {
 }
 
 export async function listCollectiveDecisionsHandler(_req: Request, res: Response): Promise<void> {
-  const decisions = listDecisions();
+  const decisions = listDecisions().filter(getPublicInitiativeForLegacyDecision);
 
   res.json(
     createSuccessResponse(
@@ -75,7 +76,7 @@ export async function getCollectiveDecisionHandler(req: Request, res: Response):
 
   const decision = getDecision(decisionId);
 
-  if (!decision) {
+  if (!decision || !getPublicInitiativeForLegacyDecision(decision)) {
     res.status(404).json(createFailureResponse("Collective Decision not found."));
     return;
   }

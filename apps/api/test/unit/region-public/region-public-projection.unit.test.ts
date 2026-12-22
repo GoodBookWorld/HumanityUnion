@@ -27,6 +27,10 @@ import {
 } from "../../../src/modules/global-search/global-search.index.js";
 import type { GlobalSearchIndexEntry } from "../../../src/modules/global-search/global-search.types.js";
 import {
+  createAnalysis,
+  deleteAnalysesByAuthorIdForTests,
+} from "../../../src/modules/initiative-collaborative-analysis/initiative-collaborative-analysis.store.js";
+import {
   createInitiative,
   deleteInitiative,
 } from "../../../src/modules/initiatives/initiative.store.js";
@@ -140,6 +144,27 @@ before(() => {
   track(initiative("r5b1-on", { metadata: { regionSlug: "CA-ON" } }));
   track(initiative("r5b1-us-ca", { metadata: { countrySlug: "US", regionSlug: "US-CA" } }));
 
+  for (const [analysisId, initiativeId] of [
+    ["r5b1-analysis-1", "r5b1-bc-nelson"],
+    ["r5b1-analysis-2", "r5b1-bc-local-code"],
+  ] as const) {
+    createAnalysis({
+      analysisId,
+      initiativeId,
+      authorId: STEWARD_ID,
+      title: analysisId,
+      summary: "",
+      supportingEvidence: "",
+      risks: "",
+      suggestedImprovements: "",
+      references: "",
+      status: "published",
+      initiativeVersion: 1,
+      createdAt: "2026-11-01T00:00:00.000Z",
+      updatedAt: "2026-11-01T00:00:00.000Z",
+    });
+  }
+
   setGlobalSearchIndexForTests([
     indexEntry("initiative", "r5b1-bc-nelson", "r5b1-bc-nelson"),
     indexEntry("initiative_revision", "r5b1-bc-nelson::1", "r5b1-bc-nelson"),
@@ -162,6 +187,7 @@ after(() => {
   for (const initiativeId of createdIds) {
     deleteInitiative(initiativeId);
   }
+  deleteAnalysesByAuthorIdForTests(STEWARD_ID);
   resetGlobalSearchIndexForTests();
 });
 

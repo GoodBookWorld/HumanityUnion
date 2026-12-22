@@ -137,6 +137,8 @@ describe("HU-LC-05C.4C.6M — lifecycle projections present Petition tokens", ()
 
     const commitments =
       await import("../../../src/modules/implementation-commitment/implementation-commitment.store.js");
+    const { bootstrapFrozenPolicyId } =
+      await import("../../../src/modules/implementation-commitment/frozen-policy.fixture.js");
     commitmentId = `commitment-6m-${RUN}`;
     await commitments.createImplementationCommitment({
       implementationCommitmentId: commitmentId,
@@ -145,7 +147,10 @@ describe("HU-LC-05C.4C.6M — lifecycle projections present Petition tokens", ()
       petitionId,
       subjectTitle: "6M commitment",
       subjectSummary: "Commitment fallback summary.",
+      frozenPolicyId: bootstrapFrozenPolicyId,
     });
+    commitments.submitImplementationCommitment(commitmentId);
+    commitments.activateImplementationCommitment(commitmentId);
 
     const implementations =
       await import("../../../src/modules/implementation/implementation.store.js");
@@ -158,7 +163,9 @@ describe("HU-LC-05C.4C.6M — lifecycle projections present Petition tokens", ()
       implementationCommitmentId: commitmentId,
       subjectTitle: "6M implementation",
       subjectSummary: "Implementation fallback summary.",
+      frozenPolicyId: bootstrapFrozenPolicyId,
     });
+    implementations.startImplementation(implementationId);
   });
 
   after(async () => {
@@ -210,6 +217,7 @@ describe("HU-LC-05C.4C.6M — lifecycle projections present Petition tokens", ()
       initiativeId: INITIATIVE_ID,
       title: "6M archive",
       summary: "Archived Initiative.",
+      status: "published",
       country: "",
       region: "",
       community: "fixture-community",
@@ -245,14 +253,97 @@ describe("HU-LC-05C.4C.6M — lifecycle projections present Petition tokens", ()
     );
     assert.ok(commitment);
     assertNoRawTokens(commitment, "Implementation Commitment");
+    assert.equal(commitment.collectiveDecisionReference.collectiveDecisionId, decisionId);
+    assert.ok(commitment.collectiveDecisionReference.approvedOutcomeSummary);
+    assert.equal(commitment.petitionReference.petitionId, petitionId);
     assert.equal(commitment.petitionReference.summaryStatement, PRESENTED_SUMMARY());
+    assert.equal(commitment.frozenPolicySummary.frozenPolicyId, "");
+    assert.ok(commitment.frozenPolicySummary.requiredThresholdLabels.length > 0);
 
     const implementation = await toPublicImplementationProjection(
       implementations.getImplementation(implementationId)!,
     );
     assert.ok(implementation);
     assertNoRawTokens(implementation, "Implementation");
+    assert.equal(implementation.implementationCommitmentReference.implementationCommitmentId, commitmentId);
+    assert.equal(implementation.implementationCommitmentReference.summaryStatement, "Commitment fallback summary.");
     assert.equal(implementation.petitionReference.summaryStatement, PRESENTED_SUMMARY());
+  });
+
+  it("omits unpublic and cross-Initiative linked IDs and content from public projections", async () => {
+    const commitments =
+      await import("../../../src/modules/implementation-commitment/implementation-commitment.store.js");
+    const implementations =
+      await import("../../../src/modules/implementation/implementation.store.js");
+    const { toPublicImplementationCommitmentProjection } =
+      await import("../../../src/modules/implementation-commitment/public-implementation-commitment.projection.js");
+    const { toPublicImplementationProjection } =
+      await import("../../../src/modules/implementation/public-implementation.projection.js");
+    const { buildFixturePetition, seedApprovedDecision } = await import("./petition-test-helpers.js");
+    const initiatives = await import("../../../src/modules/initiatives/initiative.store.js");
+
+    const otherInitiativeId = `initiative-6m-related-${RUN}`;
+    initiatives.createInitiative({
+      ...initiatives.getInitiativeById(INITIATIVE_ID)!,
+      initiativeId: otherInitiativeId,
+    });
+    const otherDecisionId = `decision-6m-other-${RUN}`;
+    await seedApprovedDecision(otherDecisionId, otherInitiativeId);
+    const hiddenPetitionDecisionId = `decision-6m-hidden-petition-${RUN}`;
+    await seedApprovedDecision(hiddenPetitionDecisionId, INITIATIVE_ID);
+    const { petitionId: hiddenPetitionId } = await store.createPetition(buildFixturePetition({
+      petitionId: `petition-6m-draft-${RUN}`,
+      initiativeId: INITIATIVE_ID,
+      decisionId: hiddenPetitionDecisionId,
+    }));
+
+    const hiddenCommitment = await toPublicImplementationCommitmentProjection({
+      ...commitments.getImplementationCommitment(commitmentId)!,
+      collectiveDecisionId: otherDecisionId,
+      petitionId: hiddenPetitionId,
+    });
+    assert.ok(hiddenCommitment);
+    assert.equal(hiddenCommitment.collectiveDecisionReference.contextAvailable, false);
+    assert.equal(hiddenCommitment.collectiveDecisionReference.collectiveDecisionId, "");
+    assert.equal(hiddenCommitment.collectiveDecisionReference.approvedOutcomeSummary, null);
+    assert.equal(hiddenCommitment.petitionReference.contextAvailable, false);
+    assert.equal(hiddenCommitment.petitionReference.petitionId, "");
+    assert.equal(hiddenCommitment.petitionReference.summaryStatement, "Commitment fallback summary.");
+
+    const otherPetition = await store.createPetition(buildFixturePetition({
+      petitionId: `petition-6m-other-${RUN}`,
+      initiativeId: otherInitiativeId,
+      decisionId: otherDecisionId,
+    }));
+    await store.preparePetition(otherPetition.petitionId);
+    await store.publishPetitionForTests(otherPetition.petitionId);
+    await store.openPetition(otherPetition.petitionId);
+    const otherCommitment = await commitments.createImplementationCommitment({
+      implementationCommitmentId: `commitment-6m-draft-${RUN}`,
+      initiativeId: otherInitiativeId,
+      collectiveDecisionId: otherDecisionId,
+      petitionId: otherPetition.petitionId,
+      subjectTitle: "Private commitment title",
+      subjectSummary: "Private commitment summary",
+    });
+    const publicImplementation = await toPublicImplementationProjection({
+      ...implementations.getImplementation(implementationId)!,
+      collectiveDecisionId: otherDecisionId,
+      petitionId: otherPetition.petitionId,
+      implementationCommitmentId: otherCommitment.implementationCommitmentId,
+    });
+    assert.ok(publicImplementation);
+    for (const reference of [
+      publicImplementation.collectiveDecisionReference,
+      publicImplementation.petitionReference,
+      publicImplementation.implementationCommitmentReference,
+    ]) {
+      assert.equal(reference.contextAvailable, false);
+    }
+    const serialized = JSON.stringify(publicImplementation);
+    for (const hidden of [otherDecisionId, otherPetition.petitionId, otherCommitment.implementationCommitmentId, otherCommitment.subjectSummary]) {
+      assert.equal(serialized.includes(hidden), false);
+    }
   });
 
   it("stored Petition keeps its tokens, identity and signatures", async () => {

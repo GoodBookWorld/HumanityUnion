@@ -7,6 +7,7 @@ import type {
   ParticipantDecision,
 } from "@hu/types";
 
+import { shouldSeedLegacyBootstrapFixtures } from "../../config/legacy-bootstrap-fixtures.js";
 import { bootstrapCollectiveDecision } from "./bootstrap-collective-decision.js";
 import {
   assertParticipantDecisionsImmutable,
@@ -23,13 +24,15 @@ export interface CollectiveDecisionUpdate {
   ballot?: Partial<Ballot>;
 }
 
-const decisions = new Map<string, CollectiveDecision>([
-  [bootstrapCollectiveDecision.decisionId, structuredClone(bootstrapCollectiveDecision)],
-]);
+const decisions = new Map<string, CollectiveDecision>();
 
-void refreshDerivedState(decisions.get(bootstrapCollectiveDecision.decisionId)!).catch(() => {
-  // Bootstrap statistics may be unavailable when Mongo is offline (unit tests).
-});
+if (shouldSeedLegacyBootstrapFixtures()) {
+  const fixture = structuredClone(bootstrapCollectiveDecision);
+  decisions.set(fixture.decisionId, fixture);
+  void refreshDerivedState(fixture).catch(() => {
+    // Fixture statistics may be unavailable when running without Mongo.
+  });
+}
 
 async function refreshDerivedState(decision: CollectiveDecision): Promise<void> {
   decision.statistics = await calculateDecisionStatistics(decision);

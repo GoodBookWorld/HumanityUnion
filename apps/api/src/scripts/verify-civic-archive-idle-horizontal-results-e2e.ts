@@ -146,7 +146,7 @@ async function verifyHorizontalSearchRuntime(): Promise<void> {
   try {
     assertVerificationDatabaseIsolated();
 
-    const { listCivicArchiveLifecycleRecords } =
+    const { listCivicArchiveLifecycleRecords, listVerificationCivicArchiveLifecycleRecords } =
       await import("../modules/public-civic-archive/public-civic-archive-lifecycle.projection.js");
 
     const publicBefore = await listCivicArchiveLifecycleRecords();
@@ -176,21 +176,16 @@ async function verifyHorizontalSearchRuntime(): Promise<void> {
       "Public archive index must exclude seeded verification fixtures.",
     );
 
-    const query = {
-      includeVerificationFixtures: true,
-      verificationRunId: isolation.runId,
+    const results = await listVerificationCivicArchiveLifecycleRecords(isolation.runId, {
       search: "TASK-107C Horizontal Results",
-    } as const;
-
-    const results = await listCivicArchiveLifecycleRecords(query);
+    });
     assert(results.length === 5, "Submitted search must return five matching archive records.");
     assert(
       new Set(results.map((record) => record.initiativeId)).size === 5,
       "Search results must remain unique per initiative.",
     );
 
-    const unrelated = await listCivicArchiveLifecycleRecords({
-      ...query,
+    const unrelated = await listVerificationCivicArchiveLifecycleRecords(isolation.runId, {
       search: "definitely-unrelated-archive-term-107c",
     });
     assert(unrelated.length === 0, "Unrelated search must return no records.");

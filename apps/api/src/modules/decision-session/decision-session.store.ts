@@ -1,5 +1,6 @@
 import type { DecisionSession } from "@hu/types";
 
+import { isPublicDecisionSessionStatus } from "./decision-session-public-access.js";
 import { resolveDecisionSessionPersistenceAdapter } from "./persistence/resolve-decision-session-persistence.js";
 import { snapshotFromSessions } from "./persistence/decision-session-persistence.types.js";
 
@@ -17,8 +18,6 @@ export interface DecisionSessionUpdate {
   structuredContent?: DecisionSession["structuredContent"];
   traceability?: DecisionSession["traceability"];
 }
-
-const PUBLIC_STATUSES = new Set<DecisionSession["status"]>(["published", "closed"]);
 
 const persistence = resolveDecisionSessionPersistenceAdapter();
 
@@ -76,7 +75,7 @@ export function listSessionsBySteward(stewardId: string): DecisionSession[] {
 
 export function listPublicSessionsByInitiative(initiativeId: string): DecisionSession[] {
   return listSessionsByInitiative(initiativeId)
-    .filter((session) => PUBLIC_STATUSES.has(session.status))
+    .filter((session) => isPublicDecisionSessionStatus(session.status))
     .sort((left, right) =>
       (right.publishedAt ?? right.updatedAt).localeCompare(left.publishedAt ?? left.updatedAt),
     );

@@ -1,5 +1,10 @@
-import type { PublicCivicArchiveRecord } from "@hu/types";
+import {
+  isInitiativeAdministrativelyBlocked,
+  type Initiative,
+  type PublicCivicArchiveRecord,
+} from "@hu/types";
 
+import { getInitiativeById } from "../initiatives/initiative.store.js";
 import { resolvePublicCivicArchivePersistenceAdapter } from "./persistence/resolve-public-civic-archive-persistence.js";
 import { snapshotFromArchiveRecords } from "./persistence/public-civic-archive-persistence.types.js";
 import { isPublicVerificationFixtureRecord } from "./public-civic-archive-fixture-guard.js";
@@ -60,24 +65,49 @@ export function listArchiveRecordsByAuthor(authorId: string): PublicCivicArchive
   return listArchiveRecords().filter((record) => record.authorId === authorId);
 }
 
-export function listPublishedArchiveRecords(options?: {
-  includeVerificationFixtures?: boolean;
-  verificationRunId?: string;
-}): PublicCivicArchiveRecord[] {
+export function isPublicCivicArchiveRoot(initiative: Initiative | null): initiative is Initiative {
+  // The Archive retains published history even after an Initiative leaves the live projection.
+  return Boolean(
+    initiative &&
+    (initiative.lifecyclePhase === "published" ||
+      initiative.lifecyclePhase === "projected" ||
+      initiative.lifecyclePhase === "archived") &&
+    initiative.visibility?.policy === "public" &&
+    !isInitiativeAdministrativelyBlocked(initiative),
+  );
+}
+
+export function isPublishedPublicArchiveRecord(record: PublicCivicArchiveRecord): boolean {
+  return (
+    record.status === "published" &&
+    !isPublicVerificationFixtureRecord(record) &&
+    isPublicCivicArchiveRoot(getInitiativeById(record.initiativeId))
+  );
+}
+
+export function getPublishedPublicArchiveRecordById(
+  archiveRecordId: string,
+): PublicCivicArchiveRecord | null {
+  const record = getArchiveRecordById(archiveRecordId);
+  return record && isPublishedPublicArchiveRecord(record) ? record : null;
+}
+
+export function listPublishedArchiveRecords(): PublicCivicArchiveRecord[] {
   return listArchiveRecords()
-    .filter((record) => record.status === "published")
-    .filter((record) => {
-      if (options?.includeVerificationFixtures) {
-        if (options.verificationRunId) {
-          return record.verification?.verificationRunId === options.verificationRunId;
-        }
-
-        return true;
-      }
-
-      return !isPublicVerificationFixtureRecord(record);
-    })
+    .filter(isPublishedPublicArchiveRecord)
     .sort((left, right) => (right.archivedAt ?? "").localeCompare(left.archivedAt ?? ""));
+}
+
+export function listPublishedPublicArchiveRecordsByInitiative(
+  initiativeId: string,
+): PublicCivicArchiveRecord[] {
+  return listArchiveRecordsByInitiative(initiativeId).filter(isPublishedPublicArchiveRecord);
+}
+
+export function listPublishedPublicArchiveRecordsByImpact(
+  impactId: string,
+): PublicCivicArchiveRecord[] {
+  return listArchiveRecordsByImpact(impactId).filter(isPublishedPublicArchiveRecord);
 }
 
 export function getDraftArchiveRecordForImpact(impactId: string): PublicCivicArchiveRecord | null {

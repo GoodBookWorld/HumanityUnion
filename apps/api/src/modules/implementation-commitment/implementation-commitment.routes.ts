@@ -1,5 +1,6 @@
 import { Router } from "express";
 
+import { ordinaryPublicNoStore } from "../../shared/ordinary-public-no-store.js";
 import {
   activateImplementationCommitmentHandler,
   addContributionItemHandler,
@@ -21,20 +22,23 @@ import {
 
 const implementationCommitmentRouter = Router();
 
-implementationCommitmentRouter.get("/", listImplementationCommitmentsHandler);
+implementationCommitmentRouter.get("/", ordinaryPublicNoStore, listImplementationCommitmentsHandler);
 implementationCommitmentRouter.get(
   "/by-initiative/:initiativeId",
+  ordinaryPublicNoStore,
   getImplementationCommitmentByInitiativeHandler,
 );
 implementationCommitmentRouter.get(
   "/by-collective-decision/:decisionId",
+  ordinaryPublicNoStore,
   getImplementationCommitmentByCollectiveDecisionHandler,
 );
 implementationCommitmentRouter.get(
   "/by-petition/:petitionId",
+  ordinaryPublicNoStore,
   getImplementationCommitmentByPetitionHandler,
 );
-implementationCommitmentRouter.get("/:commitmentId", getImplementationCommitmentHandler);
+implementationCommitmentRouter.get("/:commitmentId", ordinaryPublicNoStore, getImplementationCommitmentHandler);
 implementationCommitmentRouter.post("/", createImplementationCommitmentHandler);
 implementationCommitmentRouter.patch("/:commitmentId", patchImplementationCommitmentHandler);
 implementationCommitmentRouter.post("/:commitmentId/submit", submitImplementationCommitmentHandler);

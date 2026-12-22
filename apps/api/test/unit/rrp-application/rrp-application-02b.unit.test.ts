@@ -25,6 +25,7 @@ import {
 import {
   RrpApplicationAccessDeniedError,
   RrpApplicationConflictError,
+  RrpApplicationNotFoundError,
   RrpApplicationUnavailableError,
   RrpApplicationValidationError,
 } from "../../../src/modules/rrp-application/rrp-application.errors.js";
@@ -50,6 +51,7 @@ import {
   getRrpApplicationDetailForAdminActor,
   listOwnRrpApplicationsForUser,
   listRrpApplicationsForAdminActor,
+  resolveOwnRrpAdminConversationForUser,
   reviewRrpApplicationForAdminActor,
   submitOwnRrpApplicationForUser,
   updateOwnRrpApplicationDraftForUser,
@@ -631,6 +633,82 @@ describe("HU-RRP-02B — status transitions and approval policy", () => {
 });
 
 describe("HU-RRP-02B — privacy and membership isolation", () => {
+  it("excludes only configured test application IDs from participant access and preserves the admin record", async (t) => {
+    const userId = "user-applicant-1";
+    const motivation = "I can support the [regional] programme.";
+    const smoke = await createRrpApplicationDraftForUser(userId, {
+      ...completeDraftFields(), representCountryCode: "IS", motivation,
+    });
+    const legitimate = await createRrpApplicationDraftForUser(userId, {
+      ...completeDraftFields(), motivation,
+    });
+    assert.equal((await listOwnRrpApplicationsForUser(userId)).length, 2);
+
+    const variable = "RRP_PARTICIPANT_HIDDEN_APPLICATION_IDS";
+    const previous = process.env[variable];
+    t.after(() => {
+      if (previous === undefined) delete process.env[variable];
+      else process.env[variable] = previous;
+    });
+    process.env[variable] = ` ${smoke.applicationId} , `;
+    const ownerInput = { userId, applicationId: smoke.applicationId };
+
+    const own = await listOwnRrpApplicationsForUser(userId);
+    assert.deepEqual(own.map((item) => item.applicationId), [legitimate.applicationId]);
+    assert.equal(own[0]?.motivation, motivation);
+    await assert.rejects(getOwnRrpApplicationForUser(ownerInput), RrpApplicationNotFoundError);
+    await assert.rejects(resolveOwnRrpAdminConversationForUser(ownerInput), RrpApplicationNotFoundError);
+    await assert.rejects(updateOwnRrpApplicationDraftForUser({
+      ...ownerInput, body: { expectedRevision: smoke.revision, motivation: "Not saved" },
+    }), RrpApplicationNotFoundError);
+    assert.equal((await getOwnRrpApplicationForUser({
+      userId, applicationId: legitimate.applicationId,
+    })).motivation, motivation);
+
+    const actorUserId = "user-admin-1";
+    const admin = await getRrpApplicationDetailForAdminActor({ actorUserId, applicationId: smoke.applicationId });
+    assert.equal(admin.motivation, motivation);
+    assert.equal(admin.revision, smoke.revision);
+    const listed = await listRrpApplicationsForAdminActor({ actorUserId, query: {} });
+    assert.equal(listed.items.length, 2);
+    assert.ok(listed.items.some((item) => item.applicationId === smoke.applicationId));
+  });
+
+  it("keeps decisions and explicitly shared requests for information without internal history", async () => {
+    const userId = "user-applicant-1";
+    const actorUserId = "user-admin-1";
+    const draft = await createRrpApplicationDraftForUser(userId, completeDraftFields());
+    const applicationId = draft.applicationId;
+    const submitted = await submitOwnRrpApplicationForUser({
+      userId, applicationId, body: {
+        expectedRevision: draft.revision,
+        consentAccepted: true,
+        consentVersion: RRP_APPLICATION_CONSENT_VERSION,
+      },
+    });
+    const explanation = "Please provide a second regional reference.";
+    const requested = await reviewRrpApplicationForAdminActor({
+      actorUserId, applicationId, body: {
+        expectedRevision: submitted.revision, decision: "request_information", note: explanation,
+      },
+    });
+    const internal = "Internal reviewer note; not applicant feedback.";
+    const rejected = await reviewRrpApplicationForAdminActor({
+      actorUserId, applicationId, body: {
+        expectedRevision: requested.application.revision, decision: "reject", note: internal,
+      },
+    });
+    const owner = await getOwnRrpApplicationForUser({ userId, applicationId });
+    assert.deepEqual(owner.decisionHistory.map(entry => entry.toStatus), ["submitted", "information_requested", "rejected"]);
+    assert.ok(owner.decisionHistory.every(entry => !("byUserId" in entry)));
+    assert.equal(owner.decisionHistory[1]?.note, explanation);
+    assert.equal(rejected.application.decisionHistory[1]?.byUserId, actorUserId);
+    assert.equal(rejected.application.decisionHistory[1]?.note, explanation);
+    assert.equal(rejected.application.decisionHistory[2]?.note, internal);
+    assert.equal(owner.decisionHistory[2]?.note, null);
+    assert.ok(!JSON.stringify(owner).includes(internal));
+  });
+
   it("keeps DOB out of admin list rows and audit summaries", async () => {
     const draft = await createRrpApplicationDraftForUser(
       "user-applicant-1",

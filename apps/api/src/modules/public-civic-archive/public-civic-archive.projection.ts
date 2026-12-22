@@ -15,9 +15,9 @@ import { getImpactById } from "../initiative-public-impact/initiative-public-imp
 import { getInitiativeById } from "../initiatives/initiative.store.js";
 import { getMemberById } from "../member/member-access.js";
 import {
-  getArchiveRecordById,
-  listArchiveRecordsByImpact,
-  listArchiveRecordsByInitiative,
+  getPublishedPublicArchiveRecordById,
+  listPublishedPublicArchiveRecordsByImpact,
+  listPublishedPublicArchiveRecordsByInitiative,
 } from "./public-civic-archive.store.js";
 import {
   computeCivicArchiveLifecycleMetrics,
@@ -140,7 +140,7 @@ function buildHistoricalTimeline(
   return entries.sort((left, right) => left.occurredAt.localeCompare(right.occurredAt));
 }
 
-export async function toPublicCivicArchiveProjection(
+async function toPublicCivicArchiveProjection(
   record: PublicCivicArchiveRecord,
 ): Promise<PublicCivicArchiveProjection> {
   const initiative = getInitiativeById(record.initiativeId);
@@ -212,20 +212,14 @@ export async function getPublicCivicArchive(
     return null;
   }
 
-  const record = getArchiveRecordById(lifecycle.archiveRecordId);
-
-  if (!record || record.status !== "published") {
-    return null;
-  }
-
-  return await toPublicCivicArchiveProjection(record);
+  const record = getPublishedPublicArchiveRecordById(lifecycle.archiveRecordId);
+  return record ? toPublicCivicArchiveProjection(record) : null;
 }
 
 export async function getPublishedPublicCivicArchiveForImpact(
   impactId: string,
 ): Promise<PublicCivicArchiveProjection | null> {
-  const record = listArchiveRecordsByImpact(impactId)
-    .filter((item) => item.status === "published")
+  const record = listPublishedPublicArchiveRecordsByImpact(impactId)
     .sort((left, right) => right.archivedVersion - left.archivedVersion)[0];
 
   return record ? await toPublicCivicArchiveProjection(record) : null;
@@ -234,8 +228,7 @@ export async function getPublishedPublicCivicArchiveForImpact(
 export function listPublicCivicArchiveForInitiative(
   initiativeId: string,
 ): PublicCivicArchiveListItem[] {
-  return listArchiveRecordsByInitiative(initiativeId)
-    .filter((record) => record.status === "published")
+  return listPublishedPublicArchiveRecordsByInitiative(initiativeId)
     .sort((left, right) => (right.archivedAt ?? "").localeCompare(left.archivedAt ?? ""))
     .map((record) => toPublicListItem(record));
 }
@@ -243,8 +236,7 @@ export function listPublicCivicArchiveForInitiative(
 export async function getLatestPublishedPublicCivicArchiveForInitiative(
   initiativeId: string,
 ): Promise<PublicCivicArchiveProjection | null> {
-  const record = listArchiveRecordsByInitiative(initiativeId)
-    .filter((item) => item.status === "published")
+  const record = listPublishedPublicArchiveRecordsByInitiative(initiativeId)
     .sort((left, right) => right.archivedVersion - left.archivedVersion)[0];
 
   return record ? await toPublicCivicArchiveProjection(record) : null;

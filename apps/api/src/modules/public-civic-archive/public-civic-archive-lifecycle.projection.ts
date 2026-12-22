@@ -25,7 +25,13 @@ import { getInitiativeById } from "../initiatives/initiative.store.js";
 import { listResponsesByInitiative } from "../official-response/official-response.store.js";
 import { listEligibleInitiativePetitions } from "../petition/initiative-petition-selection.js";
 import { presentPetitionSubjectForParticipants } from "../petition/petition-public-presentation.js";
-import { getArchiveRecordById, listPublishedArchiveRecords } from "./public-civic-archive.store.js";
+import {
+  getPublishedPublicArchiveRecordById,
+  isPublicCivicArchiveRoot,
+  listArchiveRecords,
+  listPublishedArchiveRecords,
+  listPublishedPublicArchiveRecordsByInitiative,
+} from "./public-civic-archive.store.js";
 import type { CivicArchiveLifecycleIndexQuery } from "./civic-archive-index-query.js";
 import { matchesQuery } from "./public-civic-archive-lifecycle.filters.js";
 import { isPublicVerificationFixtureRecord } from "./public-civic-archive-fixture-guard.js";
@@ -377,9 +383,19 @@ function resolvePublicArchiveImageUrl(imageUrl?: string | null): string | undefi
 export async function toCivicArchiveLifecycleRecord(
   archiveRecord: PublicCivicArchiveRecord,
 ): Promise<CivicArchiveLifecycleRecord | null> {
+  if (archiveRecord.status !== "published" || isPublicVerificationFixtureRecord(archiveRecord)) {
+    return null;
+  }
+
+  return buildCivicArchiveLifecycleRecord(archiveRecord);
+}
+
+async function buildCivicArchiveLifecycleRecord(
+  archiveRecord: PublicCivicArchiveRecord,
+): Promise<CivicArchiveLifecycleRecord | null> {
   const initiative = getInitiativeById(archiveRecord.initiativeId);
 
-  if (!initiative || initiative.lifecyclePhase === "draft") {
+  if (!isPublicCivicArchiveRoot(initiative)) {
     return null;
   }
 
@@ -446,17 +462,11 @@ export async function toCivicArchiveLifecycleRecord(
 }
 
 function groupPublishedRecordsByInitiative(
-  query: Pick<
-    CivicArchiveLifecycleIndexQuery,
-    "includeVerificationFixtures" | "verificationRunId"
-  > = {},
+  records: PublicCivicArchiveRecord[],
 ): Map<string, PublicCivicArchiveRecord[]> {
   const grouped = new Map<string, PublicCivicArchiveRecord[]>();
 
-  for (const record of listPublishedArchiveRecords({
-    includeVerificationFixtures: query.includeVerificationFixtures,
-    verificationRunId: query.verificationRunId,
-  })) {
+  for (const record of records) {
     const bucket = grouped.get(record.initiativeId) ?? [];
     bucket.push(record);
     grouped.set(record.initiativeId, bucket);
@@ -479,7 +489,31 @@ function matchesLifecycleQuery(
 export async function listCivicArchiveLifecycleRecords(
   query: CivicArchiveLifecycleIndexQuery = {},
 ): Promise<CivicArchiveLifecycleRecord[]> {
-  const grouped = groupPublishedRecordsByInitiative(query);
+  return projectCivicArchiveLifecycleIndex(listPublishedArchiveRecords(), query);
+}
+
+/** In-process verification scripts only; never called by public request handlers. */
+export async function listVerificationCivicArchiveLifecycleRecords(
+  verificationRunId: string,
+  query: CivicArchiveLifecycleIndexQuery = {},
+): Promise<CivicArchiveLifecycleRecord[]> {
+  if (!verificationRunId) return [];
+
+  return projectCivicArchiveLifecycleIndex(
+    listArchiveRecords().filter((record) =>
+      record.status === "published" &&
+      isPublicVerificationFixtureRecord(record) &&
+      record.verification?.verificationRunId === verificationRunId,
+    ),
+    query,
+  );
+}
+
+async function projectCivicArchiveLifecycleIndex(
+  archiveRecords: PublicCivicArchiveRecord[],
+  query: CivicArchiveLifecycleIndexQuery,
+): Promise<CivicArchiveLifecycleRecord[]> {
+  const grouped = groupPublishedRecordsByInitiative(archiveRecords);
   const records: CivicArchiveLifecycleRecord[] = [];
 
   for (const initiativeRecords of grouped.values()) {
@@ -489,7 +523,7 @@ export async function listCivicArchiveLifecycleRecords(
       continue;
     }
 
-    const lifecycleRecord = await toCivicArchiveLifecycleRecord(canonical);
+    const lifecycleRecord = await buildCivicArchiveLifecycleRecord(canonical);
 
     if (!lifecycleRecord || !matchesLifecycleQuery(lifecycleRecord, query)) {
       continue;
@@ -520,15 +554,10 @@ export function computeCivicArchiveLifecycleMetricsForRecords(
 export async function getCivicArchiveLifecycleRecord(
   initiativeId: string,
 ): Promise<CivicArchiveLifecycleRecord | null> {
-  const grouped = groupPublishedRecordsByInitiative();
-  const initiativeRecords = grouped.get(initiativeId) ?? [];
-  const canonical = selectCanonicalArchiveRecord(initiativeRecords);
-
-  if (!canonical || isPublicVerificationFixtureRecord(canonical)) {
-    return null;
-  }
-
-  return toCivicArchiveLifecycleRecord(canonical);
+  const canonical = selectCanonicalArchiveRecord(
+    listPublishedPublicArchiveRecordsByInitiative(initiativeId),
+  );
+  return canonical ? buildCivicArchiveLifecycleRecord(canonical) : null;
 }
 
 export async function resolveCivicArchiveLifecycleRecord(
@@ -540,17 +569,8 @@ export async function resolveCivicArchiveLifecycleRecord(
     return byInitiative;
   }
 
-  const archiveRecord = getArchiveRecordById(id);
-
-  if (
-    !archiveRecord ||
-    archiveRecord.status !== "published" ||
-    isPublicVerificationFixtureRecord(archiveRecord)
-  ) {
-    return null;
-  }
-
-  return getCivicArchiveLifecycleRecord(archiveRecord.initiativeId);
+  const archiveRecord = getPublishedPublicArchiveRecordById(id);
+  return archiveRecord ? getCivicArchiveLifecycleRecord(archiveRecord.initiativeId) : null;
 }
 
 export async function computeCivicArchiveLifecycleMetrics(): Promise<CivicArchiveLifecycleMetrics> {

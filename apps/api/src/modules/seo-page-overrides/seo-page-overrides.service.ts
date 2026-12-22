@@ -243,17 +243,23 @@ export async function getPublicSeoPageOverride(input: {
     throw error;
   }
 
+  const isEligible = () => {
+    if (family !== "initiative") return true;
+    const initiative = getInitiativeById(entityKey);
+    return initiative !== null && isInitiativeEligibleForPublicProjection(initiative);
+  };
+  if (!isEligible()) return null;
+
   const canonicalPath = expectedCanonicalPathForSeoPage(family, entityKey);
   const pageId = buildSeoPageOverrideId(family, entityKey);
   const existing = await getSeoPageOverrideByPageId(pageId);
-  if (!existing || !seoPageOverrideHasCustomFields(existing.fields)) {
+  if (!existing || !seoPageOverrideHasCustomFields(existing.fields) || !isEligible()) {
     return null;
   }
   const view = toPublicView(existing, { family, entityKey, canonicalPath });
   if (family !== "initiative" || !existing.fields.socialImageUrl) return view;
-  const initiative = getInitiativeById(entityKey);
-  if (!initiative || !isInitiativeEligibleForPublicProjection(initiative)) return view;
   const socialImage = await getPreparedSocialPreview(existing.fields.socialImageUrl);
+  if (!isEligible()) return null;
   return socialImage ? { ...view, socialImage } : view;
 }
 

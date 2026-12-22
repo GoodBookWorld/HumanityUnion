@@ -7,8 +7,10 @@ import type {
   PublicDecisionSessionProjection,
 } from "@hu/types";
 
+import { isInitiativeCollaborativeAnalysisPubliclyReadable } from "../initiative-collaborative-analysis/initiative-collaborative-analysis-public-access.js";
 import { getAnalysisById } from "../initiative-collaborative-analysis/initiative-collaborative-analysis.store.js";
 import { toPublicInitiativeCollaborativeAnalysisListItem } from "../initiative-collaborative-analysis/public-initiative-collaborative-analysis.projection.js";
+import { isPublicImprovementProposalStatus } from "../initiative-improvement-proposal/initiative-improvement-proposal-public-access.js";
 import { getProposalById } from "../initiative-improvement-proposal/initiative-improvement-proposal.store.js";
 import { toPublicInitiativeImprovementProposalListItem } from "../initiative-improvement-proposal/public-initiative-improvement-proposal.projection.js";
 import { getInitiativeById } from "../initiatives/initiative.store.js";
@@ -20,6 +22,10 @@ import { countActiveMemberSignatures } from "../petition/petition-member-signatu
 import { getPetition } from "../petition/petition.store.js";
 import { countPetitionVisitorSignals } from "../petition/petition-visitor-signal.service.js";
 import { presentPetitionSubjectForParticipants } from "../petition/petition-public-presentation.js";
+import {
+  isDecisionSessionPubliclyReadable,
+  isPublicDecisionSessionStatus,
+} from "./decision-session-public-access.js";
 import { getDecisionSessionPackageCounts } from "./decision-session-package.js";
 import {
   getSessionById,
@@ -28,8 +34,6 @@ import {
 } from "./decision-session.store.js";
 
 const PUBLICLY_VISIBLE_PETITION_STATUSES = new Set(["Published", "Open", "Closed", "Archived"]);
-
-const PUBLIC_STATUSES = new Set<DecisionSession["status"]>(["published", "closed"]);
 
 async function resolveStewardDisplayName(stewardId: string): Promise<string> {
   const member = await getMemberById(stewardId);
@@ -40,11 +44,11 @@ async function resolveStewardDisplayName(stewardId: string): Promise<string> {
 function toPublicStatus(
   status: DecisionSession["status"],
 ): PublicDecisionSessionProjection["status"] {
-  if (!PUBLIC_STATUSES.has(status)) {
+  if (!isPublicDecisionSessionStatus(status)) {
     throw new Error("Decision session status is not publicly visible.");
   }
 
-  return status as PublicDecisionSessionProjection["status"];
+  return status;
 }
 
 async function buildPublicDecisionSessionPackage(
@@ -69,7 +73,8 @@ async function buildPublicDecisionSessionPackage(
       .map((analysisId) => getAnalysisById(analysisId))
       .filter(
         (analysis): analysis is NonNullable<typeof analysis> =>
-          analysis !== null && analysis.status === "published",
+          analysis?.initiativeId === session.initiativeId &&
+          isInitiativeCollaborativeAnalysisPubliclyReadable(analysis),
       )
       .map((analysis) => toPublicInitiativeCollaborativeAnalysisListItem(analysis)),
   );
@@ -77,7 +82,11 @@ async function buildPublicDecisionSessionPackage(
   const proposals = await Promise.all(
     packageReferences.proposalIds
       .map((proposalId) => getProposalById(proposalId))
-      .filter((proposal): proposal is NonNullable<typeof proposal> => proposal !== null)
+      .filter(
+        (proposal): proposal is NonNullable<typeof proposal> =>
+          proposal?.initiativeId === session.initiativeId &&
+          isPublicImprovementProposalStatus(proposal.status),
+      )
       .map((proposal) => toPublicInitiativeImprovementProposalListItem(proposal)),
   );
 
@@ -166,7 +175,7 @@ export async function toPublicDecisionSessionProjection(
 
 export function computeDecisionSessionMetrics(initiativeId: string): DecisionSessionMetrics {
   const sessions = listSessionsByInitiative(initiativeId).filter((session) =>
-    PUBLIC_STATUSES.has(session.status),
+    isPublicDecisionSessionStatus(session.status),
   );
   const initiative = getInitiativeById(initiativeId);
 
@@ -225,7 +234,7 @@ export async function getPublicDecisionSession(
 ): Promise<PublicDecisionSessionProjection | null> {
   const session = getSessionById(sessionId);
 
-  if (!session || !PUBLIC_STATUSES.has(session.status)) {
+  if (!session || !isDecisionSessionPubliclyReadable(session)) {
     return null;
   }
 

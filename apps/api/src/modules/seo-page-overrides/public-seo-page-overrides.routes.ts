@@ -1,6 +1,7 @@
 import { Router, type Response } from "express";
 
 import { createSuccessResponse } from "../../shared/http-response.js";
+import { ordinaryPublicNoStore } from "../../shared/ordinary-public-no-store.js";
 import { SeoPageOverridePersistenceError } from "./seo-page-overrides.errors.js";
 import { getPublicSeoPageOverride } from "./seo-page-overrides.service.js";
 
@@ -16,7 +17,7 @@ function createFailureResponse(message: string) {
   };
 }
 
-publicSeoPageOverridesRouter.get("/:family/:entityKey", async (req, res: Response) => {
+publicSeoPageOverridesRouter.get("/:family/:entityKey", ordinaryPublicNoStore, async (req, res: Response) => {
   try {
     const result = await getPublicSeoPageOverride({
       family: String(req.params.family ?? ""),

@@ -1,9 +1,6 @@
 import type {
-  CollectiveDecision,
   ImplementationCommitment,
   Initiative,
-  Petition,
-  PublicCollectiveDecisionReference,
   PublicCommunityCapacityProjection,
   PublicCommunityNeedProjection,
   PublicFrozenPolicySummary,
@@ -13,16 +10,16 @@ import type {
   PublicImplementationCommitmentShareReference,
   PublicImplementationReadinessProjection,
   PublicInitiativeContext,
-  PublicPetitionReference,
   PublicRegistrationGatewayGuidance,
 } from "@hu/types";
 
-import { getDecision } from "../collective-decision/collective-decision.store.js";
-import { getInitiativeById } from "../initiatives/initiative.store.js";
-import { getPetition } from "../petition/petition.store.js";
-import { presentPetitionSubjectForParticipants } from "../petition/petition-public-presentation.js";
-import { getFrozenPolicy } from "./frozen-policy.fixture.js";
+import { getPublicInitiativeForLegacyCommitment } from "../../shared/legacy-stage-public-access.js";
+import { bootstrapFrozenPolicyId, getFrozenPolicy } from "./frozen-policy.fixture.js";
 import { buildPublicSkillCoverageSummary } from "./implementation-commitment.helpers.js";
+import {
+  buildLegacyPublicDecisionReference,
+  buildLegacyPublicPetitionReference,
+} from "./legacy-public-references.js";
 
 const VIEWING_NOTE = "Viewing this page does not record a commitment declaration.";
 const SHARING_NOTE =
@@ -50,10 +47,6 @@ function getCollectionStatusSummary(status: ImplementationCommitment["status"]):
   }
 }
 
-function isPubliclyVisible(status: ImplementationCommitment["status"]): boolean {
-  return status !== "Draft";
-}
-
 function buildCommitmentIdentity(
   commitment: ImplementationCommitment,
 ): PublicImplementationCommitmentIdentity {
@@ -65,58 +58,11 @@ function buildCommitmentIdentity(
   };
 }
 
-function buildInitiativeContext(
-  commitment: ImplementationCommitment,
-  initiative: Initiative | null,
-): PublicInitiativeContext {
+function buildInitiativeContext(initiative: Initiative): PublicInitiativeContext {
   return {
-    initiativeId: commitment.initiativeId,
-    title: initiative?.title ?? commitment.subjectTitle,
-    summary: initiative?.description ?? commitment.subjectSummary,
-  };
-}
-
-function buildApprovedResultSummary(decision: CollectiveDecision | null): string | null {
-  if (!decision?.decisionResult?.winningOptionId) {
-    return null;
-  }
-
-  const winningOption = decision.ballot.options.find(
-    (option) => option.optionId === decision.decisionResult?.winningOptionId,
-  );
-
-  return winningOption?.label ?? null;
-}
-
-function buildCollectiveDecisionReference(
-  commitment: ImplementationCommitment,
-  decision: CollectiveDecision | null,
-): PublicCollectiveDecisionReference {
-  const decisionSummary = decision?.ballot.question ?? null;
-  const approvedOutcomeSummary = decision?.outcome?.explanation ?? null;
-  const approvedResultSummary = buildApprovedResultSummary(decision);
-
-  return {
-    collectiveDecisionId: commitment.collectiveDecisionId,
-    decisionSummary,
-    approvedOutcomeSummary,
-    approvedResultSummary,
-    contextAvailable: Boolean(decisionSummary || approvedOutcomeSummary || approvedResultSummary),
-  };
-}
-
-function buildPetitionReference(
-  commitment: ImplementationCommitment,
-  petition: Petition | null,
-): PublicPetitionReference {
-  return {
-    petitionId: commitment.petitionId,
-    summaryStatement: petition
-      ? presentPetitionSubjectForParticipants(petition.subject).summary
-      : commitment.subjectSummary,
-    endorsementContextNote:
-      "Public Petition endorsement expresses support. It is separate from declared implementation preparedness.",
-    contextAvailable: petition !== null,
+    initiativeId: initiative.initiativeId,
+    title: initiative.title,
+    summary: initiative.description,
   };
 }
 
@@ -142,6 +88,7 @@ function buildCommunityCapacity(
 
 function buildFrozenPolicySummary(commitment: ImplementationCommitment): PublicFrozenPolicySummary {
   const policy = getFrozenPolicy(commitment.frozenPolicyId);
+  const isBootstrapPolicy = commitment.frozenPolicyId === bootstrapFrozenPolicyId;
   const requiredThresholdLabels =
     policy?.thresholds
       .filter((threshold) => !threshold.optional)
@@ -152,8 +99,9 @@ function buildFrozenPolicySummary(commitment: ImplementationCommitment): PublicF
       .map((threshold) => threshold.description) ?? [];
 
   return {
-    frozenPolicyId: commitment.frozenPolicyId,
-    label: policy?.label ?? "Implementation Commitment Policy",
+    // The policy still drives legacy readiness, but its fixture identity is not public.
+    frozenPolicyId: isBootstrapPolicy ? "" : policy?.frozenPolicyId ?? "",
+    label: (!isBootstrapPolicy && policy?.label) || "Implementation Commitment Policy",
     summaryStatement:
       "Frozen Policy defines readiness thresholds for this commitment context. Internal policy mechanics are not exposed publicly.",
     requiredThresholdLabels,
@@ -199,13 +147,9 @@ function buildCommunityNeeds(
 function buildShareReference(
   commitment: ImplementationCommitment,
 ): PublicImplementationCommitmentShareReference {
-  const available = isPubliclyVisible(commitment.status) || commitment.status === "Draft";
-
   return {
-    url: available
-      ? `/implementation-commitments/public/${commitment.implementationCommitmentId}`
-      : null,
-    available,
+    url: `/implementation-commitments/public/${commitment.implementationCommitmentId}`,
+    available: true,
     sharingNote: SHARING_NOTE,
   };
 }
@@ -278,13 +222,20 @@ function buildHumanityAssistantPanel(
 export async function toPublicImplementationCommitmentProjection(
   commitment: ImplementationCommitment,
 ): Promise<PublicImplementationCommitmentProjection | null> {
-  if (!commitment.implementationCommitmentId) {
+  if (!getPublicInitiativeForLegacyCommitment(commitment)) {
     return null;
   }
 
-  const decision = getDecision(commitment.collectiveDecisionId);
-  const initiative = getInitiativeById(commitment.initiativeId);
-  const petition = await getPetition(commitment.petitionId);
+  const petitionReference = await buildLegacyPublicPetitionReference(
+    commitment.petitionId,
+    commitment.initiativeId,
+    commitment.subjectSummary,
+    "Public Petition endorsement expresses support. It is separate from declared implementation preparedness.",
+  );
+  const initiative = getPublicInitiativeForLegacyCommitment(commitment);
+  if (!initiative) {
+    return null;
+  }
 
   const communityCapacity = buildCommunityCapacity(commitment);
   const frozenPolicySummary = buildFrozenPolicySummary(commitment);
@@ -293,9 +244,12 @@ export async function toPublicImplementationCommitmentProjection(
 
   return {
     commitmentIdentity: buildCommitmentIdentity(commitment),
-    initiativeContext: buildInitiativeContext(commitment, initiative),
-    collectiveDecisionReference: buildCollectiveDecisionReference(commitment, decision),
-    petitionReference: buildPetitionReference(commitment, petition),
+    initiativeContext: buildInitiativeContext(initiative),
+    collectiveDecisionReference: buildLegacyPublicDecisionReference(
+      commitment.collectiveDecisionId,
+      initiative.initiativeId,
+    ),
+    petitionReference,
     communityCapacity,
     frozenPolicySummary,
     implementationReadiness,

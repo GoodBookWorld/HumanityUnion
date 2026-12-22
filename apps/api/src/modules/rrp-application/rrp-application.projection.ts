@@ -29,7 +29,14 @@ export function toRrpApplicationDetail(record: RrpApplicationRecord): RrpApplica
     submittedAt: record.submittedAt,
     reviewedAt: record.reviewedAt,
     revision: record.revision,
-    decisionHistory: record.decisionHistory,
+    decisionHistory: record.decisionHistory.map(({ fromStatus, toStatus, at, byRole, note }) => ({
+      fromStatus,
+      toStatus,
+      at,
+      byRole,
+      // The review workflow explicitly sends this explanation to the applicant.
+      note: byRole === "admin" && toStatus === "information_requested" ? note : null,
+    })),
   };
 }
 

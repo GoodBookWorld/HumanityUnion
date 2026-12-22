@@ -163,9 +163,9 @@ Additional matches remain in the same horizontal row and are accessed through ho
 - Runtime search gate: `npm run verify:civic-archive-runtime-search`
 - Results experience gate: `npm run verify:civic-archive-results-experience`
 
-When `MONGODB_URI` is configured for development, civic archive persistence defaults to MongoDB (`humanity_union_dev`) instead of the local `.runtime/public-civic-archive.json` file. Verification fixtures are excluded from public queries by `isPublicVerificationFixtureRecord` (verification flag, verification task, and TASK-107 title patterns).
+When `MONGODB_URI` is configured for development, civic archive persistence defaults to MongoDB (`humanity_union_dev`) instead of the local `.runtime/public-civic-archive.json` file. Verification fixtures are excluded from public and participant queries by `isPublicVerificationFixtureRecord` (structured verification metadata or known generated legacy TASK-107 titles).
 
-Verification fixtures are created only in isolated verification databases and are excluded from public archive queries unless explicitly opted in for the active verification run.
+Public archive requests cannot opt in to fixtures. Isolated verification scripts can inspect fixtures for their own run in process. An active administrator can inspect a known fixture by ID at `GET /api/v1/admin/civic-archive/verification-fixtures/:archiveRecordId`.
 
 ## Related files
 

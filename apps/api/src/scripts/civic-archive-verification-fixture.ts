@@ -1,21 +1,8 @@
-import type { PublicCivicArchiveVerificationMetadata } from "@hu/types";
-
 import type { RequestIdentity } from "../modules/initiatives/identity/request-identity.types.js";
+import { assertVerificationDatabaseIsolated } from "./verification-database-isolation.js";
 
 export const TASK107B_FIXTURE_TITLE = "TASK-107B Archive Runtime Search Fixture Record";
 export const TASK107C_FIXTURE_TITLE_PREFIX = "TASK-107C Horizontal Results Fixture Record";
-
-export async function markArchiveRecordVerificationFixture(
-  archiveRecordId: string,
-  metadata: PublicCivicArchiveVerificationMetadata,
-): Promise<void> {
-  const { updateArchiveRecord } =
-    await import("../modules/public-civic-archive/public-civic-archive.store.js");
-
-  updateArchiveRecord(archiveRecordId, {
-    verification: metadata,
-  });
-}
 
 export async function seedCivicArchiveVerificationFixture(input: {
   steward: RequestIdentity;
@@ -33,6 +20,7 @@ export async function seedCivicArchiveVerificationFixture(input: {
   community: string;
   activityArea: string;
 }> {
+  assertVerificationDatabaseIsolated();
   const { seedMember } = await import("../modules/member/member.store.js");
   const { createInitiativeDraft, publishInitiative } =
     await import("../modules/initiatives/initiative.service.js");
@@ -74,7 +62,7 @@ export async function seedCivicArchiveVerificationFixture(input: {
   } = await import("../modules/initiative-public-impact/initiative-public-impact.service.js");
   const { createPublicCivicArchiveDraft, publishPublicCivicArchive } =
     await import("../modules/public-civic-archive/public-civic-archive.service.js");
-  const { getArchiveRecordById } =
+  const { updateArchiveRecord } =
     await import("../modules/public-civic-archive/public-civic-archive.store.js");
 
   seedMember({
@@ -155,7 +143,7 @@ export async function seedCivicArchiveVerificationFixture(input: {
     opensAt: futureIsoDate(7),
     closesAt: futureIsoDate(21),
   });
-  publishDecisionSession(input.steward, sessionDraft.sessionId);
+  await publishDecisionSession(input.steward, sessionDraft.sessionId);
   closeDecisionSession(input.steward, sessionDraft.sessionId);
 
   const decisionDraft = await createInitiativeCollectiveDecisionDraft(input.steward, {
@@ -211,7 +199,9 @@ export async function seedCivicArchiveVerificationFixture(input: {
 
   const archiveDraft = await createPublicCivicArchiveDraft(input.steward, {
     impactId: impact.impactId,
-    title,
+    // Fixture metadata and legacy titles are inaccessible to participant workflows.
+    // Attach them after exercising publication in the isolated verification store.
+    title: "Archive verification outcome",
     summary: "Documented civic archive runtime search fixture outcome.",
     lessonsLearned: {
       whatWorked: "Worked",
@@ -230,15 +220,16 @@ export async function seedCivicArchiveVerificationFixture(input: {
   });
   const publishedArchive = publishPublicCivicArchive(input.steward, archiveDraft.archiveRecordId);
 
-  if (input.markAsVerificationFixture !== false) {
-    await markArchiveRecordVerificationFixture(publishedArchive.archiveRecordId, {
-      isVerificationFixture: true,
-      verificationRunId: input.verificationRunId,
-      verificationTask: input.verificationTask,
-    });
-  }
-
-  const stored = getArchiveRecordById(publishedArchive.archiveRecordId);
+  const stored = updateArchiveRecord(publishedArchive.archiveRecordId, {
+    title,
+    ...(input.markAsVerificationFixture === false ? {} : {
+      verification: {
+        isVerificationFixture: true,
+        verificationRunId: input.verificationRunId,
+        verificationTask: input.verificationTask,
+      },
+    }),
+  });
 
   if (!stored) {
     throw new Error("Verification archive fixture was not persisted.");

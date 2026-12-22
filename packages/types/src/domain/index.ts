@@ -1858,6 +1858,7 @@ export type {
   RrpApplicationDecisionActorRole,
   RrpApplicationDecisionHistoryEntry,
   RrpApplicationDetail,
+  RrpApplicationParticipantHistoryEntry,
   RrpApplicationRecord,
   RrpApplicationStatus,
   RrpFundingModel,

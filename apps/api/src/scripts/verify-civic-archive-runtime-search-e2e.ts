@@ -94,7 +94,7 @@ async function verifyRuntimeFixtureIsolation(): Promise<void> {
   try {
     assertVerificationDatabaseIsolated();
 
-    const { listCivicArchiveLifecycleRecords } =
+    const { listCivicArchiveLifecycleRecords, listVerificationCivicArchiveLifecycleRecords } =
       await import("../modules/public-civic-archive/public-civic-archive-lifecycle.projection.js");
 
     const publicBefore = await listCivicArchiveLifecycleRecords();
@@ -116,10 +116,7 @@ async function verifyRuntimeFixtureIsolation(): Promise<void> {
       "Public index must exclude verification fixtures by default.",
     );
 
-    const isolated = await listCivicArchiveLifecycleRecords({
-      includeVerificationFixtures: true,
-      verificationRunId: isolation.runId,
-    });
+    const isolated = await listVerificationCivicArchiveLifecycleRecords(isolation.runId);
     assert(
       isolated.some((record) => record.initiativeId === fixture.initiativeId),
       "Isolated verification query must return the fixture for the active run.",
@@ -148,7 +145,7 @@ async function verifyRuntimeSearchFilters(): Promise<void> {
   try {
     assertVerificationDatabaseIsolated();
 
-    const { listCivicArchiveLifecycleRecords } =
+    const { listVerificationCivicArchiveLifecycleRecords } =
       await import("../modules/public-civic-archive/public-civic-archive-lifecycle.projection.js");
 
     const fixture = await seedCivicArchiveVerificationFixture({
@@ -158,31 +155,23 @@ async function verifyRuntimeSearchFilters(): Promise<void> {
       verificationTask: "TASK-107B",
     });
 
-    const query = {
-      includeVerificationFixtures: true,
-      verificationRunId: isolation.runId,
-    } as const;
-
-    const unfiltered = await listCivicArchiveLifecycleRecords(query);
+    const unfiltered = await listVerificationCivicArchiveLifecycleRecords(isolation.runId);
     assert(
       unfiltered.some((record) => record.initiativeId === fixture.initiativeId),
       "Unfiltered isolated query must return fixture.",
     );
 
-    const titleSearch = await listCivicArchiveLifecycleRecords({
-      ...query,
+    const titleSearch = await listVerificationCivicArchiveLifecycleRecords(isolation.runId, {
       search: fixture.title,
     });
     assert(titleSearch.length === 1, "Exact title search must return one fixture record.");
 
-    const unrelated = await listCivicArchiveLifecycleRecords({
-      ...query,
+    const unrelated = await listVerificationCivicArchiveLifecycleRecords(isolation.runId, {
       search: "definitely-unrelated-archive-term-107b",
     });
     assert(unrelated.length === 0, "Unrelated search must return empty results.");
 
-    const countryFilter = await listCivicArchiveLifecycleRecords({
-      ...query,
+    const countryFilter = await listVerificationCivicArchiveLifecycleRecords(isolation.runId, {
       country: "CA",
     });
     assert(
@@ -190,8 +179,7 @@ async function verifyRuntimeSearchFilters(): Promise<void> {
       "Country filter must return fixture.",
     );
 
-    const wrongCountry = await listCivicArchiveLifecycleRecords({
-      ...query,
+    const wrongCountry = await listVerificationCivicArchiveLifecycleRecords(isolation.runId, {
       country: "US",
     });
     assert(
@@ -199,8 +187,7 @@ async function verifyRuntimeSearchFilters(): Promise<void> {
       "Wrong country must exclude fixture.",
     );
 
-    const regionFilter = await listCivicArchiveLifecycleRecords({
-      ...query,
+    const regionFilter = await listVerificationCivicArchiveLifecycleRecords(isolation.runId, {
       country: "CA",
       region: "CA-BC",
     });
@@ -209,8 +196,7 @@ async function verifyRuntimeSearchFilters(): Promise<void> {
       "Region filter must return fixture.",
     );
 
-    const communityFilter = await listCivicArchiveLifecycleRecords({
-      ...query,
+    const communityFilter = await listVerificationCivicArchiveLifecycleRecords(isolation.runId, {
       country: "CA",
       region: "CA-BC",
       community: "16735",
@@ -220,8 +206,7 @@ async function verifyRuntimeSearchFilters(): Promise<void> {
       "Community code filter must return fixture.",
     );
 
-    const activityFilter = await listCivicArchiveLifecycleRecords({
-      ...query,
+    const activityFilter = await listVerificationCivicArchiveLifecycleRecords(isolation.runId, {
       activityArea: fixture.activityArea,
     });
     assert(

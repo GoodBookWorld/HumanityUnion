@@ -4,12 +4,18 @@ import type { AddressInfo } from "node:net";
 import { after, before, describe, it } from "node:test";
 import { MongoMemoryServer } from "mongodb-memory-server-core";
 import express from "express";
-import type { Initiative, PublicInitiativeProjection, PublicSocialImage } from "@hu/types";
+import type { Initiative, PublicInitiativeProjection, PublicSocialImage, SeoPageOverridePublicView } from "@hu/types";
 
 import { lockExplicitIsolatedMongoTestConfig } from "../../../src/infrastructure/mongodb/explicit-isolated-mongo-test.js";
 import { connectMongoClient, disconnectMongoClient } from "../../../src/infrastructure/mongodb/mongo-connection.js";
+import { setFindAuthUserByIdForTests } from "../../../src/modules/auth/auth-user.repository.js";
 import { createInitiative, updateInitiative } from "../../../src/modules/initiatives/initiative.store.js";
 import publicInitiativeRouter from "../../../src/modules/initiatives/public-initiative.routes.js";
+import { publicSeoPageOverridesRouter } from "../../../src/modules/seo-page-overrides/public-seo-page-overrides.routes.js";
+import {
+  getAdminSeoPageOverride,
+  upsertAdminSeoPageOverride,
+} from "../../../src/modules/seo-page-overrides/seo-page-overrides.service.js";
 import { resolveSocialPreviewTasks } from "../../../src/modules/social-preview/social-preview-lifecycle.js";
 import { readPreparedSocialPreview, savePreparedSocialPreview } from "../../../src/modules/social-preview/social-preview.repository.js";
 import { resolveInitiativeSocialPreviewSource } from "../../../src/modules/social-preview/social-preview-source.js";
@@ -52,8 +58,9 @@ describe("initiative social preview public projection", () => {
     await connectMongoClient();
     const app = express();
     app.use("/api/v1/public/initiatives", publicInitiativeRouter);
+    app.use("/api/v1/public/seo/page-overrides", publicSeoPageOverridesRouter);
     await new Promise<void>((resolve) => { server = app.listen(0, "127.0.0.1", resolve); });
-    origin = `http://127.0.0.1:${(server?.address() as AddressInfo).port}/api/v1/public/initiatives`;
+    origin = `http://127.0.0.1:${(server?.address() as AddressInfo).port}/api/v1/public`;
   });
 
   after(async () => {
@@ -64,7 +71,7 @@ describe("initiative social preview public projection", () => {
   });
 
   async function get(row: Initiative): Promise<PublicInitiativeProjection> {
-    const response = await fetch(`${origin}/${row.initiativeId}`);
+    const response = await fetch(`${origin}/initiatives/${row.initiativeId}`);
     assert.equal(response.status, 200);
     assert.match(response.headers.get("cache-control") ?? "", /no-store/);
     return (await response.json() as { data: PublicInitiativeProjection }).data;
@@ -96,10 +103,80 @@ describe("initiative social preview public projection", () => {
       { administrativelyBlocked: true },
     ] satisfies Partial<Initiative>[]) {
       const row = createInitiative(initiative(input));
-      assert.equal((await fetch(`${origin}/${row.initiativeId}`)).status, 404);
+      assert.equal((await fetch(`${origin}/initiatives/${row.initiativeId}`)).status, 404);
       assert.deepEqual(resolveSocialPreviewTasks(row, "all", replacement), []);
     }
     assert.deepEqual(resolveSocialPreviewTasks(initiative(), "all", source), [source]);
+  });
+
+  it("gates the whole public initiative SEO override while preserving admin edits and prepared social images", async () => {
+    const actorUserId = "seo-override-admin";
+    setFindAuthUserByIdForTests(async (userId) => userId === actorUserId ? {
+      userId, memberId: "seo-admin-participant", email: "seo-admin@example.test",
+      displayName: "SEO admin", passwordHash: "", role: "admin", status: "active",
+      emailVerificationStatus: "verified", createdAt: "2026-01-01", updatedAt: "2026-01-01",
+    } : null);
+
+    async function read(family: string, entityKey: string): Promise<SeoPageOverridePublicView | null> {
+      const response = await fetch(`${origin}/seo/page-overrides/${family}/${entityKey}`);
+      assert.equal(response.status, 200);
+      return (await response.json() as { data: SeoPageOverridePublicView | null }).data;
+    }
+
+    try {
+      const eligible = createInitiative(initiative());
+      const overrideSource = "https://media.fixture.invalid/initiatives/seo-override.png";
+      const image = { ...prepared, url: prepared.url.replace("first", "seo-override") };
+      await savePreparedSocialPreview(overrideSource, { image, kind: "derivative" });
+
+      const fields = {
+        seoTitle: "Community initiative",
+        seoDescription: "A public description",
+        socialTitle: "Social title",
+        socialDescription: "Social description",
+        socialImageUrl: overrideSource,
+      };
+      const saved = await upsertAdminSeoPageOverride({
+        actorUserId, family: "initiative", entityKey: eligible.initiativeId,
+        canonicalPath: `/initiatives/public/${eligible.initiativeId}`, fields,
+      });
+      assert.deepEqual(await read("initiative", eligible.initiativeId), { ...saved, socialImage: image });
+      assert.deepEqual(saved.fields, fields);
+
+      const nonPublic = [
+        { lifecyclePhase: "draft" },
+        { lifecyclePhase: "published" },
+        { lifecyclePhase: "archived" },
+        { visibility: { policy: "steward_only" } },
+        { administrativelyBlocked: true },
+      ] satisfies Partial<Initiative>[];
+      const ids = [
+        ...nonPublic.map((input) => createInitiative(initiative(input)).initiativeId),
+        initiative().initiativeId,
+      ];
+      for (const [index, entityKey] of ids.entries()) {
+        const hiddenFields = index % 2 === 0 ? { seoTitle: fields.seoTitle } : fields;
+        const hidden = await upsertAdminSeoPageOverride({
+          actorUserId, family: "initiative", entityKey,
+          canonicalPath: `/initiatives/public/${entityKey}`, fields: hiddenFields,
+        });
+        assert.deepEqual(hidden.fields, hiddenFields);
+        assert.equal(await read("initiative", entityKey), null);
+      }
+
+      updateInitiative(eligible.initiativeId, { administrativelyBlocked: true });
+      assert.equal(await read("initiative", eligible.initiativeId), null);
+      assert.deepEqual(await getAdminSeoPageOverride({
+        actorUserId, family: "initiative", entityKey: eligible.initiativeId,
+      }), saved);
+
+      const support = await upsertAdminSeoPageOverride({
+        actorUserId, family: "support", entityKey: "support", canonicalPath: "/support", fields,
+      });
+      assert.deepEqual(await read("support", "support"), support);
+    } finally {
+      setFindAuthUserByIdForTests(null);
+    }
   });
 
   it("only uses an approved video thumbnail, never a provider page or a pending upload", () => {

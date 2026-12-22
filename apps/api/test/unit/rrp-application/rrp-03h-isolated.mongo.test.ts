@@ -222,6 +222,34 @@ describe("HU-RRP-03H isolated MongoMemoryReplSet workflow", () => {
     return submitted;
   }
 
+  it("filters only the configured application ID in Mongo owner reads", async (t) => {
+    const userId = applicant.userId;
+    const [smoke, legitimate] = await Promise.all([
+      mods.appService.createRrpApplicationDraftForUser(userId, { representCountryCode: "IS" }),
+      mods.appService.createRrpApplicationDraftForUser(userId, { representCountryCode: "BE" }),
+    ]);
+    const key = "RRP_PARTICIPANT_HIDDEN_APPLICATION_IDS";
+    const previous = process.env[key];
+    t.after(() => {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    });
+    process.env[key] = smoke.applicationId;
+
+    const visible = await mods.appService.listOwnRrpApplicationsForUser(userId);
+    assert.deepEqual(visible.map((row) => row.applicationId), [legitimate.applicationId]);
+    await assert.rejects(mods.appService.getOwnRrpApplicationForUser({
+      userId, applicationId: smoke.applicationId,
+    }), mods.errors.RrpApplicationNotFoundError);
+    assert.equal((await mods.appService.getRrpApplicationDetailForAdminActor({
+      actorUserId: admin.userId, applicationId: smoke.applicationId,
+    })).revision, smoke.revision);
+    // The visibility policy doesn't replace an application or change its uniqueness constraints.
+    await assert.rejects(mods.appService.createRrpApplicationDraftForUser(userId, {
+      representCountryCode: "IS",
+    }), mods.errors.RrpApplicationConflictError);
+  });
+
   it("ensures appointment and message-intent unique indexes exist after bootstrap", async () => {
     await mods.appointmentIndex.assertRrpAppointmentActiveUniqueIndexReady();
     await mods.intentIndex.assertRrpMessageIntentIndexesReady();

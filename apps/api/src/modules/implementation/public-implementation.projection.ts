@@ -1,15 +1,12 @@
 import type {
   Achievement,
-  CollectiveDecision,
   Evidence,
   Implementation,
   ImplementationCommitment,
   ImplementationPhase,
   Initiative,
-  Petition,
   PublicAchievementProjection,
   PublicCollectiveProgressProjection,
-  PublicCollectiveDecisionReference,
   PublicCompletionProjection,
   PublicCurrentPhaseProjection,
   PublicEvidenceProjection,
@@ -21,15 +18,18 @@ import type {
   PublicImplementationShareReference,
   PublicImplementationStatusProjection,
   PublicInitiativeContext,
-  PublicPetitionReference,
   PublicRegistrationGatewayGuidance,
 } from "@hu/types";
 
-import { getDecision } from "../collective-decision/collective-decision.store.js";
+import {
+  getPublicInitiativeForLegacyCommitment,
+  getPublicInitiativeForLegacyImplementation,
+} from "../../shared/legacy-stage-public-access.js";
 import { getImplementationCommitment } from "../implementation-commitment/implementation-commitment.store.js";
-import { getInitiativeById } from "../initiatives/initiative.store.js";
-import { getPetition } from "../petition/petition.store.js";
-import { presentPetitionSubjectForParticipants } from "../petition/petition-public-presentation.js";
+import {
+  buildLegacyPublicDecisionReference,
+  buildLegacyPublicPetitionReference,
+} from "../implementation-commitment/legacy-public-references.js";
 
 const VIEWING_NOTE =
   "Viewing this page does not record achievements or change collective progress.";
@@ -97,67 +97,19 @@ function buildCurrentPhaseProjection(implementation: Implementation): PublicCurr
   };
 }
 
-function buildApprovedResultSummary(decision: CollectiveDecision | null): string | null {
-  if (!decision?.decisionResult?.winningOptionId) {
-    return null;
-  }
-
-  const winningOption = decision.ballot.options.find(
-    (option) => option.optionId === decision.decisionResult?.winningOptionId,
-  );
-
-  return winningOption?.label ?? null;
-}
-
-function buildInitiativeContext(
-  implementation: Implementation,
-  initiative: Initiative | null,
-): PublicInitiativeContext {
+function buildInitiativeContext(initiative: Initiative): PublicInitiativeContext {
   return {
-    initiativeId: implementation.initiativeId,
-    title: initiative?.title ?? implementation.subjectTitle,
-    summary: initiative?.description ?? implementation.subjectSummary,
-  };
-}
-
-function buildCollectiveDecisionReference(
-  implementation: Implementation,
-  decision: CollectiveDecision | null,
-): PublicCollectiveDecisionReference {
-  const decisionSummary = decision?.ballot.question ?? null;
-  const approvedOutcomeSummary = decision?.outcome?.explanation ?? null;
-  const approvedResultSummary = buildApprovedResultSummary(decision);
-
-  return {
-    collectiveDecisionId: implementation.collectiveDecisionId,
-    decisionSummary,
-    approvedOutcomeSummary,
-    approvedResultSummary,
-    contextAvailable: Boolean(decisionSummary || approvedOutcomeSummary || approvedResultSummary),
-  };
-}
-
-function buildPetitionReference(
-  implementation: Implementation,
-  petition: Petition | null,
-): PublicPetitionReference {
-  return {
-    petitionId: implementation.petitionId,
-    summaryStatement: petition
-      ? presentPetitionSubjectForParticipants(petition.subject).summary
-      : implementation.subjectSummary,
-    endorsementContextNote:
-      "Public Petition endorsement expresses support. It is separate from implementation execution recording.",
-    contextAvailable: petition !== null,
+    initiativeId: initiative.initiativeId,
+    title: initiative.title,
+    summary: initiative.description,
   };
 }
 
 function buildImplementationCommitmentReference(
-  implementation: Implementation,
   commitment: ImplementationCommitment | null,
 ): PublicImplementationCommitmentReference {
   return {
-    implementationCommitmentId: implementation.implementationCommitmentId,
+    implementationCommitmentId: commitment?.implementationCommitmentId ?? "",
     summaryStatement:
       commitment?.subjectSummary ??
       "Implementation Commitment recorded declared preparedness before collective execution.",
@@ -394,27 +346,39 @@ function buildHumanityAssistantPanel(
 export async function toPublicImplementationProjection(
   implementation: Implementation,
 ): Promise<PublicImplementationProjection | null> {
-  if (!implementation.implementationId) {
+  if (!getPublicInitiativeForLegacyImplementation(implementation)) {
     return null;
   }
 
-  const decision = getDecision(implementation.collectiveDecisionId);
-  const initiative = getInitiativeById(implementation.initiativeId);
-  const petition = await getPetition(implementation.petitionId);
-  const commitment = getImplementationCommitment(implementation.implementationCommitmentId);
+  const petitionReference = await buildLegacyPublicPetitionReference(
+    implementation.petitionId,
+    implementation.initiativeId,
+    implementation.subjectSummary,
+    "Public Petition endorsement expresses support. It is separate from implementation execution recording.",
+  );
+  const initiative = getPublicInitiativeForLegacyImplementation(implementation);
+  if (!initiative) {
+    return null;
+  }
+  const linkedCommitment = getImplementationCommitment(implementation.implementationCommitmentId);
+  const commitment =
+    linkedCommitment?.initiativeId === initiative.initiativeId &&
+    getPublicInitiativeForLegacyCommitment(linkedCommitment)
+      ? linkedCommitment
+      : null;
 
   const collectiveProgress = buildCollectiveProgress(implementation);
   const completion = buildCompletion(implementation);
 
   return {
     implementationIdentity: buildImplementationIdentity(implementation),
-    initiativeContext: buildInitiativeContext(implementation, initiative),
-    collectiveDecisionReference: buildCollectiveDecisionReference(implementation, decision),
-    petitionReference: buildPetitionReference(implementation, petition),
-    implementationCommitmentReference: buildImplementationCommitmentReference(
-      implementation,
-      commitment,
+    initiativeContext: buildInitiativeContext(initiative),
+    collectiveDecisionReference: buildLegacyPublicDecisionReference(
+      implementation.collectiveDecisionId,
+      initiative.initiativeId,
     ),
+    petitionReference,
+    implementationCommitmentReference: buildImplementationCommitmentReference(commitment),
     implementationStatus: buildImplementationStatus(implementation),
     collectiveProgress,
     currentPhase: buildCurrentPhaseProjection(implementation),

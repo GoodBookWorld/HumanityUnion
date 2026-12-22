@@ -9,18 +9,30 @@ import {
 import { buildSearchMetadata } from "../capability02-integration/capability02-integration.service.js";
 import { listAccountabilities } from "../civic-accountability/civic-accountability.store.js";
 import { listCaps } from "../civic-action-package/civic-action-package.store.js";
-import { listSessions } from "../decision-session/decision-session.store.js";
-import { listAnalyses } from "../initiative-collaborative-analysis/initiative-collaborative-analysis.store.js";
+import { isDecisionSessionPubliclyReadable } from "../decision-session/decision-session-public-access.js";
+import { getSessionById, listSessions } from "../decision-session/decision-session.store.js";
+import { isInitiativeCollaborativeAnalysisPubliclyReadable } from "../initiative-collaborative-analysis/initiative-collaborative-analysis-public-access.js";
+import {
+  getAnalysisById,
+  listAnalyses,
+} from "../initiative-collaborative-analysis/initiative-collaborative-analysis.store.js";
 import { listDecisions } from "../initiative-collective-decision/initiative-collective-decision.store.js";
 import { listCommitments } from "../initiative-implementation-commitment/initiative-implementation-commitment.store.js";
 import { listTrackings } from "../initiative-implementation-tracking/initiative-implementation-tracking.store.js";
-import { listProposals } from "../initiative-improvement-proposal/initiative-improvement-proposal.store.js";
+import { isPublicImprovementProposalStatus } from "../initiative-improvement-proposal/initiative-improvement-proposal-public-access.js";
+import {
+  getProposalById,
+  listProposals,
+} from "../initiative-improvement-proposal/initiative-improvement-proposal.store.js";
 import { listImpacts } from "../initiative-public-impact/initiative-public-impact.store.js";
 import { listRevisionsByInitiative } from "../initiative-version-revision/initiative-version-revision.store.js";
 import { isInitiativeEligibleForPublicProjection } from "../initiatives/initiative-public-projection.access.js";
 import { getInitiativeById, listInitiatives } from "../initiatives/initiative.store.js";
 import { listResponses } from "../official-response/official-response.store.js";
-import { listPublishedArchiveRecords } from "../public-civic-archive/public-civic-archive.store.js";
+import {
+  getPublishedPublicArchiveRecordById,
+  listPublishedArchiveRecords,
+} from "../public-civic-archive/public-civic-archive.store.js";
 import type { GlobalSearchIndexEntry } from "./global-search.types.js";
 import { knowledgeArticleToSearchMetadata } from "../knowledge-center/knowledge-center.projection.js";
 import { getKnowledgeArticleRecordsForSearch } from "../knowledge-center/knowledge-center.service.js";
@@ -71,8 +83,8 @@ const INITIATIVE_OWNED_SEARCH_TYPES = new Set<CivicEntityType>([
 ]);
 
 /**
- * Read-time gate for a warm search index. Index build also uses this rule,
- * and a block drops the cache, but a stale entry must not be returned.
+ * Read-time gate for a warm search index. Consult live records, not the
+ * cached status or ancestry, when eligibility can change after indexing.
  */
 export function isSearchIndexEntryOrdinaryPublic(
   entry: Pick<GlobalSearchIndexEntry, "entityType" | "entityId" | "initiativeId">,
@@ -82,7 +94,38 @@ export function isSearchIndexEntryOrdinaryPublic(
   }
 
   const initiativeId = entry.entityType === "initiative" ? entry.entityId : entry.initiativeId;
-  return typeof initiativeId === "string" && isPublicInitiative(initiativeId);
+  if (typeof initiativeId !== "string") {
+    return false;
+  }
+
+  switch (entry.entityType) {
+    case "decision_session": {
+      const session = getSessionById(entry.entityId);
+      return session?.initiativeId === initiativeId && isDecisionSessionPubliclyReadable(session);
+    }
+    case "analysis": {
+      const analysis = getAnalysisById(entry.entityId);
+      return (
+        analysis?.initiativeId === initiativeId &&
+        isInitiativeCollaborativeAnalysisPubliclyReadable(analysis)
+      );
+    }
+    case "improvement_proposal": {
+      const proposal = getProposalById(entry.entityId);
+      return (
+        proposal?.initiativeId === initiativeId &&
+        isPublicImprovementProposalStatus(proposal.status) &&
+        isPublicInitiative(initiativeId)
+      );
+    }
+    case "civic_archive": {
+      const archive = getPublishedPublicArchiveRecordById(entry.entityId);
+      // Global Search remains scoped to the ordinary-public Initiative index.
+      return archive?.initiativeId === initiativeId && isPublicInitiative(initiativeId);
+    }
+    default:
+      return isPublicInitiative(initiativeId);
+  }
 }
 
 function buildNormalizedMultilingualMaps(metadata: CivicSearchMetadata): {
@@ -129,6 +172,7 @@ function buildNormalizedMultilingualMaps(metadata: CivicSearchMetadata): {
 export interface GlobalSearchBuildLookups {
   readonly listLanguageRegistry: () => Promise<readonly LanguageRegistryRecord[]>;
   readonly listTerminologyConcepts: () => Promise<readonly TerminologyConcept[]>;
+  readonly listPetitions?: typeof listPetitions;
 }
 
 const DEFAULT_BUILD_LOOKUPS: GlobalSearchBuildLookups = {
@@ -229,7 +273,9 @@ async function toIndexEntry(
   };
 }
 
-async function collectSearchEntityRefs(): Promise<SearchEntityRef[]> {
+async function collectSearchEntityRefs(
+  loadPetitions: typeof listPetitions,
+): Promise<SearchEntityRef[]> {
   const refs: SearchEntityRef[] = [];
 
   for (const initiative of listInitiatives()) {
@@ -241,7 +287,7 @@ async function collectSearchEntityRefs(): Promise<SearchEntityRef[]> {
   }
 
   for (const analysis of listAnalyses()) {
-    if (analysis.status !== "published" || !isPublicInitiative(analysis.initiativeId)) {
+    if (!isInitiativeCollaborativeAnalysisPubliclyReadable(analysis)) {
       continue;
     }
 
@@ -249,7 +295,10 @@ async function collectSearchEntityRefs(): Promise<SearchEntityRef[]> {
   }
 
   for (const proposal of listProposals()) {
-    if (proposal.status === "draft" || !isPublicInitiative(proposal.initiativeId)) {
+    if (
+      !isPublicImprovementProposalStatus(proposal.status) ||
+      !isPublicInitiative(proposal.initiativeId)
+    ) {
       continue;
     }
 
@@ -270,7 +319,7 @@ async function collectSearchEntityRefs(): Promise<SearchEntityRef[]> {
   }
 
   for (const session of listSessions()) {
-    if (session.status === "draft" || !isPublicInitiative(session.initiativeId)) {
+    if (!isDecisionSessionPubliclyReadable(session)) {
       continue;
     }
 
@@ -285,7 +334,7 @@ async function collectSearchEntityRefs(): Promise<SearchEntityRef[]> {
     refs.push({ entityType: "collective_decision", entityId: decision.decisionId });
   }
 
-  for (const petition of await listPetitions()) {
+  for (const petition of await loadPetitions()) {
     if (
       !["Open", "Published", "Closed", "Archived"].includes(petition.status) ||
       !isPublicInitiative(petition.subject.initiativeId)
@@ -402,7 +451,7 @@ export async function buildGlobalSearchIndex(
   const entries: GlobalSearchIndexEntry[] = [];
   const multilingualDeps = await createGlobalSearchBuildMultilingualDeps(lookups);
 
-  for (const ref of await collectSearchEntityRefs()) {
+  for (const ref of await collectSearchEntityRefs(lookups.listPetitions ?? listPetitions)) {
     const metadata = await buildSearchMetadata(ref.entityType, ref.entityId);
 
     if (!metadata) {
@@ -439,7 +488,7 @@ export async function buildGlobalSearchIndex(
     // Blog Mongo unavailable in some test/bootstrap modes — skip Blog index entries.
   }
 
-  return entries.sort(
+  return entries.filter(isSearchIndexEntryOrdinaryPublic).sort(
     (left, right) => new Date(right.updatedAt).getTime() - new Date(left.updatedAt).getTime(),
   );
 }

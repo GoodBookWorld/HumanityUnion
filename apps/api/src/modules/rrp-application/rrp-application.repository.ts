@@ -32,6 +32,12 @@ export interface RrpApplicationAdminListFilter {
 let forceMemoryForTests = false;
 const memoryStore = new Map<string, RrpApplicationRecord>();
 
+/** Operator-confirmed test-only application IDs; never infer provenance from copy or owner. */
+function participantHiddenApplicationIds(): string[] {
+  const configured = process.env.RRP_PARTICIPANT_HIDDEN_APPLICATION_IDS ?? "";
+  return configured.split(",").map((id) => id.trim()).filter(Boolean);
+}
+
 export function setRrpApplicationForceMemoryForTests(enabled: boolean): void {
   forceMemoryForTests = enabled;
 }
@@ -193,6 +199,8 @@ export async function findRrpApplicationByIdForUser(input: {
   applicationId: string;
   userId: string;
 }): Promise<RrpApplicationRecord | null> {
+  if (participantHiddenApplicationIds().includes(input.applicationId)) return null;
+
   await ensureReady();
 
   if (forceMemoryForTests) {
@@ -216,11 +224,12 @@ export async function findRrpApplicationByIdForUser(input: {
 export async function listRrpApplicationsForUser(
   userId: string,
 ): Promise<RrpApplicationRecord[]> {
+  const hidden = participantHiddenApplicationIds();
   await ensureReady();
 
   if (forceMemoryForTests) {
     return [...memoryStore.values()]
-      .filter((record) => record.userId === userId)
+      .filter((record) => record.userId === userId && !hidden.includes(record.applicationId))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
 
@@ -228,7 +237,7 @@ export async function listRrpApplicationsForUser(
     MONGO_COLLECTIONS.rrpApplications,
   );
   const documents = await collection
-    .find({ userId })
+    .find({ userId, ...(hidden.length ? { applicationId: { $nin: hidden } } : {}) })
     .sort({ updatedAt: -1 })
     .toArray();
   return documents.map(strip);

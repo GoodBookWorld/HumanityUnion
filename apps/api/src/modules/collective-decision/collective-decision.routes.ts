@@ -1,5 +1,6 @@
 import { Router } from "express";
 
+import { ordinaryPublicNoStore } from "../../shared/ordinary-public-no-store.js";
 import {
   archiveDecisionHandler,
   calculateDecisionResultHandler,
@@ -18,8 +19,8 @@ import {
 
 const collectiveDecisionRouter = Router();
 
-collectiveDecisionRouter.get("/", listCollectiveDecisionsHandler);
-collectiveDecisionRouter.get("/:decisionId", getCollectiveDecisionHandler);
+collectiveDecisionRouter.get("/", ordinaryPublicNoStore, listCollectiveDecisionsHandler);
+collectiveDecisionRouter.get("/:decisionId", ordinaryPublicNoStore, getCollectiveDecisionHandler);
 collectiveDecisionRouter.post("/", createCollectiveDecisionHandler);
 collectiveDecisionRouter.patch("/:decisionId", patchCollectiveDecisionHandler);
 collectiveDecisionRouter.post(

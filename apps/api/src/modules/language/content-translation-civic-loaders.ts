@@ -1,8 +1,8 @@
 /**
  * Pack 02G Task 03 — civic/public content-translation source loaders.
  *
- * Each loader uses an existing public projection. Private fields never enter
- * the provider payload. Returns null when the record is not publicly eligible.
+ * Loaders use public projections or shared public status rules and explicit
+ * field lists. Private fields never enter the provider payload.
  */
 
 import {
@@ -13,7 +13,8 @@ import {
 } from "@hu/types";
 
 import { getCivicMediaCenter } from "../civic-media-center/civic-media-center.service.js";
-import { getPublicDecisionSession } from "../decision-session/public-decision-session.projection.js";
+import { isPublicDecisionSessionStatus } from "../decision-session/decision-session-public-access.js";
+import { getSessionById } from "../decision-session/decision-session.store.js";
 import { getPublicInitiativeCollectiveDecision } from "../initiative-collective-decision/public-initiative-collective-decision.projection.js";
 import { getPublicInitiativeImplementationCommitment } from "../initiative-implementation-commitment/public-initiative-implementation-commitment.projection.js";
 import { getPublicInitiativeImplementationTracking } from "../initiative-implementation-tracking/public-initiative-implementation-tracking.projection.js";
@@ -137,15 +138,17 @@ export async function loadInitiativeRevisionTranslationSource(
 export async function loadDecisionSessionTranslationSource(
   sourceRecordId: string,
 ): Promise<CivicTranslatableSourceLoad | null> {
-  const projection = await getPublicDecisionSession(sourceRecordId);
-  if (!projection) {
+  const session = getSessionById(sourceRecordId);
+  if (!session || !isPublicDecisionSessionStatus(session.status)) {
     return null;
   }
-  const structured = projection.structuredContent;
+  // The internal loader keeps parent-ineligible sources classified as
+  // unpublished so translation can skip them without retrying a missing source.
+  const structured = session.structuredContent;
   const fields = {
-    title: projection.title,
-    purpose: projection.purpose,
-    decisionQuestion: projection.decisionQuestion,
+    title: session.title,
+    purpose: session.purpose,
+    decisionQuestion: session.decisionQuestion,
     structuredContent: structured
       ? stableJsonForTranslation({
           decisionContext: structured.decisionContext,
@@ -164,15 +167,15 @@ export async function loadDecisionSessionTranslationSource(
   };
   return {
     sourceKind: "decision_session",
-    sourceRecordId: projection.sessionId,
+    sourceRecordId: session.sessionId,
     sourceVersion: buildContentTranslationSourceVersion({
       fields,
-      versionStamp: projection.publishedAt,
+      versionStamp: session.publishedAt ?? session.updatedAt,
     }),
     sourceLanguage: DEFAULT_PLATFORM_LANGUAGE,
     fields,
     authorParticipantId: null,
-    isPublished: isParentInitiativePublic(projection.initiativeId),
+    isPublished: isParentInitiativePublic(session.initiativeId),
   };
 }
 

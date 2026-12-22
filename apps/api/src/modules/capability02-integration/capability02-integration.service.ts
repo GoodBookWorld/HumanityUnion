@@ -37,8 +37,8 @@ import {
 import { getInitiativeById } from "../initiatives/initiative.store.js";
 import { resolveInitiativeSearchGeography } from "../initiatives/initiative-geography.js";
 import {
-  getArchiveRecordById,
-  listArchiveRecordsByInitiative,
+  getPublishedPublicArchiveRecordById,
+  listPublishedPublicArchiveRecordsByInitiative,
 } from "../public-civic-archive/public-civic-archive.store.js";
 import {
   getCapByDecisionId,
@@ -205,7 +205,7 @@ async function resolveInitiativeId(
       return impact?.initiativeId ?? null;
     }
     case "civic_archive": {
-      const archive = getArchiveRecordById(entityId);
+      const archive = getPublishedPublicArchiveRecordById(entityId);
       return archive?.initiativeId ?? null;
     }
     case "initiative_revision":
@@ -245,9 +245,7 @@ function buildInitiativePipelineCompletion(
   );
   const trackings = listPublicTrackingsByInitiative(initiativeId);
   const impacts = listPublicImpactsByInitiative(initiativeId);
-  const archives = listArchiveRecordsByInitiative(initiativeId).filter(
-    (a) => a.status === "published",
-  );
+  const archives = listPublishedPublicArchiveRecordsByInitiative(initiativeId);
   const caps = listCapsByInitiative(initiativeId);
   const officialResponses = listResponsesByInitiative(initiativeId).filter(
     (response) => response.publicationStatus !== "draft",
@@ -474,9 +472,7 @@ function initiativeRelatedRecords(initiativeId: string): RelatedRecord[] {
     );
   }
 
-  for (const archive of listArchiveRecordsByInitiative(initiativeId).filter(
-    (a) => a.status === "published",
-  )) {
+  for (const archive of listPublishedPublicArchiveRecordsByInitiative(initiativeId)) {
     records.push(
       relatedRecord(
         "civic_archive",
@@ -891,7 +887,7 @@ export async function buildCivicContext(
       break;
     }
     case "civic_archive": {
-      const archive = getArchiveRecordById(entityId);
+      const archive = getPublishedPublicArchiveRecordById(entityId);
       title = archive?.title ?? title;
       summary = archive?.summary ?? summary;
       break;
@@ -1033,7 +1029,7 @@ export async function buildSearchMetadata(
       break;
     }
     case "civic_archive": {
-      const archive = getArchiveRecordById(entityId);
+      const archive = getPublishedPublicArchiveRecordById(entityId);
       status = archive?.status ?? status;
       updatedAt = archive?.updatedAt ?? updatedAt;
       break;

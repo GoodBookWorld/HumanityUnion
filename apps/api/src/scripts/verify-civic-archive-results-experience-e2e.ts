@@ -180,7 +180,7 @@ async function verifyArchiveSearchFlow(): Promise<void> {
   try {
     assertVerificationDatabaseIsolated();
 
-    const { listCivicArchiveLifecycleRecords } =
+    const { listCivicArchiveLifecycleRecords, listVerificationCivicArchiveLifecycleRecords } =
       await import("../modules/public-civic-archive/public-civic-archive-lifecycle.projection.js");
 
     const publicBefore = await listCivicArchiveLifecycleRecords();
@@ -202,19 +202,13 @@ async function verifyArchiveSearchFlow(): Promise<void> {
       "Public archive index must exclude seeded verification fixtures.",
     );
 
-    const query = {
-      includeVerificationFixtures: true,
-      verificationRunId: isolation.runId,
-    } as const;
-
-    const unfiltered = await listCivicArchiveLifecycleRecords(query);
+    const unfiltered = await listVerificationCivicArchiveLifecycleRecords(isolation.runId);
     assert(
       unfiltered.some((record) => record.initiativeId === fixture.initiativeId),
       "Isolated archive index must return fixture record.",
     );
 
-    const titleSearch = await listCivicArchiveLifecycleRecords({
-      ...query,
+    const titleSearch = await listVerificationCivicArchiveLifecycleRecords(isolation.runId, {
       search: fixture.title,
     });
     assert(
@@ -222,8 +216,7 @@ async function verifyArchiveSearchFlow(): Promise<void> {
       "Title search must return fixture record.",
     );
 
-    const countryFilter = await listCivicArchiveLifecycleRecords({
-      ...query,
+    const countryFilter = await listVerificationCivicArchiveLifecycleRecords(isolation.runId, {
       country: "CA",
     });
     assert(
@@ -231,8 +224,7 @@ async function verifyArchiveSearchFlow(): Promise<void> {
       "Country filter must return fixture record.",
     );
 
-    const regionFilter = await listCivicArchiveLifecycleRecords({
-      ...query,
+    const regionFilter = await listVerificationCivicArchiveLifecycleRecords(isolation.runId, {
       country: "CA",
       region: "CA-BC",
     });
@@ -241,8 +233,7 @@ async function verifyArchiveSearchFlow(): Promise<void> {
       "Region filter must return fixture record.",
     );
 
-    const communityFilter = await listCivicArchiveLifecycleRecords({
-      ...query,
+    const communityFilter = await listVerificationCivicArchiveLifecycleRecords(isolation.runId, {
       country: "CA",
       region: "CA-BC",
       community: "16735",
@@ -252,8 +243,7 @@ async function verifyArchiveSearchFlow(): Promise<void> {
       "Community code filter must resolve to archive community label.",
     );
 
-    const wrongCountry = await listCivicArchiveLifecycleRecords({
-      ...query,
+    const wrongCountry = await listVerificationCivicArchiveLifecycleRecords(isolation.runId, {
       country: "US",
     });
     assert(
@@ -262,8 +252,7 @@ async function verifyArchiveSearchFlow(): Promise<void> {
     );
 
     const perInitiative = (
-      await listCivicArchiveLifecycleRecords({
-        ...query,
+      await listVerificationCivicArchiveLifecycleRecords(isolation.runId, {
         search: fixture.title,
       })
     ).filter((record) => record.initiativeId === fixture.initiativeId);

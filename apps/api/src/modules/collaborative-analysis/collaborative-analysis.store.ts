@@ -9,6 +9,7 @@ import type {
   Signal,
 } from "@hu/types";
 
+import { shouldSeedLegacyBootstrapFixtures } from "../../config/legacy-bootstrap-fixtures.js";
 import { sampleCollaborativeAnalysis } from "./collaborative-analysis.sample.js";
 
 export interface CollaborativeAnalysisUpdate {
@@ -19,11 +20,13 @@ export interface CollaborativeAnalysisUpdate {
   addSummaries?: AnalysisSummary[];
 }
 
-const analyses = new Map<string, CollaborativeAnalysis>([
-  [sampleCollaborativeAnalysis.analysisId, structuredClone(sampleCollaborativeAnalysis)],
-]);
+const analyses = new Map<string, CollaborativeAnalysis>();
 
-refreshDerivedState(analyses.get(sampleCollaborativeAnalysis.analysisId)!);
+if (shouldSeedLegacyBootstrapFixtures()) {
+  const fixture = structuredClone(sampleCollaborativeAnalysis);
+  refreshDerivedState(fixture);
+  analyses.set(fixture.analysisId, fixture);
+}
 
 function contributionsEqual(left: Contribution, right: Contribution): boolean {
   return (
