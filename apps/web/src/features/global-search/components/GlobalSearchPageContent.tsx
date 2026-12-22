@@ -26,6 +26,7 @@ import {
   readSearchResultSummary,
   readSearchResultTitle,
 } from "../../language/adapters/search-result-presentation";
+import { resolvePublicLifecycleStatusLabel } from "../../language/public-record-code-label";
 import {
   ENTITY_TYPE_OPTIONS,
   fetchPublicSearch,
@@ -176,8 +177,9 @@ export function GlobalSearchPageContent() {
       );
     }
 
-    if (status) {
-      summary.push(t("filterStatus", { status }));
+    const statusLabel = resolvePublicLifecycleStatusLabel(tExperience, status);
+    if (statusLabel) {
+      summary.push(t("filterStatus", { status: statusLabel }));
     }
 
     if (fromDate || toDate) {
@@ -660,8 +662,11 @@ export function GlobalSearchPageContent() {
                             </p>
                           ) : null}
                           <p className="global-search-page__meta">
-                            {formatLocation(result)} · {result.status} ·{" "}
-                            {t("updated", { date: formatSearchResultDate(locale, result.updatedAt) })}
+                            {[
+                              formatLocation(result),
+                              resolvePublicLifecycleStatusLabel(tExperience, result.status),
+                              t("updated", { date: formatSearchResultDate(locale, result.updatedAt) }),
+                            ].filter(Boolean).join(" · ")}
                           </p>
                           <Link href={result.publicUrl}>
                             {result.entityType === "initiative"

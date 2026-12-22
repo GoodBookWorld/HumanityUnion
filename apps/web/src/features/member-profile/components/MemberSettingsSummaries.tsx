@@ -40,7 +40,7 @@ export function MemberSettingsSummaries({ profile }: MemberSettingsSummariesProp
   const tSections = useTranslations("memberProfile.sections");
   const tVisibility = useTranslations("memberProfile.visibility");
   const tPrefs = useTranslations("preferences");
-  const tAccount = useTranslations("account");
+  const tAuth = useTranslations("auth");
   const tExperience = useTranslations("initiativeExperience");
   const [preferences, setPreferences] = useState<MemberPreferences | null>(null);
   const [loading, setLoading] = useState(true);
@@ -203,8 +203,8 @@ export function MemberSettingsSummaries({ profile }: MemberSettingsSummariesProp
           label={t("interestMatchNotifications")}
           value={
             preferences.communicationPreferences.interestMatchNotificationsEnabled
-              ? tAccount("enabled")
-              : tAccount("disabled")
+              ? tAuth("enabled")
+              : tAuth("disabled")
           }
         />
         <p>

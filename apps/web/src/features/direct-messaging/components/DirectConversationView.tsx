@@ -120,6 +120,9 @@ interface ConversationToolbarButtonProps {
   onClick?: () => void;
 }
 
+// Keep the toolbar affordances ready for when calling and voice messages are supported.
+const SHOW_UNSUPPORTED_MEDIA_CONTROLS = false;
+
 /**
  * Communication UX Pack 03.8 Part 3/6/12 — a single icon-button shape
  * reused for every Messenger header-toolbar and composer-toolbar action.
@@ -516,18 +519,18 @@ export function DirectConversationView({
 
         {/*
          * Communication UX Pack 03.8 Part 3/12/14 — the Messenger header
-         * toolbar. Call and Video are permanent disabled placeholders (no
-         * WebRTC/meeting session exists in this pack — Collaboration
-         * Sessions remain the supported meeting system). End call only
-         * ever renders while `isCallActive` is true, which today is
-         * never, so it stays hidden rather than shown-and-disabled. Share
+         * toolbar. Calling is not exposed until it is supported. Share
          * is genuinely functional when the other Participant has a public
          * profile to share; otherwise it is a truthful disabled
          * placeholder, never a fake-looking active button.
          */}
         <div className="direct-messaging__toolbar" role="toolbar" aria-label={t("toolbarAria")}>
-          <ConversationToolbarButton icon="/icons/messenger/call.svg" label={t("call")} disabledHint={t("comingSoon")} />
-          <ConversationToolbarButton icon="/icons/messenger/camera.svg" label={t("video")} disabledHint={t("comingSoon")} />
+          {SHOW_UNSUPPORTED_MEDIA_CONTROLS ? (
+            <>
+              <ConversationToolbarButton icon="/icons/messenger/call.svg" label={t("call")} disabledHint={t("comingSoon")} />
+              <ConversationToolbarButton icon="/icons/messenger/camera.svg" label={t("video")} disabledHint={t("comingSoon")} />
+            </>
+          ) : null}
           {isCallActive ? (
             <ConversationToolbarButton
               icon="/icons/messenger/end-call.svg"
@@ -634,11 +637,13 @@ export function DirectConversationView({
               label={t("attachFile")}
               onClick={() => sharedDocumentsPanelRef.current?.openUploadPicker()}
             />
-            <ConversationToolbarButton
-              icon="/icons/messenger/microphone.svg"
-              label={t("voiceMessages")}
-              disabledHint={t("comingSoon")}
-            />
+            {SHOW_UNSUPPORTED_MEDIA_CONTROLS ? (
+              <ConversationToolbarButton
+                icon="/icons/messenger/microphone.svg"
+                label={t("voiceMessages")}
+                disabledHint={t("comingSoon")}
+              />
+            ) : null}
           </div>
           <button type="submit" className="hu-button hu-button--primary" disabled={sending || !draft.trim()}>
             {sending ? t("sending") : t("send")}

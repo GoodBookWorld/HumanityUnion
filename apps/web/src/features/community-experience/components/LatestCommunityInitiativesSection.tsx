@@ -9,7 +9,7 @@ import type { LatestInitiativesPublicProjection } from "@hu/types";
 import { ExperienceBlockShell, LatestInitiativesEvidence } from "../../public-experience";
 
 interface LatestCommunityInitiativesSectionProps {
-  projection: LatestInitiativesPublicProjection;
+  projection: LatestInitiativesPublicProjection | null;
   communityName: string;
 }
 
@@ -18,6 +18,7 @@ export function LatestCommunityInitiativesSection({
   communityName,
 }: LatestCommunityInitiativesSectionProps) {
   const t = useTranslations("publicGeo.community.initiatives");
+  const tStatuses = useTranslations("initiativeExperience.presentationStatuses");
   const brand = useLocalizedBrand();
   const siteName = { siteName: brand.siteName };
 
@@ -28,9 +29,12 @@ export function LatestCommunityInitiativesSection({
       architecturalName={t("architecturalName")}
       stage={t("stage")}
       contextIntroduction={t("contextIntroduction", { communityName, ...siteName })}
-      visitorConclusion={t("visitorConclusion")}
     >
-      <LatestInitiativesEvidence projection={projection} emptyMessage={t("emptyMessage")} />
+      {projection ? (
+        <LatestInitiativesEvidence projection={projection} emptyMessage={t("emptyMessage")} />
+      ) : (
+        <p role="status">{tStatuses("unavailable")}</p>
+      )}
     </ExperienceBlockShell>
   );
 }

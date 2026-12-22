@@ -121,7 +121,7 @@ describe("Pack 08I.1 — Civic Archive public chrome", () => {
     );
 
     assert.match(chrome, /useTranslations\("initiativeExperience\.civicArchivePublic"\)/);
-    assert.match(chrome, /t\("pageTitle"\)/);
+    assert.match(chrome, /t\("pageTitle", \{ siteName \}\)/);
     assert.match(chrome, /t\("pageIntro"\)/);
 
     assert.match(panel, /useTranslations\("initiativeExperience\.civicArchivePublic"\)/);
@@ -131,6 +131,7 @@ describe("Pack 08I.1 — Civic Archive public chrome", () => {
     assert.match(panel, /t\("idleInstruction"\)/);
     assert.match(panel, /t\("noMatch"\)/);
     assert.match(panel, /t\("unavailableTitle"\)/);
+    assert.doesNotMatch(panel, /t\("unavailableBody"\)/);
     assert.match(panel, /t\("adjustSearch"\)/);
     assert.match(panel, /filters\.clearFilters/);
     assert.doesNotMatch(panel, /Civic Archive Results/);

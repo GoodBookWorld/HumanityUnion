@@ -1,5 +1,3 @@
-import type { CommunityExperiencePublicProjections } from "@hu/types";
-
 import {
   loadCommunityExperiencePageData,
   type CommunityExperiencePageData,
@@ -15,7 +13,7 @@ import { RegistrationGatewayWorkspaceSection } from "./RegistrationGatewayWorksp
 
 interface CommunityExperiencePageProps {
   slug: string;
-  projections: CommunityExperiencePublicProjections;
+  projections: CommunityExperiencePageData["projections"];
   catalog: CommunityExperiencePageData["catalog"];
 }
 
@@ -34,15 +32,14 @@ export async function CommunityExperiencePage({
         <div className="community-experience-page__content">
           <CommunityIdentitySection identity={identity} />
           <CommunityStatisticsSection projection={statistics} communityName={identity.name} />
-          <CommunityParticipationPipelineSection
-            projection={pipeline}
-            communityName={identity.name}
-          />
+          {pipeline ? (
+            <CommunityParticipationPipelineSection projection={pipeline} communityName={identity.name} />
+          ) : null}
           <LatestCommunityInitiativesSection
             projection={latestInitiatives}
             communityName={identity.name}
           />
-          <CommunityImpactOverviewSection projection={impactOverview} />
+          {impactOverview ? <CommunityImpactOverviewSection projection={impactOverview} /> : null}
           <FindYourCommunitySection catalog={catalog} currentCommunitySlug={slug} />
           <RegistrationGatewayWorkspaceSection communityName={identity.name} />
         </div>

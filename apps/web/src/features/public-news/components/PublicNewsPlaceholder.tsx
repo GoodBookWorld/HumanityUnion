@@ -66,9 +66,6 @@ export function PublicNewsPlaceholder({ variant, onRetry, message }: PublicNewsP
       <MediaSemanticNode as="h3" owner="UI_DICTIONARY" result="LOCALIZED_DICTIONARY">
         {t("emptyTitle")}
       </MediaSemanticNode>
-      <MediaSemanticNode as="p" owner="UI_DICTIONARY" result="LOCALIZED_DICTIONARY">
-        {t("emptyBody")}
-      </MediaSemanticNode>
     </div>
   );
 }

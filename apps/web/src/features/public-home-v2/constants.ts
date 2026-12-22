@@ -106,8 +106,6 @@ export const PUBLIC_HOME_LATEST_PUBLIC_IMPACT = {
   intro: "Documented outcomes, implementation progress, and measurable civic results.",
 } as const;
 
-export const HOME_INITIATIVE_PLACEHOLDER_MAX = 2;
-export const HOME_PUBLIC_IMPACT_PLACEHOLDER_MAX = 3;
 export const HOME_KNOWLEDGE_COLLECTION_MAX = 12;
 
 export const PUBLIC_HOME_KNOWLEDGE_MUTED_TONES = [

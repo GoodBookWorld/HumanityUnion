@@ -57,7 +57,7 @@ export class PublicProjectionEngine {
 
   async loadCommunityExperiencePageData(slug: string): Promise<CommunityExperiencePageData | null> {
     const [projections, catalog] = await Promise.all([
-      this.provider.getCommunityExperienceProjections(slug),
+      this.getCommunityExperienceProjections(slug),
       this.provider.getCommunityCatalog(),
     ]);
 
@@ -73,7 +73,18 @@ export class PublicProjectionEngine {
   }
 
   async getCommunityExperienceProjections(slug: string) {
-    return this.provider.getCommunityExperienceProjections(slug);
+    const projections = await this.provider.getCommunityExperienceProjections(slug);
+    if (!projections) return null;
+
+    // The geographic shell can be static; activity evidence must come from a live projection.
+    const { identity, statistics, pipeline, latestInitiatives, impactOverview } = projections;
+    return {
+      identity,
+      statistics: statistics?.source === "projection" ? statistics : null,
+      pipeline: pipeline?.source === "projection" ? pipeline : null,
+      latestInitiatives: latestInitiatives?.source === "projection" ? latestInitiatives : null,
+      impactOverview: impactOverview?.source === "projection" ? impactOverview : null,
+    };
   }
 
   async loadCountryExperiencePageData(

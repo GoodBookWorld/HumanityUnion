@@ -110,7 +110,6 @@ export function CivicArchiveResultsPanel({
         {status === "error" ? (
           <div className="civic-archive-page__results-state" role="alert">
             <h3>{t("unavailableTitle")}</h3>
-            <p>{t("unavailableBody")}</p>
             <button
               type="button"
               className="hu-button hu-button--secondary"

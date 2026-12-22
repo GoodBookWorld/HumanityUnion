@@ -1,6 +1,5 @@
 import type {
   CommunityCatalogPublicProjection,
-  CommunityExperiencePublicProjections,
   CountryExperiencePublicProjections,
   LatestInitiativesPublicProjection,
   ParticipationPipelinePublicProjection,
@@ -8,7 +7,11 @@ import type {
   RegionExperiencePublicProjections,
 } from "@hu/types";
 
-import type { PublicProjectionProviderMode, PublicProjectionScopeRef } from "./types";
+import type {
+  CommunityExperienceProjections,
+  PublicProjectionProviderMode,
+  PublicProjectionScopeRef,
+} from "./types";
 
 /**
  * Capability 02 integration boundary for Public Experience projection retrieval.
@@ -32,7 +35,7 @@ export interface PublicProjectionProvider {
 
   getCommunityExperienceProjections(
     slug: string,
-  ): Promise<CommunityExperiencePublicProjections | null>;
+  ): Promise<CommunityExperienceProjections | null>;
 
   getCommunityCatalog(): Promise<CommunityCatalogPublicProjection>;
 

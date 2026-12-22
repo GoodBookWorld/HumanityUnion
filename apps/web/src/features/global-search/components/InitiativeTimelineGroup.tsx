@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
 
 import type { CivicSearchResult, InitiativeLifecycleSearchGroup } from "@hu/types";
 
 import { InitiativeImage } from "../../initiatives/components/InitiativeImage";
+import { resolvePublicLifecycleStatusLabel } from "../../language/public-record-code-label";
+import { formatInitiativeExperienceDate } from "../../public-initiative-experience/initiative-experience-i18n";
 import { entityTypeLabel } from "../api";
 import {
   persistInitiativeExpandedStageIds,
@@ -18,14 +20,6 @@ import "./initiative-timeline-group.css";
 type StageVisualState = "completed" | "active" | "upcoming" | "unavailable";
 
 type SearchTranslate = ReturnType<typeof useTranslations<"search">>;
-
-function formatDate(value: string): string {
-  return new Date(value).toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
-}
 
 function resultLinkLabel(entityType: CivicSearchResult["entityType"], t: SearchTranslate): string {
   return entityType === "initiative" ? t("viewInitiative") : t("viewPublicPage");
@@ -90,6 +84,9 @@ function StageRecordPreview({
   matched: boolean;
   t: SearchTranslate;
 }) {
+  const tExperience = useTranslations("initiativeExperience");
+  const locale = useLocale();
+
   return (
     <article className="initiative-timeline-group__record">
       <h5 className="initiative-timeline-group__record-title">{result.title}</h5>
@@ -99,7 +96,10 @@ function StageRecordPreview({
         </p>
       ) : null}
       <p className="initiative-timeline-group__record-meta">
-        {result.status} · {t("updated", { date: formatDate(result.updatedAt) })}
+        {[
+          resolvePublicLifecycleStatusLabel(tExperience, result.status),
+          t("updated", { date: formatInitiativeExperienceDate(locale, result.updatedAt, { month: "long" }) }),
+        ].filter(Boolean).join(" · ")}
       </p>
       {result.summary ? (
         <p className="initiative-timeline-group__record-summary">{result.summary}</p>
@@ -118,6 +118,8 @@ interface InitiativeTimelineGroupProps {
 
 export function InitiativeTimelineGroup({ group, locationLabel }: InitiativeTimelineGroupProps) {
   const t = useTranslations("search");
+  const tExperience = useTranslations("initiativeExperience");
+  const locale = useLocale();
   const stageIds = useMemo(() => group.stages.map((stage) => stage.stageId), [group.stages]);
   const stageStates = useMemo(() => resolveStageStates(group.stages), [group.stages]);
   const [expandedStageIds, setExpandedStageIds] = useState<Set<string>>(() =>
@@ -172,8 +174,11 @@ export function InitiativeTimelineGroup({ group, locationLabel }: InitiativeTime
             <p className="initiative-timeline-group__activity-area">{group.activityArea}</p>
           ) : null}
           <p className="initiative-timeline-group__meta">
-            {locationLabel} · {group.status} ·{" "}
-            {t("updated", { date: formatDate(group.latestActivityAt) })}
+            {[
+              locationLabel,
+              resolvePublicLifecycleStatusLabel(tExperience, group.status),
+              t("updated", { date: formatInitiativeExperienceDate(locale, group.latestActivityAt, { month: "long" }) }),
+            ].filter(Boolean).join(" · ")}
           </p>
           {initiativeRecord ? (
             <Link

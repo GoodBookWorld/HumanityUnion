@@ -8,7 +8,7 @@ import { useLocalizedBrand } from "../../brand-localization/useLocalizedBrand";
 import { ExperienceBlockShell, ParticipationStatisticsEvidence } from "../../public-experience";
 
 interface CommunityStatisticsSectionProps {
-  projection: ParticipationPublicStatisticsProjection;
+  projection: ParticipationPublicStatisticsProjection | null;
   communityName: string;
 }
 
@@ -17,6 +17,7 @@ export function CommunityStatisticsSection({
   communityName,
 }: CommunityStatisticsSectionProps) {
   const t = useTranslations("publicStatistics.community");
+  const tStatistics = useTranslations("membershipPublic.statistics");
   const brand = useLocalizedBrand();
   const siteName = { siteName: brand.siteName };
 
@@ -27,12 +28,18 @@ export function CommunityStatisticsSection({
       architecturalName={t("architecturalName")}
       stage={t("stage")}
       contextIntroduction={t("contextIntroduction", { communityName, ...siteName })}
-      visitorConclusion={t("visitorConclusion")}
+      visitorConclusion={projection ? t("visitorConclusion") : undefined}
     >
-      <ParticipationStatisticsEvidence projection={projection} />
-      <p className="community-statistics__public-note" role="note">
-        {t("publicNote")}
-      </p>
+      {projection ? (
+        <>
+          <ParticipationStatisticsEvidence projection={projection} />
+          <p className="community-statistics__public-note" role="note">
+            {t("publicNote")}
+          </p>
+        </>
+      ) : (
+        <p role="status">{tStatistics("unavailable")}</p>
+      )}
     </ExperienceBlockShell>
   );
 }

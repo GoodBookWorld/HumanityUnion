@@ -1,19 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 
 import type { CivicSearchResult } from "@hu/types";
 
 import { Badge, Button, Card } from "../../../design-system";
 import { HuxDiscoverySection } from "../../horizontal-experience";
-
-import { HOME_PUBLIC_IMPACT_PLACEHOLDER_MAX } from "../constants";
+import { resolvePublicLifecycleStatusLabel } from "../../language/public-record-code-label";
 import { fetchLatestPublicImpactRecords } from "../api";
-
-type PublicImpactCollectionItem =
-  | { kind: "record"; result: CivicSearchResult }
-  | { kind: "placeholder"; slotNumber: number };
 
 function formatGeography(
   result: CivicSearchResult,
@@ -25,6 +20,8 @@ function formatGeography(
 
 function PublicImpactCarouselCard({ result }: { result: CivicSearchResult }) {
   const t = useTranslations("publicHome");
+  const tExperience = useTranslations("initiativeExperience");
+  const statusLabel = resolvePublicLifecycleStatusLabel(tExperience, result.status);
 
   return (
     <Card className="public-home-v2__record-card">
@@ -33,7 +30,7 @@ function PublicImpactCarouselCard({ result }: { result: CivicSearchResult }) {
       <p className="public-home-v2__record-meta">
         {formatGeography(result, t("latestPublicImpact.geographyUnspecified"))}
       </p>
-      <Badge status={result.status} />
+      {statusLabel ? <Badge status={result.status} label={statusLabel} /> : null}
       <Button href={result.publicUrl} variant="secondary">
         {t("latestPublicImpact.explore")}
       </Button>
@@ -41,52 +38,20 @@ function PublicImpactCarouselCard({ result }: { result: CivicSearchResult }) {
   );
 }
 
-function PublicImpactPlaceholderCard({ slotNumber }: { slotNumber: number }) {
-  const t = useTranslations("publicHome");
-
-  return (
-    <Card
-      className="public-home-v2__record-card public-home-v2__record-card--placeholder"
-      aria-label={t("latestPublicImpact.placeholderAria", { slotNumber })}
-    >
-      <h3>{t("latestPublicImpact.placeholderTitle")}</h3>
-      <p>{t("latestPublicImpact.placeholderBody")}</p>
-    </Card>
-  );
-}
-
 export function PublicHomeLatestPublicImpactSection() {
   const t = useTranslations("publicHome");
-  const [items, setItems] = useState<CivicSearchResult[]>([]);
-  const [loading, setLoading] = useState(true);
+  const tStatuses = useTranslations("initiativeExperience.presentationStatuses");
+  const [items, setItems] = useState<CivicSearchResult[] | null>();
 
   useEffect(() => {
     void fetchLatestPublicImpactRecords(10)
       .then(setItems)
-      .catch(() => setItems([]))
-      .finally(() => setLoading(false));
+      .catch(() => setItems(null));
   }, []);
 
-  const collectionItems = useMemo<PublicImpactCollectionItem[]>(() => {
-    if (items.length > 0) {
-      return items.map((result) => ({ kind: "record" as const, result }));
-    }
-
-    return Array.from({ length: HOME_PUBLIC_IMPACT_PLACEHOLDER_MAX }, (_, index) => ({
-      kind: "placeholder" as const,
-      slotNumber: index + 1,
-    }));
-  }, [items]);
-
-  if (loading) {
-    return (
-      <section className="public-home-v2__section" aria-labelledby="public-home-impact-heading">
-        <p className="public-home-v2__loading" role="status">
-          {t("latestPublicImpact.loading")}
-        </p>
-      </section>
-    );
-  }
+  const emptyMessage = items === undefined
+    ? t("latestPublicImpact.loading")
+    : items === null ? tStatuses("unavailable") : t("latestPublicImpact.placeholderBody");
 
   return (
     <HuxDiscoverySection
@@ -95,19 +60,14 @@ export function PublicHomeLatestPublicImpactSection() {
       title={t("latestPublicImpact.title")}
       description={t("latestPublicImpact.intro")}
       label={t("latestPublicImpact.ariaLabel")}
-      items={collectionItems}
-      getItemKey={(item, index) =>
-        item.kind === "record"
-          ? item.result.entityId
-          : `impact-placeholder-${item.slotNumber}-${index}`
+      items={items ?? []}
+      emptyState={
+        <p className="public-home-v2__loading" role="status">
+          {emptyMessage}
+        </p>
       }
-      renderItem={(item) =>
-        item.kind === "record" ? (
-          <PublicImpactCarouselCard result={item.result} />
-        ) : (
-          <PublicImpactPlaceholderCard slotNumber={item.slotNumber} />
-        )
-      }
+      getItemKey={(result) => result.entityId}
+      renderItem={(result) => <PublicImpactCarouselCard result={result} />}
     />
   );
 }

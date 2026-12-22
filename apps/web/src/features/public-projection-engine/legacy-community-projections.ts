@@ -1,9 +1,7 @@
-import type {
-  CommunityCatalogPublicProjection,
-  CommunityExperiencePublicProjections,
-} from "@hu/types";
+import type { CommunityCatalogPublicProjection } from "@hu/types";
 
 import { publicProjectionEngine } from "./public-projection-engine";
+import type { CommunityExperienceProjections } from "./types";
 
 export async function getCommunityCatalogPublicProjection(): Promise<CommunityCatalogPublicProjection> {
   return publicProjectionEngine.getCommunityCatalog();
@@ -11,6 +9,6 @@ export async function getCommunityCatalogPublicProjection(): Promise<CommunityCa
 
 export async function getCommunityExperiencePublicProjections(
   slug: string,
-): Promise<CommunityExperiencePublicProjections | null> {
+): Promise<CommunityExperienceProjections | null> {
   return publicProjectionEngine.getCommunityExperienceProjections(slug);
 }

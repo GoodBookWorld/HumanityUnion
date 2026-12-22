@@ -38,7 +38,15 @@ export interface RegionExperiencePageData {
 }
 
 /** Page bundle returned to Community Experience. */
+export interface CommunityExperienceProjections {
+  identity: CommunityExperiencePublicProjections["identity"];
+  statistics: ParticipationPublicStatisticsProjection | null;
+  pipeline: ParticipationPipelinePublicProjection | null;
+  latestInitiatives: LatestInitiativesPublicProjection | null;
+  impactOverview: CommunityExperiencePublicProjections["impactOverview"] | null;
+}
+
 export interface CommunityExperiencePageData {
-  projections: CommunityExperiencePublicProjections;
+  projections: CommunityExperienceProjections;
   catalog: CommunityCatalogPublicProjection;
 }

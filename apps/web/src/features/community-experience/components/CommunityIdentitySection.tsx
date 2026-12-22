@@ -84,11 +84,6 @@ export function CommunityIdentitySection({ identity }: CommunityIdentitySectionP
           ) : null}
           <Link href="/">{t("shared.returnToWorldSquare")}</Link>
         </p>
-        {identity.source === "bootstrap" ? (
-          <p className="community-identity__source" role="note">
-            {t("shared.bootstrapSource")}
-          </p>
-        ) : null}
       </div>
     </ExperienceBlockShell>
   );

@@ -11,7 +11,7 @@ import { getRegionByIsoCode } from "@hu/geography";
 
 import { apiRequestOptional } from "../../../lib/api-client";
 import type { PublicProjectionProvider } from "../provider";
-import type { PublicProjectionScopeRef } from "../types";
+import type { CommunityExperienceProjections, PublicProjectionScopeRef } from "../types";
 import { applyLiveCommunityLatestInitiatives } from "./apply-live-community-latest-initiatives";
 import {
   BOOTSTRAP_COMMUNITY_CATALOG,
@@ -36,28 +36,20 @@ function getBootstrapCommunityExperienceShell(
 
 /**
  * Capability 02 live projection provider.
- * Community latest initiatives are API-backed; other scopes/blocks defer to bootstrap shell or null.
+ * Community latest initiatives are API-backed; the community shell supplies geography only.
  */
 export class ApiPublicProjectionProvider implements PublicProjectionProvider {
   readonly mode = "api" as const;
 
   async getParticipationStatistics(
-    scopeRef: PublicProjectionScopeRef,
+    _scopeRef: PublicProjectionScopeRef,
   ): Promise<ParticipationPublicStatisticsProjection | null> {
-    if (scopeRef.scope === "community" && scopeRef.scopeKey) {
-      return getBootstrapCommunityExperienceShell(scopeRef.scopeKey)?.statistics ?? null;
-    }
-
     return null;
   }
 
   async getParticipationPipeline(
-    scopeRef: PublicProjectionScopeRef,
+    _scopeRef: PublicProjectionScopeRef,
   ): Promise<ParticipationPipelinePublicProjection | null> {
-    if (scopeRef.scope === "community" && scopeRef.scopeKey) {
-      return getBootstrapCommunityExperienceShell(scopeRef.scopeKey)?.pipeline ?? null;
-    }
-
     return null;
   }
 
@@ -73,7 +65,7 @@ export class ApiPublicProjectionProvider implements PublicProjectionProvider {
 
   async getCommunityExperienceProjections(
     slug: string,
-  ): Promise<CommunityExperiencePublicProjections | null> {
+  ): Promise<CommunityExperienceProjections | null> {
     const experienceShell = getBootstrapCommunityExperienceShell(slug);
 
     if (!experienceShell) {

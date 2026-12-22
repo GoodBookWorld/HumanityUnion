@@ -9,7 +9,8 @@ import type {
 } from "@hu/types";
 
 import type { PublicProjectionProvider } from "../provider";
-import type { PublicProjectionScopeRef } from "../types";
+import type { CommunityExperienceProjections, PublicProjectionScopeRef } from "../types";
+import { applyLiveCommunityLatestInitiatives } from "./apply-live-community-latest-initiatives";
 import {
   BOOTSTRAP_COMMUNITY_CATALOG,
   BOOTSTRAP_COMMUNITY_PROJECTIONS_BY_SLUG,
@@ -17,7 +18,6 @@ import {
   isBootstrapCommunitySlug,
 } from "./bootstrap/communities";
 import { fetchCommunityLatestInitiativesProjection } from "./live-community-latest-initiatives";
-import { mergeCommunityLatestInitiatives } from "./merge-community-latest-initiatives";
 import {
   BOOTSTRAP_COUNTRY_PROJECTIONS_BY_SLUG,
   BOOTSTRAP_COUNTRY_SLUGS,
@@ -146,7 +146,7 @@ export class BootstrapPublicProjectionProvider implements PublicProjectionProvid
 
   async getCommunityExperienceProjections(
     slug: string,
-  ): Promise<CommunityExperiencePublicProjections | null> {
+  ): Promise<CommunityExperienceProjections | null> {
     const bootstrapProjections = getCommunityProjections(slug);
 
     if (!bootstrapProjections) {
@@ -155,7 +155,7 @@ export class BootstrapPublicProjectionProvider implements PublicProjectionProvid
 
     const liveLatestInitiatives = await fetchCommunityLatestInitiativesProjection(slug);
 
-    return mergeCommunityLatestInitiatives(bootstrapProjections, liveLatestInitiatives);
+    return applyLiveCommunityLatestInitiatives(bootstrapProjections, liveLatestInitiatives);
   }
 
   async getCommunityCatalog(): Promise<CommunityCatalogPublicProjection> {

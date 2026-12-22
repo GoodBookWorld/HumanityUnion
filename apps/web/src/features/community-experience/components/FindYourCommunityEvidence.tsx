@@ -95,10 +95,12 @@ export function FindYourCommunityEvidence({
                       {community.regionLabel}, {community.countryLabel}
                     </dd>
                   </div>
-                  <div>
-                    <dt>{t("shared.publicInitiatives")}</dt>
-                    <dd>{community.initiativeCount}</dd>
-                  </div>
+                  {catalog.source === "projection" ? (
+                    <div>
+                      <dt>{t("shared.publicInitiatives")}</dt>
+                      <dd>{community.initiativeCount}</dd>
+                    </div>
+                  ) : null}
                 </dl>
                 {community.slug !== currentCommunitySlug ? (
                   <p className="find-your-community__result-link">
@@ -115,11 +117,6 @@ export function FindYourCommunityEvidence({
         </p>
       )}
 
-      {catalog.source === "bootstrap" ? (
-        <p className="find-your-community__source" role="note">
-          {t("shared.bootstrapCommunitiesObserve", { count: availableCommunities.length })}
-        </p>
-      ) : null}
     </div>
   );
 }

@@ -35,12 +35,6 @@ export function CommunityImpactOverviewSection({
       <div className="community-impact-overview">
         <p className="community-impact-overview__scope">
           {t("community.impact.observableOutcomes", { scope: projection.scopeLabel })}
-          {projection.source === "bootstrap" ? (
-            <span className="community-impact-overview__source">
-              {" "}
-              · {t("shared.bootstrapSource")}
-            </span>
-          ) : null}
         </p>
 
         <p className="community-impact-overview__observable-note" role="note">
@@ -69,18 +63,6 @@ export function CommunityImpactOverviewSection({
                   <>
                     {" "}
                     · <Link href={signal.verificationHref}>{t("community.impact.verifyRecord")}</Link>
-                  </>
-                ) : signal.verificationRouteStatus === "unavailable" ? (
-                  <>
-                    {" "}
-                    ·{" "}
-                    <span
-                      className="community-impact-overview__verification-placeholder"
-                      aria-disabled="true"
-                      title={t("community.impact.verifyComingSoonTitle")}
-                    >
-                      {t("community.impact.verifyComingSoon")}
-                    </span>
                   </>
                 ) : null}
               </dd>

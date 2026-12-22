@@ -3,27 +3,21 @@ import type {
   LatestInitiativesPublicProjection,
 } from "@hu/types";
 
+import type { CommunityExperienceProjections } from "../types";
+
 /**
- * Applies live Capability 02 latest-initiatives projection for API provider mode.
- * Does not merge bootstrap demonstration initiative cards.
+ * The API currently supplies latest initiatives, not community statistics,
+ * pipeline, or impact. Keep the geographic identity without its demo evidence.
  */
 export function applyLiveCommunityLatestInitiatives(
   experienceProjections: CommunityExperiencePublicProjections,
   liveProjection: LatestInitiativesPublicProjection | null,
-): CommunityExperiencePublicProjections {
-  const initiatives = (liveProjection?.initiatives ?? []).map((card, index) => ({
-    ...card,
-    recencyOrder: index,
-  }));
-
+): CommunityExperienceProjections {
   return {
-    ...experienceProjections,
-    latestInitiatives: {
-      scope: "community",
-      scopeLabel: experienceProjections.latestInitiatives.scopeLabel,
-      source: "projection",
-      generatedAt: liveProjection?.generatedAt ?? new Date().toISOString(),
-      initiatives,
-    },
+    identity: experienceProjections.identity,
+    statistics: null,
+    pipeline: null,
+    impactOverview: null,
+    latestInitiatives: liveProjection?.source === "projection" ? liveProjection : null,
   };
 }

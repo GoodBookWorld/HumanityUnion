@@ -57,3 +57,31 @@ export function publicRecordCodeLabel(
   const key = PUBLIC_RECORD_CODE_LABELS[code];
   return key ? translate(key) : code;
 }
+
+/** Strict status display for search and activity cards. Unknown codes stay in the data only. */
+export function resolvePublicLifecycleStatusLabel(
+  t: { (key: string): string; has(key: string): boolean },
+  status: string,
+): string | undefined {
+  const code = status.trim();
+  if (!code) return undefined;
+
+  const normalized = code.toLowerCase();
+  const sharedStatusKey = ["opened", "closed", "cancelled", "verified", "active", "withdrawn", "scheduled"]
+    .includes(normalized)
+    ? PUBLIC_RECORD_CODE_LABELS[normalized === "scheduled" ? "Scheduled" : normalized]
+    : undefined;
+  const keys = [
+    code === code.toUpperCase() ? `publicChoice.statuses.${code}` : undefined,
+    sharedStatusKey,
+    `phases.${normalized}`,
+    `statuses.${normalized}`,
+    `states.${normalized}`,
+    `presentationStatuses.${normalized}`,
+  ];
+  const key = keys.find((candidate) => candidate !== undefined && t.has(candidate));
+  if (!key) return undefined;
+
+  const label = t(key).trim();
+  return label && label !== key && label !== `initiativeExperience.${key}` ? label : undefined;
+}

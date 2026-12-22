@@ -31,15 +31,13 @@ export function CommunityIdentityVisual({
   }
 
   return (
-    <figure className="community-identity__visual community-identity__visual--placeholder">
+    <figure className="community-identity__visual community-identity__visual--placeholder" aria-hidden="true">
       <div
         className="community-identity__visual-frame"
-        aria-hidden="true"
         data-activity-area={activityArea}
       >
         <span className="community-identity__visual-initials">{visual.initials}</span>
       </div>
-      <figcaption className="community-identity__visual-caption">{visual.caption}</figcaption>
     </figure>
   );
 }
