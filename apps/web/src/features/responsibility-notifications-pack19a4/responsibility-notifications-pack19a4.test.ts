@@ -17,7 +17,7 @@ describe("Pack 19A.4 — notification-first Accept/Decline UX", () => {
     assert.match(actions, /commitmentId/);
     assert.match(actions, /acceptInitiativeImplementationCommitment/);
     assert.match(actions, /declineInitiativeImplementationCommitment/);
-    assert.match(actions, /Accept responsibility\?/);
+    assert.match(actions, /t\("proposalActions\.acceptTitle"\)/);
     assert.match(actions, /ConfirmDialog/);
     assert.doesNotMatch(actions, /acceptedAt:\s*["'`]/);
   });

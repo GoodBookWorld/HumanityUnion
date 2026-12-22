@@ -20,6 +20,7 @@ import {
 import {
   InitiativeDecisionVoteConcurrencyConflictError,
   InitiativeDecisionVoteEventInvariantConflictError,
+  InitiativeDecisionVoteRejection,
 } from "./initiative-decision-vote.errors.js";
 import { buildInitiativeDecisionVoteHistoryIdForVoter } from "./persistence/initiative-decision-vote-history.mongo-document.js";
 import {
@@ -411,7 +412,7 @@ export async function mutateCandidateBallot(
         );
         if (transition.kind === "unchanged") {
           if (ballotMode === "SELECT_ONE_CANDIDATE" && mutation.kind === "recall") {
-            throw new Error("No vote to recall.");
+            throw new InitiativeDecisionVoteRejection("VOTE_NOT_RECORDED", 409, "No vote to recall.");
           }
           return existing ? projectCurrentCandidateBallot(toVoteResponse(existing), ballotMode) : null;
         }

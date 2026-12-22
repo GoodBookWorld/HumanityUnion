@@ -1,7 +1,12 @@
 import { Router, type Request, type Response } from "express";
 
-import { createSuccessResponse } from "../../shared/http-response.js";
+import {
+  createFailureResponse,
+  createSuccessResponse,
+  sendUnexpectedRequestError,
+} from "../../shared/http-response.js";
 import { ordinaryPublicNoStore } from "../../shared/ordinary-public-no-store.js";
+import { AuthenticationRequiredError, AuthPersistenceUnavailableError } from "../auth/auth.errors.js";
 import { authenticatedWorkspaceWriteMiddleware } from "../auth/auth-workspace-gate.js";
 import { optionalAuthenticationMiddleware } from "../auth/auth.middleware.js";
 import { resolveRequestIdentity } from "../initiatives/identity/resolve-request-identity.js";
@@ -9,6 +14,7 @@ import { getInitiativeById } from "../initiatives/initiative.store.js";
 import { canExposePublicInitiativeProjection } from "../initiatives/public-initiative.projection.js";
 import {
   PublicChoiceInformationPageUrlError,
+  PublicChoiceParticipantCandidateError,
   createPublicChoiceCandidateForInitiative,
   deletePublicChoiceCandidateForInitiative,
   listPublicChoiceCandidatesForInitiative,
@@ -20,14 +26,30 @@ export const publicChoiceCandidateRouter = Router();
 /** Fix 06 — Visitor-safe public roster (same service as authenticated list). */
 export const publicChoiceCandidatesByInitiativeRouter = Router();
 
-function createFailureResponse(message: string, meta: Record<string, unknown> = {}) {
-  return {
-    success: false,
-    data: null,
-    meta,
-    links: {},
-    message,
-  };
+function sendCandidateFailure(
+  res: Response,
+  error: unknown,
+  action: "list" | "create" | "update" | "delete",
+): void {
+  if (
+    error instanceof PublicChoiceParticipantCandidateError ||
+    error instanceof PublicChoiceInformationPageUrlError
+  ) {
+    res.status(error.status).json(createFailureResponse(error.message, { code: error.code }));
+    return;
+  }
+  if (error instanceof AuthenticationRequiredError) {
+    res.status(403).json(createFailureResponse("Authentication required.", {
+      code: "AUTHENTICATION_REQUIRED",
+    }));
+    return;
+  }
+  sendUnexpectedRequestError(
+    res,
+    error,
+    `public_choice_candidate.${action}`,
+    error instanceof AuthPersistenceUnavailableError ? 503 : 500,
+  );
 }
 
 function getParam(value: string | string[] | undefined): string {
@@ -39,8 +61,7 @@ async function handleListCandidates(req: Request, res: Response): Promise<void> 
     const initiativeId = getParam(req.params.initiativeId);
     const initiative = getInitiativeById(initiativeId);
     if (!initiative || !canExposePublicInitiativeProjection(initiative)) {
-      res.status(404).json(createFailureResponse("Initiative not found."));
-      return;
+      throw new PublicChoiceParticipantCandidateError("initiativeNotFound");
     }
     let viewerIdentity = null;
     try {
@@ -56,9 +77,7 @@ async function handleListCandidates(req: Request, res: Response): Promise<void> 
     );
     res.json(createSuccessResponse({ candidates }, "Candidates loaded."));
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Candidates request failed.";
-    const status = message.includes("not found") ? 404 : 400;
-    res.status(status).json(createFailureResponse(message));
+    sendCandidateFailure(res, error, "list");
   }
 }
 
@@ -95,19 +114,7 @@ publicChoiceCandidateRouter.post(
       );
       res.status(201).json(createSuccessResponse(candidate, "Candidate created."));
     } catch (error) {
-      if (error instanceof PublicChoiceInformationPageUrlError) {
-        res.status(error.status).json(createFailureResponse(error.message, { code: error.code }));
-        return;
-      }
-      const message = error instanceof Error ? error.message : "Create candidate failed.";
-      const status = message.includes("not found")
-        ? 404
-        : message.includes("maximum of 20")
-          ? 409
-          : message.includes("access") || message.includes("Authentication")
-            ? 403
-            : 400;
-      res.status(status).json(createFailureResponse(message));
+      sendCandidateFailure(res, error, "create");
     }
   },
 );
@@ -141,20 +148,7 @@ publicChoiceCandidateRouter.patch(
       );
       res.json(createSuccessResponse(candidate, "Candidate updated."));
     } catch (error) {
-      if (error instanceof PublicChoiceInformationPageUrlError) {
-        res.status(error.status).json(createFailureResponse(error.message, { code: error.code }));
-        return;
-      }
-      const message = error instanceof Error ? error.message : "Update candidate failed.";
-      const status =
-        message.includes("not found")
-          ? 404
-          : message.includes("blocked by an administrator") ||
-              message.includes("access") ||
-              message.includes("Authentication")
-            ? 403
-            : 400;
-      res.status(status).json(createFailureResponse(message));
+      sendCandidateFailure(res, error, "update");
     }
   },
 );
@@ -172,19 +166,7 @@ publicChoiceCandidateRouter.delete(
       );
       res.json(createSuccessResponse({ deleted: true }, "Candidate deleted."));
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Delete candidate failed.";
-      const status =
-        message.includes("not found")
-          ? 404
-          : message.includes("cannot be deleted after voting") ||
-              message.includes("already has votes")
-            ? 409
-            : message.includes("blocked by an administrator") ||
-                message.includes("access") ||
-                message.includes("Authentication")
-              ? 403
-              : 400;
-      res.status(status).json(createFailureResponse(message));
+      sendCandidateFailure(res, error, "delete");
     }
   },
 );

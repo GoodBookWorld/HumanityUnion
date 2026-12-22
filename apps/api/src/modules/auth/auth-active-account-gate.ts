@@ -1,6 +1,8 @@
 import type { NextFunction, Request, Response } from "express";
 
+import { sendUnexpectedRequestError } from "../../shared/http-response.js";
 import { findAuthUserById } from "./auth-user.repository.js";
+import { AuthPersistenceUnavailableError } from "./auth.errors.js";
 import type { AuthUserRecord } from "./auth-user.types.js";
 import { isAccountDeletionConfirmPath, isAccountDeletionSignInBlocked } from "../account-deletion/account-deletion.state.js";
 
@@ -50,7 +52,7 @@ function sendAccountSuspended(res: Response): void {
   res.status(403).json({
     success: false,
     data: null,
-    meta: {},
+    meta: { code: "ACCOUNT_ACCESS_SUSPENDED" },
     links: {},
     message: ACCOUNT_ACCESS_SUSPENDED_MESSAGE,
   });
@@ -92,8 +94,15 @@ export async function requireActiveAccountForMutationsMiddleware(
     return;
   }
 
+  let user: AuthUserRecord | null;
+  try {
+    user = await loadAuthUserForActiveGate(req.auth.id);
+  } catch (error) {
+    sendUnexpectedRequestError(res, error, "auth.active_account_gate", error instanceof AuthPersistenceUnavailableError ? 503 : 500);
+    return;
+  }
+
   if (!isMutatingHttpMethod(req.method)) {
-    const user = await loadAuthUserForActiveGate(req.auth.id);
     const phase = user?.accountDeletion?.phase;
     if (user && isAccountDeletionSignInBlocked(user.accountDeletion) && (phase === "pending" || phase === "finalized")) {
       sendAccountDeletionBlocked(res, phase);
@@ -102,8 +111,6 @@ export async function requireActiveAccountForMutationsMiddleware(
     next();
     return;
   }
-
-  const user = await loadAuthUserForActiveGate(req.auth.id);
 
   if (!user || user.status !== "active") {
     sendAccountSuspended(res);

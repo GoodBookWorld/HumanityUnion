@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import type { InitiativeImplementationCommitmentProposalStatus } from "@hu/types";
 
 import { ConfirmDialog } from "../../../design-system";
+import { resolveParticipantErrorMessage } from "../../../lib/participant-error-message";
 import { getPublicInitiativeImplementationCommitment } from "../../initiative-implementation-commitment/api";
 import {
   acceptInitiativeImplementationCommitment,
@@ -36,6 +37,7 @@ export function ImplementationCommitmentProposalActions({
   onResolved,
 }: ImplementationCommitmentProposalActionsProps) {
   const t = useTranslations("notifications");
+  const tLifecycleState = useTranslations("initiativeExperience.states");
   const [resolution, setResolution] = useState<ProposalActionResolution>("pending");
   const [proposalStatus, setProposalStatus] = useState<
     InitiativeImplementationCommitmentProposalStatus | null | undefined
@@ -127,16 +129,22 @@ export function ImplementationCommitmentProposalActions({
         );
         onResolved?.("declined");
       }
-
-      setConfirmMode(null);
-      await reconcile();
-    } catch (err) {
-      const message =
-        err instanceof Error ? err.message : t("proposalActions.requestFailed");
-      setError(message);
-      await reconcile().catch(() => undefined);
-      setConfirmMode(null);
+    } catch (error) {
+      const unavailable = tLifecycleState("unavailable");
+      setError(resolveParticipantErrorMessage(error, t("proposalActions.requestFailed"), {
+        byCode: {
+          AUTHENTICATION_REQUIRED: t("signInPrompt"),
+          IMPLEMENTATION_COMMITMENT_NOT_FOUND: unavailable,
+          IMPLEMENTATION_COMMITMENT_FORBIDDEN: unavailable,
+          IMPLEMENTATION_COMMITMENT_PROPOSAL_UNAVAILABLE: unavailable,
+          IMPLEMENTATION_COMMITMENT_TRANSFER_UNAVAILABLE: unavailable,
+          IMPLEMENTATION_COMMITMENT_ALREADY_ACCEPTED: t("proposalActions.accepted"),
+          IMPLEMENTATION_COMMITMENT_ALREADY_DECLINED: t("proposalActions.declined"),
+        },
+      }));
     } finally {
+      setConfirmMode(null);
+      await reconcile().catch(() => undefined);
       setBusy(false);
     }
   }
@@ -153,39 +161,22 @@ export function ImplementationCommitmentProposalActions({
     );
   }
 
-  if (resolution === "accepted") {
-    return (
-      <div className="notifications-page__proposal-actions">
-        <span className="notifications-page__proposal-resolved" role="status">
-          {t("proposalActions.accepted")}
-        </span>
-        {successMessage ? (
-          <span className="notifications-page__proposal-success">{successMessage}</span>
-        ) : null}
-        {relatedLink}
-      </div>
-    );
-  }
-
-  if (resolution === "declined") {
-    return (
-      <div className="notifications-page__proposal-actions">
-        <span className="notifications-page__proposal-resolved" role="status">
-          {t("proposalActions.declined")}
-        </span>
-        {successMessage ? (
-          <span className="notifications-page__proposal-success">{successMessage}</span>
-        ) : null}
-        {relatedLink}
-      </div>
-    );
-  }
+  const resolvedLabel =
+    resolution === "accepted" ? t("proposalActions.accepted") :
+    resolution === "declined" ? t("proposalActions.declined") : null;
+  const errorMessage = error && error !== resolvedLabel ? (
+    <p className="notifications-page__proposal-error" role="alert">{error}</p>
+  ) : null;
 
   if (resolution !== "pending") {
     return (
       <div className="notifications-page__proposal-actions">
+        {errorMessage}
+        {resolvedLabel ? (
+          <span className="notifications-page__proposal-resolved" role="status">{resolvedLabel}</span>
+        ) : null}
         {successMessage ? (
-          <span className="notifications-page__proposal-success" role="status">
+          <span className="notifications-page__proposal-success" role={resolvedLabel ? undefined : "status"}>
             {successMessage}
           </span>
         ) : null}
@@ -196,7 +187,7 @@ export function ImplementationCommitmentProposalActions({
 
   return (
     <div className="notifications-page__proposal-actions">
-      {error ? <p className="notifications-page__proposal-error">{error}</p> : null}
+      {errorMessage}
       {isTransferInvite ? (
         <p className="notifications-page__meta">{t("proposalActions.transferPrompt")}</p>
       ) : null}

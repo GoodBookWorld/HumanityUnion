@@ -14,6 +14,7 @@ import {
   resetInitiativeCommentsForTests,
   type InitiativeCommentAncestryDependencies,
 } from "../../../src/modules/initiative-comments/initiative-comment.service.js";
+import { createInitiativeComment as createMemoryComment } from "../../../src/modules/initiative-comments/initiative-comment.memory.store.js";
 import { isMongoAvailableForTests } from "../../helpers/test-env.js";
 
 const KNOWN_INITIATIVE_ID = "initiative-ancestry-fixture-1";
@@ -55,6 +56,20 @@ describe("Initiative Comment ancestry enforcement (Recovery Task 05)", () => {
 
   afterEach(() => {
     resetInitiativeCommentsForTests();
+  });
+
+  it("uses explicit codes for comment validation and cooldown without altering authored text", () => {
+    const submit = (body: string) => createMemoryComment({
+      initiativeId: KNOWN_INITIATIVE_ID,
+      authorUserId: AUTHOR_USER_ID,
+      body,
+    });
+    assert.throws(() => submit(" "), { code: "COMMENT_REQUIRED", status: 400 });
+    assert.throws(() => submit("This contains <invalid> characters."),
+      { code: "COMMENT_INVALID_CHARACTERS", status: 400 });
+    assert.throws(() => submit("x".repeat(2001)), { code: "COMMENT_TOO_LONG", status: 400 });
+    assert.equal(submit("[QA] Legitimate participant text").body, "[QA] Legitimate participant text");
+    assert.throws(() => submit("Another comment"), { code: "COMMENT_RATE_LIMITED", status: 429 });
   });
 
   describe("ancestry failure paths (no MongoDB required)", () => {

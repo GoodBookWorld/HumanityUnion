@@ -14,6 +14,7 @@ import type {
 import { HuFeedbackMessage } from "../../../design-system";
 import { HumanityAvatar } from "../../../design-system/components/HumanityAvatar";
 import { ApiRequestError } from "../../../lib/api-client";
+import { resolveParticipantErrorMessage } from "../../../lib/participant-error-message";
 import { SharedDocumentsPanel, type SharedDocumentsPanelHandle } from "../../shared-documents/components/SharedDocumentsPanel";
 import {
   fetchDirectConversation,
@@ -21,6 +22,7 @@ import {
   markDirectConversationRead,
   sendDirectMessage,
 } from "../api";
+import { directMessagingWriteErrorMessages } from "../direct-messaging-error-messages";
 import { dispatchDirectMessagesChanged } from "../direct-messaging-events";
 import { dispatchNotificationsChanged } from "../../notifications/notification-events";
 import { formatDirectMessageTimestamp } from "../direct-messaging-format";
@@ -193,6 +195,8 @@ export function DirectConversationView({
   rrpApplicationHref = null,
 }: DirectConversationViewProps) {
   const t = useTranslations("workspace.messagesPage.conversation");
+  const tAuth = useTranslations("auth");
+  const tWorkspace = useTranslations("workspace");
   const tMessaging = useTranslations("participantPublic.messaging");
   const [state, setState] = useState<ViewState>({ phase: "loading" });
   const [detail, setDetail] = useState<DirectConversationDetail | null>(null);
@@ -347,14 +351,13 @@ export function DirectConversationView({
     } catch (error) {
       setState({
         phase: "error",
-        message:
-          error instanceof ApiRequestError
-            ? error.message
-            : t("loadError"),
+        message: resolveParticipantErrorMessage(error, t("loadError"), {
+          byStatus: { 401: tWorkspace("signInRequired") },
+        }),
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- onConversationChanged/onParticipantResolved intentionally not tracked to avoid reload loops.
-  }, [conversationId, t]);
+  }, [conversationId, t, tWorkspace]);
 
   useEffect(() => {
     void loadConversation();
@@ -383,7 +386,7 @@ export function DirectConversationView({
           setMessages((current) => mergeNewMessages(current, latest.messages));
 
           if (newMessages.some((message) => !message.isOwnMessage)) {
-            void markDirectConversationRead(conversationId).then(() => {
+            return markDirectConversationRead(conversationId).then(() => {
               dispatchDirectMessagesChanged();
               dispatchNotificationsChanged();
               onConversationChanged?.();
@@ -454,7 +457,14 @@ export function DirectConversationView({
       onConversationChanged?.();
     } catch (error) {
       setSendError(
-        error instanceof ApiRequestError ? error.message : t("sendError"),
+        resolveParticipantErrorMessage(error, t("sendError"), directMessagingWriteErrorMessages({
+          unavailable: t("sendError"),
+          confirmEmail: tAuth("confirmYourEmail"),
+          signInRequired: tWorkspace("signInRequired"),
+          textRequired: t("placeholder"),
+          invalidCharacters: t("invalidCharacters"),
+          tooLong: t("tooLong", { limit: MAX_MESSAGE_LENGTH }),
+        })),
       );
     } finally {
       setSending(false);

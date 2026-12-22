@@ -1,6 +1,7 @@
 import { Router, type Response } from "express";
 
-import { createSuccessResponse } from "../../shared/http-response.js";
+import { createFailureResponse, createSuccessResponse, sendUnexpectedRequestError } from "../../shared/http-response.js";
+import { AuthPersistenceUnavailableError } from "../auth/auth.errors.js";
 import {
   optionalAuthenticationMiddleware,
   requireJwtAuthenticationMiddleware,
@@ -8,6 +9,10 @@ import {
 import { findAuthUserById } from "../auth/auth-user.repository.js";
 import { getInitiativeById } from "../initiatives/initiative.store.js";
 import { canExposePublicInitiativeProjection } from "../initiatives/public-initiative.projection.js";
+import {
+  LifecycleSafetyNeedsReviewError,
+  LifecycleSafetyRejectedError,
+} from "../lifecycle-safety/lifecycle-safety.errors.js";
 import {
   InitiativeAncestryMissingError,
   InitiativeIdMalformedError,
@@ -19,6 +24,7 @@ import {
   listApprovedInitiativeComments,
   mapCommentsToPublicDiscussionComments,
 } from "./initiative-comment.service.js";
+import { InitiativeCommentRequestError } from "./initiative-comment.errors.js";
 import { setInitiativeCommentReaction } from "../initiative-comment-reactions/initiative-comment-reaction.service.js";
 import { attachCollaborationStateToComments } from "../initiative-discussion-collaboration/initiative-discussion-collaboration.service.js";
 
@@ -28,14 +34,43 @@ function resolveParam(value: string | string[] | undefined): string {
   return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 }
 
-function createFailureResponse(message: string) {
-  return {
-    success: false,
-    data: null,
-    meta: {},
-    links: {},
-    message,
-  };
+function handleCommentError(res: Response, error: unknown, operation: string): void {
+  if (error instanceof InitiativeNotFoundError) {
+    res.status(404).json(createFailureResponse("Initiative not found.", { code: error.code }));
+    return;
+  }
+  if (error instanceof InitiativeAncestryMissingError || error instanceof InitiativeIdMalformedError) {
+    res.status(400).json(createFailureResponse("The requested Initiative is not valid.", { code: error.code }));
+    return;
+  }
+  if (error instanceof InitiativeCommentRequestError) {
+    res.status(error.status).json(createFailureResponse(error.message, { code: error.code }));
+    return;
+  }
+  if (error instanceof LifecycleSafetyRejectedError || error instanceof LifecycleSafetyNeedsReviewError) {
+    res.status(400).json(createFailureResponse("Revise your comment before submitting it.", {
+      code: "COMMENT_CONTENT_NOT_ALLOWED",
+    }));
+    return;
+  }
+  sendUnexpectedRequestError(res, error, operation, error instanceof AuthPersistenceUnavailableError ? 503 : 500);
+}
+
+async function loadCommentActor(res: Response, userId: string, action: "post comments" | "react to comments") {
+  const authUser = await findAuthUserById(userId);
+  if (!authUser || authUser.status !== "active") {
+    res.status(403).json(createFailureResponse(`Your account is restricted and cannot ${action}.`, {
+      code: "ACCOUNT_ACCESS_SUSPENDED",
+    }));
+    return null;
+  }
+  if (authUser.emailVerificationStatus !== "verified") {
+    res.status(403).json(createFailureResponse(`Confirm your email address before ${action === "post comments" ? "posting" : "reacting to"} comments.`, {
+      code: "EMAIL_VERIFICATION_REQUIRED",
+    }));
+    return null;
+  }
+  return authUser;
 }
 
 function resolveInitiativeOr404(initiativeId: string, res: Response) {
@@ -108,22 +143,6 @@ initiativeCommentRouter.post(
       return;
     }
 
-    const authUser = await findAuthUserById(userId);
-
-    if (!authUser || authUser.status !== "active") {
-      res
-        .status(403)
-        .json(createFailureResponse("Your account is restricted and cannot post comments."));
-      return;
-    }
-
-    if (authUser.emailVerificationStatus !== "verified") {
-      res
-        .status(403)
-        .json(createFailureResponse("Confirm your email address before posting comments."));
-      return;
-    }
-
     const body = typeof req.body?.body === "string" ? req.body.body : "";
     const parentCommentId =
       typeof req.body?.parentCommentId === "string" && req.body.parentCommentId.trim()
@@ -131,6 +150,8 @@ initiativeCommentRouter.post(
         : undefined;
 
     try {
+      const authUser = await loadCommentActor(res, userId, "post comments");
+      if (!authUser) return;
       const comment = await createInitiativeCommentWithNotifications({
         initiativeId,
         authorUserId: userId,
@@ -141,7 +162,7 @@ initiativeCommentRouter.post(
       const [projectedComment] = await mapCommentsToPublicDiscussionComments([comment], userId);
 
       if (!projectedComment) {
-        res.status(500).json(createFailureResponse("Comment was posted but could not be loaded."));
+        sendUnexpectedRequestError(res, new Error("Created comment could not be projected."), "initiative_comment.post");
         return;
       }
 
@@ -156,21 +177,7 @@ initiativeCommentRouter.post(
         .status(201)
         .json(createSuccessResponse(commentWithCollaboration ?? projectedComment, "Comment posted."));
     } catch (error) {
-      if (error instanceof InitiativeNotFoundError) {
-        // Matches the pre-existing "Initiative not found." 404 previously
-        // produced by the route-level resolveInitiativeOr404 pre-check.
-        res.status(404).json(createFailureResponse("Initiative not found."));
-        return;
-      }
-
-      if (error instanceof InitiativeAncestryMissingError || error instanceof InitiativeIdMalformedError) {
-        res.status(400).json(createFailureResponse(error.message));
-        return;
-      }
-
-      const message = error instanceof Error ? error.message : "Unable to post comment.";
-      const status = message.includes("wait") ? 429 : 400;
-      res.status(status).json(createFailureResponse(message));
+      handleCommentError(res, error, "initiative_comment.post");
     }
   },
 );
@@ -219,47 +226,27 @@ initiativeCommentRouter.post(
       return;
     }
 
-    const authUser = await findAuthUserById(userId);
-
-    if (!authUser || authUser.status !== "active") {
-      res
-        .status(403)
-        .json(createFailureResponse("Your account is restricted and cannot react to comments."));
-      return;
-    }
-
-    if (authUser.emailVerificationStatus !== "verified") {
-      res
-        .status(403)
-        .json(createFailureResponse("Confirm your email address before reacting to comments."));
-      return;
-    }
-
-    const reaction =
-      reactionInput === "like" || reactionInput === "dislike" || reactionInput === "none"
-        ? reactionInput
-        : null;
-
-    if (!reaction) {
-      res.status(400).json(createFailureResponse("Reaction must be like, dislike, or none."));
-      return;
-    }
-
     try {
+      if (!(await loadCommentActor(res, userId, "react to comments"))) return;
+      if (reactionInput !== "like" && reactionInput !== "dislike" && reactionInput !== "none") {
+        res.status(400).json(createFailureResponse("Reaction must be like, dislike, or none.", {
+          code: "COMMENT_REACTION_INVALID",
+        }));
+        return;
+      }
+
       const currentUserReaction = await setInitiativeCommentReaction({
         initiativeId: initiative.initiativeId,
         commentId,
         actorUserId: userId,
-        reaction,
+        reaction: reactionInput,
       });
 
       res.json(
         createSuccessResponse({ commentId, currentUserReaction }, "Comment reaction saved."),
       );
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Unable to save comment reaction.";
-      const status = message.includes("wait") ? 429 : 400;
-      res.status(status).json(createFailureResponse(message));
+      handleCommentError(res, error, "initiative_comment.react");
     }
   },
 );

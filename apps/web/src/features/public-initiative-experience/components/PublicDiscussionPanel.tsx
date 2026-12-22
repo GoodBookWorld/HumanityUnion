@@ -61,6 +61,10 @@ import {
 } from "./discussion-comment-presentation";
 import type { AdminReadOnlyElectionBallot } from "./AdminReadOnlyElectionBallot";
 import { PublicChoiceDiscussionVotePanel } from "./PublicChoiceDiscussionVotePanel";
+import {
+  resolveCollaborationActionError,
+  resolveDiscussionCommentSaveError,
+} from "./public-discussion-error-message";
 
 /** @deprecated Prefer importing from discussion-comment-deep-link. */
 export { COLLABORATION_LIST_DOM_ID };
@@ -190,6 +194,7 @@ function CommentActions({
   showStandardParticipationActions?: boolean;
 }) {
   const t = useTranslations("initiativeExperience");
+  const tError = useTranslations();
   const [reactionBusy, setReactionBusy] = useState(false);
   const [collabAction, setCollabAction] = useState<
     "proposal" | "collaborate" | "invite" | "accept-invitation" | "decline-invitation" | null
@@ -226,9 +231,7 @@ function CommentActions({
       await perform();
       onCollaborationChanged();
     } catch (error) {
-      setActionError(
-        error instanceof Error ? error.message : t("collaboration.discussion.actionFailed"),
-      );
+      setActionError(resolveCollaborationActionError(error, tError, "actionFailed"));
     } finally {
       setCollabAction(null);
     }
@@ -647,6 +650,7 @@ function CollaborationParticipantList({
   mutationsEnabled?: boolean;
 }) {
   const t = useTranslations("initiativeExperience");
+  const tError = useTranslations();
   const [busyParticipantId, setBusyParticipantId] = useState<string | null>(null);
   const [busyOwnInvitation, setBusyOwnInvitation] = useState(false);
   const [errorByParticipantId, setErrorByParticipantId] = useState<Record<string, string>>({});
@@ -670,10 +674,7 @@ function CollaborationParticipantList({
     } catch (error) {
       setErrorByParticipantId((current) => ({
         ...current,
-        [participantId]:
-          error instanceof Error
-            ? error.message
-            : t("collaboration.discussion.requestUpdateFailed"),
+        [participantId]: resolveCollaborationActionError(error, tError, "requestUpdateFailed"),
       }));
     } finally {
       setBusyParticipantId(null);
@@ -688,11 +689,7 @@ function CollaborationParticipantList({
       await respondToAlliesInvitation(initiativeId, "accept");
       onChanged();
     } catch (error) {
-      setOwnInvitationError(
-        error instanceof Error
-          ? error.message
-          : t("collaboration.discussion.invitationAcceptFailed"),
-      );
+      setOwnInvitationError(resolveCollaborationActionError(error, tError, "invitationAcceptFailed"));
     } finally {
       setBusyOwnInvitation(false);
     }
@@ -817,6 +814,7 @@ export function PublicDiscussionPanel({
   readOnlyBallot = null,
 }: PublicDiscussionPanelProps) {
   const t = useTranslations("initiativeExperience");
+  const tError = useTranslations();
   const presentation = getInitiativeLifecycleProfilePresentation(lifecycleProfile);
   const authStatus = useClientAuthStatus();
   const [comments, setComments] = useState(initialComments);
@@ -1106,12 +1104,7 @@ export function PublicDiscussionPanel({
       window.sessionStorage.removeItem(draftStorageKey);
       setFeedback({ variant: "success", message: t("collaboration.discussion.commentPosted") });
     } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : t("collaboration.discussion.commentSaveFailed");
-      const variant = message.toLowerCase().includes("wait") ? "warning" : "error";
-      setFeedback({ variant, message });
+      setFeedback(resolveDiscussionCommentSaveError(error, tError));
     } finally {
       setSubmitting(false);
     }

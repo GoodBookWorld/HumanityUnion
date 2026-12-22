@@ -1,8 +1,10 @@
 "use client";
 
 import type { CollectiveDecision, DecisionOption } from "@hu/types";
+import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 
+import { resolveBallotErrorMessage } from "../../initiative-collective-decision/ballot-error-message";
 import { submitParticipantDecision } from "../api";
 
 import "./decision-panel.css";
@@ -21,6 +23,7 @@ function findSubmittedDecision(decision: CollectiveDecision) {
 }
 
 export function DecisionPanel({ decision, onDecisionSubmitted }: DecisionPanelProps) {
+  const t = useTranslations();
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -44,8 +47,7 @@ export function DecisionPanel({ decision, onDecisionSubmitted }: DecisionPanelPr
       onDecisionSubmitted(updated);
       setMessage(`Your decision (${option.label}) was submitted.`);
     } catch (error) {
-      const detail = error instanceof Error ? error.message : "Unknown error";
-      setMessage(`Submission failed: ${detail}`);
+      setMessage(resolveBallotErrorMessage(error, t, "initiativeExperience.collaboration.vote.voteFailed"));
     } finally {
       setSubmitting(false);
     }

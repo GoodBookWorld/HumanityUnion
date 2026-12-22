@@ -9,6 +9,7 @@ import type { AuthUserPublic } from "@hu/types";
 
 import { MemberWorkspace } from "../../../components/member/MemberWorkspace";
 import { isAuthenticationRequiredError, isForbiddenError } from "../../../lib/api-client";
+import { resolveParticipantErrorMessage } from "../../../lib/participant-error-message";
 import { getMe } from "../../auth/auth-api";
 import { listAdminParticipants } from "../../administration/admin-participant-directory-api";
 import { isAdminAccountRole } from "../../administration/is-admin-role";
@@ -171,9 +172,7 @@ export function DirectMessagesWorkspace({ activeConversationId }: DirectMessages
         // fall through
       }
 
-      setAlliesErrorMessage(
-        error instanceof Error ? error.message : t("allies.loadError"),
-      );
+      setAlliesErrorMessage(resolveParticipantErrorMessage(error, t("allies.loadError")));
       setAlliesState("error");
       setPageState("ready");
     }

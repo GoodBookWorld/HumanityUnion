@@ -12,9 +12,9 @@ import { resolveMediaUrl } from "../../media-upload/media-url";
 import {
   createPublicChoiceCandidate,
   deletePublicChoiceCandidate,
-  isInvalidPublicChoiceInformationPageUrlError,
   updatePublicChoiceCandidate,
 } from "../api";
+import { resolvePublicChoiceCandidateErrorMessage } from "../public-choice-candidate-error-message";
 
 interface PublicChoiceCandidateSubmitPanelProps {
   initiativeId: string;
@@ -40,6 +40,7 @@ export function PublicChoiceCandidateSubmitPanel({
   onDeleted,
 }: PublicChoiceCandidateSubmitPanelProps) {
   const t = useTranslations("initiativeExperience");
+  const tError = useTranslations();
   const isEdit = Boolean(editingCandidate);
   const [name, setName] = useState(editingCandidate?.name ?? "");
   const [campaignPageUrl, setCampaignPageUrl] = useState(
@@ -108,13 +109,7 @@ export function PublicChoiceCandidateSubmitPanel({
       }
       onSubmitted?.();
     } catch (error) {
-      setMessage(
-        isInvalidPublicChoiceInformationPageUrlError(error)
-          ? t("publicChoice.candidateSubmit.invalidInformationPageUrl")
-          : error instanceof Error
-            ? error.message
-            : t("publicChoice.candidateSubmit.saveFailed"),
-      );
+      setMessage(resolvePublicChoiceCandidateErrorMessage(error, tError, "save"));
     } finally {
       setBusy(false);
     }
@@ -131,9 +126,7 @@ export function PublicChoiceCandidateSubmitPanel({
       setConfirmDelete(false);
       onDeleted?.();
     } catch (error) {
-      setMessage(
-        error instanceof Error ? error.message : t("publicChoice.candidateSubmit.deleteFailed"),
-      );
+      setMessage(resolvePublicChoiceCandidateErrorMessage(error, tError, "delete"));
       setConfirmDelete(false);
     } finally {
       setBusy(false);

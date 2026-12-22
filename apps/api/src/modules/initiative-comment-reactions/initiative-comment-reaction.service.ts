@@ -1,5 +1,6 @@
 import type { InitiativeCommentReactionKind, InitiativeCommentReactionSummary } from "@hu/types";
 
+import { InitiativeCommentRequestError } from "../initiative-comments/initiative-comment.errors.js";
 import { getInitiativeCommentById } from "../initiative-comments/initiative-comment.memory.store.js";
 import { getApprovedInitiativeCommentByIdMongo } from "../initiative-comments/initiative-comment.mongo.repository.js";
 import {
@@ -79,7 +80,7 @@ async function assertReactionTarget(input: {
   const comment = await getApprovedComment(input);
 
   if (!comment) {
-    throw new Error("Comment not available for reactions.");
+    throw new InitiativeCommentRequestError("COMMENT_REACTION_UNAVAILABLE", 400, "Comment not available for reactions.");
   }
 }
 

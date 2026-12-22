@@ -1,7 +1,12 @@
 import { Router, type Request, type Response } from "express";
 
+import {
+  createFailureResponse,
+  createSuccessResponse,
+  sendUnexpectedRequestError,
+} from "../../shared/http-response.js";
+import { AuthenticationRequiredError } from "../auth/auth.errors.js";
 import { authenticationMiddleware } from "../auth/auth.middleware.js";
-import { createSuccessResponse } from "../../shared/http-response.js";
 import { resolveRequestIdentity } from "../initiatives/identity/resolve-request-identity.js";
 import {
   acceptInitiativeImplementationCommitment,
@@ -16,18 +21,9 @@ import {
   takeInitiativeImplementationCommitment,
 } from "./initiative-implementation-commitment-lifecycle.service.js";
 import { validateSaveInitiativeImplementationCommitmentLifecycleDraftInput } from "./initiative-implementation-commitment-lifecycle.validators.js";
+import { ImplementationCommitmentProposalActionError } from "./initiative-implementation-commitment-proposal.errors.js";
 
 const initiativeImplementationCommitmentLifecycleRouter = Router();
-
-function createFailureResponse(message: string) {
-  return {
-    success: false,
-    data: null,
-    meta: {},
-    links: {},
-    message,
-  };
-}
 
 function resolveErrorStatus(message: string): number {
   if (message.includes("not found")) {
@@ -70,6 +66,26 @@ function handleServiceError(res: Response, error: unknown): void {
   const message =
     error instanceof Error ? error.message : "Initiative Implementation Commitment request failed.";
   res.status(resolveErrorStatus(message)).json(createFailureResponse(message));
+}
+
+function handleProposalActionError(
+  res: Response,
+  error: unknown,
+  action: "accept" | "decline",
+): void {
+  if (error instanceof ImplementationCommitmentProposalActionError) {
+    res.status(error.status).json(createFailureResponse(error.message, { code: error.code }));
+    return;
+  }
+
+  if (error instanceof AuthenticationRequiredError) {
+    res.status(401).json(createFailureResponse("Authentication required.", {
+      code: "AUTHENTICATION_REQUIRED",
+    }));
+    return;
+  }
+
+  sendUnexpectedRequestError(res, error, `implementation_commitment.${action}`);
 }
 
 function getInitiativeId(req: Request): string {
@@ -165,7 +181,7 @@ initiativeImplementationCommitmentLifecycleRouter.post(
 
       res.json(createSuccessResponse(commitment, "Implementation commitment accepted."));
     } catch (error) {
-      handleServiceError(res, error);
+      handleProposalActionError(res, error, "accept");
     }
   },
 );
@@ -201,7 +217,7 @@ initiativeImplementationCommitmentLifecycleRouter.post(
 
       res.json(createSuccessResponse(commitment, "Implementation commitment declined."));
     } catch (error) {
-      handleServiceError(res, error);
+      handleProposalActionError(res, error, "decline");
     }
   },
 );

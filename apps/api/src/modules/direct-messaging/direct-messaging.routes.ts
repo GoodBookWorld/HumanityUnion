@@ -1,6 +1,18 @@
 import { Router, type Request, type Response } from "express";
+import {
+  MongoNetworkError,
+  MongoNotConnectedError,
+  MongoServerSelectionError,
+  MongoTopologyClosedError,
+} from "mongodb";
 
-import { createSuccessResponse } from "../../shared/http-response.js";
+import { MongoTransactionUnavailableError } from "../../infrastructure/mongodb/mongo-transaction.js";
+import {
+  createFailureResponse,
+  createSuccessResponse,
+  sendUnexpectedRequestError,
+} from "../../shared/http-response.js";
+import { AuthenticationRequiredError, AuthPersistenceUnavailableError } from "../auth/auth.errors.js";
 import { requireJwtAuthenticationMiddleware } from "../auth/auth.middleware.js";
 import { findAuthUserById } from "../auth/auth-user.repository.js";
 import { resolveRequestIdentity } from "../initiatives/identity/resolve-request-identity.js";
@@ -9,6 +21,7 @@ import {
   DirectMessagingBlockedError,
   DirectMessagingConversationNotFoundError,
   DirectMessagingParticipantNotFoundError,
+  DirectMessagingPersistenceError,
   DirectMessagingPersistenceUnavailableError,
   DirectMessagingSelfMessageError,
   DirectMessagingValidationError,
@@ -21,6 +34,7 @@ import {
   openOrCreateDirectConversation,
   sendDirectMessage,
 } from "./direct-messaging.service.js";
+import { MAX_DIRECT_MESSAGE_LENGTH } from "./direct-messaging.validators.js";
 
 export const directMessagingRouter = Router();
 
@@ -28,51 +42,58 @@ function resolveParam(value: string | string[] | undefined): string {
   return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 }
 
-function createFailureResponse(message: string) {
-  return {
-    success: false,
-    data: null,
-    meta: {},
-    links: {},
-    message,
-  };
+function sendFailure(res: Response, status: 400 | 401 | 403 | 404, code: string, message: string): void {
+  res.status(status).json(createFailureResponse(message, { code }));
 }
 
-function resolveErrorStatus(error: unknown): number {
+function isPersistenceUnavailable(error: unknown): boolean {
+  const cause = error instanceof DirectMessagingPersistenceError ? error.cause : error;
+  return (
+    cause instanceof AuthPersistenceUnavailableError ||
+    cause instanceof DirectMessagingPersistenceUnavailableError ||
+    cause instanceof MongoTransactionUnavailableError ||
+    cause instanceof MongoNetworkError ||
+    cause instanceof MongoNotConnectedError ||
+    cause instanceof MongoServerSelectionError ||
+    cause instanceof MongoTopologyClosedError
+  );
+}
+
+function handleServiceError(res: Response, error: unknown, operation: string): void {
+  if (error instanceof AuthenticationRequiredError) {
+    return sendFailure(res, 401, "AUTHENTICATION_REQUIRED", "Authentication required.");
+  }
   if (error instanceof DirectMessagingValidationError) {
-    return 400;
+    switch (error.code) {
+      case "DIRECT_MESSAGE_TEXT_REQUIRED":
+        return sendFailure(res, 400, error.code, "Message text is required.");
+      case "DIRECT_MESSAGE_INVALID_CHARACTERS":
+        return sendFailure(res, 400, error.code, "Message contains invalid characters.");
+      case "DIRECT_MESSAGE_TOO_LONG":
+        return sendFailure(
+          res, 400, error.code, `Message must be at most ${MAX_DIRECT_MESSAGE_LENGTH} characters.`,
+        );
+      default:
+        return sendFailure(res, 400, "DIRECT_MESSAGE_INVALID", "Check the message and try again.");
+    }
   }
-
   if (error instanceof DirectMessagingSelfMessageError) {
-    return 400;
+    return sendFailure(res, 400, "DIRECT_MESSAGING_SELF_MESSAGE", "You cannot start a conversation with yourself.");
   }
-
   if (error instanceof DirectMessagingParticipantNotFoundError) {
-    return 404;
+    return sendFailure(res, 404, "DIRECT_MESSAGING_PARTICIPANT_NOT_FOUND", "That Participant could not be found.");
   }
-
   if (error instanceof DirectMessagingConversationNotFoundError) {
-    return 404;
+    return sendFailure(res, 404, "DIRECT_MESSAGING_CONVERSATION_NOT_FOUND", "Conversation not found.");
   }
-
   if (error instanceof DirectMessagingAccessDeniedError) {
-    return 403;
+    return sendFailure(res, 403, "DIRECT_MESSAGING_ACCESS_DENIED", "You do not have access to this conversation.");
   }
-
   if (error instanceof DirectMessagingBlockedError) {
-    return 403;
+    return sendFailure(res, 403, "DIRECT_MESSAGING_BLOCKED", "Messaging is not available for this Participant.");
   }
 
-  if (error instanceof DirectMessagingPersistenceUnavailableError) {
-    return 503;
-  }
-
-  return 500;
-}
-
-function handleServiceError(res: Response, error: unknown): void {
-  const message = error instanceof Error ? error.message : "Direct Collaboration request failed.";
-  res.status(resolveErrorStatus(error)).json(createFailureResponse(message));
+  sendUnexpectedRequestError(res, error, operation, isPersistenceUnavailable(error) ? 503 : 500);
 }
 
 /**
@@ -88,23 +109,19 @@ async function requireEligibleParticipant(req: Request, res: Response): Promise<
   const userId = req.auth?.id;
 
   if (!userId) {
-    res.status(401).json(createFailureResponse("Authentication required."));
+    sendFailure(res, 401, "AUTHENTICATION_REQUIRED", "Authentication required.");
     return false;
   }
 
   const authUser = await findAuthUserById(userId);
 
   if (!authUser || authUser.status !== "active") {
-    res
-      .status(403)
-      .json(createFailureResponse("Your account is restricted and cannot take this action."));
+    sendFailure(res, 403, "DIRECT_MESSAGING_ACCOUNT_RESTRICTED", "Your account is restricted and cannot take this action.");
     return false;
   }
 
   if (authUser.emailVerificationStatus !== "verified") {
-    res
-      .status(403)
-      .json(createFailureResponse("Confirm your email address before taking this action."));
+    sendFailure(res, 403, "DIRECT_MESSAGING_EMAIL_UNVERIFIED", "Confirm your email address before taking this action.");
     return false;
   }
 
@@ -121,19 +138,19 @@ async function requireEligibleParticipant(req: Request, res: Response): Promise<
  * Privacy (Part 5: "frontend state is not authority").
  */
 directMessagingRouter.post("/conversations", requireJwtAuthenticationMiddleware, async (req, res) => {
-  if (!(await requireEligibleParticipant(req, res))) {
-    return;
-  }
-
-  const publicName = typeof req.body?.publicName === "string" ? req.body.publicName.trim() : "";
-  const participantId = typeof req.body?.participantId === "string" ? req.body.participantId.trim() : "";
-
-  if (!publicName && !participantId) {
-    res.status(400).json(createFailureResponse("publicName or participantId is required."));
-    return;
-  }
-
   try {
+    if (!(await requireEligibleParticipant(req, res))) {
+      return;
+    }
+
+    const publicName = typeof req.body?.publicName === "string" ? req.body.publicName.trim() : "";
+    const participantId = typeof req.body?.participantId === "string" ? req.body.participantId.trim() : "";
+
+    if (!publicName && !participantId) {
+      sendFailure(res, 400, "DIRECT_MESSAGING_TARGET_REQUIRED", "publicName or participantId is required.");
+      return;
+    }
+
     const identity = await resolveRequestIdentity(req);
     const conversation = await openOrCreateDirectConversation(identity.participantId, {
       publicName: publicName || undefined,
@@ -142,7 +159,7 @@ directMessagingRouter.post("/conversations", requireJwtAuthenticationMiddleware,
 
     res.status(201).json(createSuccessResponse(conversation, "Conversation ready."));
   } catch (error) {
-    handleServiceError(res, error);
+    handleServiceError(res, error, "direct_messaging.open_conversation");
   }
 });
 
@@ -153,7 +170,7 @@ directMessagingRouter.get("/conversations", requireJwtAuthenticationMiddleware, 
 
     res.json(createSuccessResponse(result, "Conversations loaded."));
   } catch (error) {
-    handleServiceError(res, error);
+    handleServiceError(res, error, "direct_messaging.list_conversations");
   }
 });
 
@@ -170,7 +187,7 @@ directMessagingRouter.get(
 
       res.json(createSuccessResponse(conversation, "Conversation loaded."));
     } catch (error) {
-      handleServiceError(res, error);
+      handleServiceError(res, error, "direct_messaging.load_conversation");
     }
   },
 );
@@ -179,14 +196,14 @@ directMessagingRouter.get(
   "/conversations/:conversationId/messages",
   requireJwtAuthenticationMiddleware,
   async (req, res) => {
-    const before = typeof req.query.before === "string" ? req.query.before : "";
-
-    if (!before) {
-      res.status(400).json(createFailureResponse("before is required."));
-      return;
-    }
-
     try {
+      const before = typeof req.query.before === "string" ? req.query.before : "";
+
+      if (!before) {
+        sendFailure(res, 400, "DIRECT_MESSAGING_CURSOR_REQUIRED", "before is required.");
+        return;
+      }
+
       const identity = await resolveRequestIdentity(req);
       const result = await listOlderDirectMessages(
         resolveParam(req.params.conversationId),
@@ -196,7 +213,7 @@ directMessagingRouter.get(
 
       res.json(createSuccessResponse(result, "Older messages loaded."));
     } catch (error) {
-      handleServiceError(res, error);
+      handleServiceError(res, error, "direct_messaging.list_older_messages");
     }
   },
 );
@@ -205,11 +222,11 @@ directMessagingRouter.post(
   "/conversations/:conversationId/messages",
   requireJwtAuthenticationMiddleware,
   async (req, res) => {
-    if (!(await requireEligibleParticipant(req, res))) {
-      return;
-    }
-
     try {
+      if (!(await requireEligibleParticipant(req, res))) {
+        return;
+      }
+
       const identity = await resolveRequestIdentity(req);
       const clientMessageId =
         typeof req.body?.clientMessageId === "string" ? req.body.clientMessageId : undefined;
@@ -223,7 +240,7 @@ directMessagingRouter.post(
 
       res.status(201).json(createSuccessResponse(message, "Message sent."));
     } catch (error) {
-      handleServiceError(res, error);
+      handleServiceError(res, error, "direct_messaging.send_message");
     }
   },
 );
@@ -238,7 +255,7 @@ directMessagingRouter.post(
 
       res.json(createSuccessResponse({ ok: true }, "Conversation marked read."));
     } catch (error) {
-      handleServiceError(res, error);
+      handleServiceError(res, error, "direct_messaging.mark_read");
     }
   },
 );

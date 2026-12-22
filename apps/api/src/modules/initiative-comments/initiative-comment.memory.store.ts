@@ -6,6 +6,8 @@ import type {
   InitiativeCommentListResult,
 } from "@hu/types";
 
+import { InitiativeCommentRequestError } from "./initiative-comment.errors.js";
+
 const comments = new Map<string, InitiativeComment>();
 
 const MAX_COMMENT_LENGTH = 2000;
@@ -28,21 +30,21 @@ function sanitizeCommentBody(body: string): string {
 
 function assertValidBody(body: string): string {
   if (/[<>]/.test(body)) {
-    throw new Error("Comment contains invalid characters.");
+    throw new InitiativeCommentRequestError("COMMENT_INVALID_CHARACTERS", 400, "Comment contains invalid characters.");
   }
 
   const sanitized = sanitizeCommentBody(body);
 
   if (!sanitized) {
-    throw new Error("Comment cannot be empty.");
+    throw new InitiativeCommentRequestError("COMMENT_REQUIRED", 400, "Comment cannot be empty.");
   }
 
   if (sanitized.length > MAX_COMMENT_LENGTH) {
-    throw new Error(`Comment cannot exceed ${MAX_COMMENT_LENGTH} characters.`);
+    throw new InitiativeCommentRequestError("COMMENT_TOO_LONG", 400, `Comment cannot exceed ${MAX_COMMENT_LENGTH} characters.`);
   }
 
   if (/[<>]/.test(sanitized)) {
-    throw new Error("Comment contains invalid characters.");
+    throw new InitiativeCommentRequestError("COMMENT_INVALID_CHARACTERS", 400, "Comment contains invalid characters.");
   }
 
   return sanitized;
@@ -53,7 +55,7 @@ function assertRateLimit(authorUserId: string): void {
   const elapsed = Date.now() - lastPostAt;
 
   if (elapsed < MIN_POST_INTERVAL_MS) {
-    throw new Error("Please wait before trying again.");
+    throw new InitiativeCommentRequestError("COMMENT_RATE_LIMITED", 429, "Please wait before trying again.");
   }
 }
 

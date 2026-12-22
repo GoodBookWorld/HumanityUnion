@@ -7,6 +7,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { DEFAULT_PLATFORM_LANGUAGE } from "@hu/types";
 
 import { ProfileSection } from "../../../components/member/ProfileSection";
+import { resolveParticipantErrorMessage } from "../../../lib/participant-error-message";
 import { BetaOnboardingChecklist } from "../../closed-beta/components/BetaOnboardingChecklist";
 import { PersonalStatisticsCards } from "../../personal-statistics/components/PersonalStatisticsCards";
 import { MembershipWorkspaceWidget } from "../../membership/components/MembershipWorkspaceWidget";
@@ -60,9 +61,9 @@ export function WorkspaceHomeDashboard({ onLoaded }: WorkspaceHomeDashboardProps
         }
       } catch (loadError) {
         if (!cancelled) {
-          setError(
-            loadError instanceof Error ? loadError.message : t("home.loadError"),
-          );
+          setError(resolveParticipantErrorMessage(loadError, t("home.loadError"), {
+            byStatus: { 401: t("signInRequired") },
+          }));
         }
       } finally {
         if (!cancelled) {
@@ -89,9 +90,8 @@ export function WorkspaceHomeDashboard({ onLoaded }: WorkspaceHomeDashboardProps
     return <p>{t("home.loading")}</p>;
   }
 
-  if (error || !state) {
-    return <p>{error ?? t("home.unavailable")}</p>;
-  }
+  if (error) return <p role="alert">{error}</p>;
+  if (!state) return <p>{t("home.unavailable")}</p>;
 
   return (
     <div className="workspace-home-dashboard">

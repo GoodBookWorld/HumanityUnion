@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import type { CollectiveDecision } from "@hu/types";
 
-import { createSuccessResponse } from "../../shared/http-response.js";
+import { createFailureResponse, createSuccessResponse, sendUnexpectedRequestError } from "../../shared/http-response.js";
 import { getPublicInitiativeForLegacyDecision } from "../../shared/legacy-stage-public-access.js";
 import {
   mapCollectiveDecisionListResponse,
@@ -20,6 +20,7 @@ import {
   getDecision,
   listDecisions,
   openDecision,
+  ParticipantDecisionRejection,
   scheduleDecision,
   submitParticipantDecision,
   updateDecision,
@@ -33,16 +34,6 @@ import {
   validatePatchBody,
   validateTimestampField,
 } from "./collective-decision.validators.js";
-
-function createFailureResponse(message: string) {
-  return {
-    success: false,
-    data: null,
-    meta: {},
-    links: {},
-    message,
-  };
-}
 
 function handleStoreError(res: Response, error: unknown): void {
   const message = error instanceof Error ? error.message : "Collective Decision request failed.";
@@ -158,15 +149,15 @@ export async function submitParticipantDecisionHandler(req: Request, res: Respon
   const idError = validateDecisionId(decisionId);
 
   if (idError) {
-    res.status(400).json(createFailureResponse(idError));
+    res.status(400).json(createFailureResponse(idError, { code: "VOTE_INVALID_BALLOT" }));
     return;
   }
 
-  const body = req.body as Record<string, unknown>;
+  const body = (req.body ?? {}) as Record<string, unknown>;
   const validationError = validateParticipantDecisionBody(body);
 
   if (validationError) {
-    res.status(400).json(createFailureResponse(validationError));
+    res.status(400).json(createFailureResponse(validationError, { code: "VOTE_INVALID_BALLOT" }));
     return;
   }
 
@@ -174,7 +165,7 @@ export async function submitParticipantDecisionHandler(req: Request, res: Respon
     const decision = await submitParticipantDecision(decisionId, parseParticipantDecision(body));
 
     if (!decision) {
-      res.status(404).json(createFailureResponse("Collective Decision not found."));
+      res.status(404).json(createFailureResponse("Collective Decision not found.", { code: "VOTE_DECISION_NOT_FOUND" }));
       return;
     }
 
@@ -187,7 +178,11 @@ export async function submitParticipantDecisionHandler(req: Request, res: Respon
         ),
       );
   } catch (error) {
-    handleStoreError(res, error);
+    if (error instanceof ParticipantDecisionRejection) {
+      res.status(error.status).json(createFailureResponse(error.message, { code: error.code }));
+      return;
+    }
+    sendUnexpectedRequestError(res, error, "collective_decision.legacy_ballot");
   }
 }
 

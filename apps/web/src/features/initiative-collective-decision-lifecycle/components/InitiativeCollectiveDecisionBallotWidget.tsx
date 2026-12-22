@@ -15,6 +15,7 @@ import {
   castOrUpdateInitiativeDecisionVote,
   getMyInitiativeDecisionVote,
 } from "../../initiative-collective-decision/api";
+import { resolveBallotErrorMessage } from "../../initiative-collective-decision/ballot-error-message";
 import {
   resolveInitiativeDecisionVoteChoiceDisplayLabel,
   resolveParticipationScopeDisplayLabel,
@@ -45,6 +46,7 @@ export function InitiativeCollectiveDecisionBallotWidget({
   onVoteSucceeded,
 }: InitiativeCollectiveDecisionBallotWidgetProps) {
   const t = useTranslations("initiativeExperience");
+  const tError = useTranslations();
   const authStatus = useClientAuthStatus();
   const [currentVote, setCurrentVote] = useState<InitiativeDecisionVote | null>(null);
   const [voteLoadState, setVoteLoadState] = useState<"idle" | "loading" | "ready" | "error">(
@@ -95,9 +97,9 @@ export function InitiativeCollectiveDecisionBallotWidget({
 
         setVoteLoadState("error");
         setError(
-          loadError instanceof Error && loadError.message.trim()
-            ? loadError.message
-            : t("author.collectiveDecision.ballot.voteLoadFailed"),
+          resolveBallotErrorMessage(
+            loadError, tError, "initiativeExperience.author.collectiveDecision.ballot.voteLoadFailed",
+          ),
         );
       }
     })();
@@ -105,7 +107,7 @@ export function InitiativeCollectiveDecisionBallotWidget({
     return () => {
       cancelled = true;
     };
-  }, [authStatus, decisionId, t, votingOpen]);
+  }, [authStatus, decisionId, tError, votingOpen]);
 
   async function handleCast(choice: InitiativeDecisionVoteChoice) {
     if (authStatus !== "authenticated" || busy || !votingOpen) {
@@ -138,9 +140,9 @@ export function InitiativeCollectiveDecisionBallotWidget({
       await onVoteSucceeded(vote);
     } catch (submissionError) {
       setError(
-        submissionError instanceof Error && submissionError.message.trim()
-          ? submissionError.message
-          : t("author.collectiveDecision.ballot.voteSubmitFailed"),
+        resolveBallotErrorMessage(
+          submissionError, tError, "initiativeExperience.author.collectiveDecision.ballot.voteSubmitFailed",
+        ),
       );
     } finally {
       setBusy(false);

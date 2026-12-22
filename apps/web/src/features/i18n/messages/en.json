@@ -814,6 +814,8 @@
         "loadError": "Unable to load this conversation. Please try again.",
         "loadEarlierError": "Unable to load earlier messages. Please try again.",
         "sendError": "Unable to send this message. Please try again.",
+        "invalidCharacters": "Remove unsupported characters from your message and try again.",
+        "tooLong": "Shorten your message to {limit, number} characters or fewer.",
         "sent": "Message sent.",
         "profileCopied": "Public profile link copied to clipboard.",
         "toolbarAria": "Conversation actions",
@@ -1805,6 +1807,13 @@
         "confirmEmail": "Confirm your email address before posting comments.",
         "unableVerify": "Unable to verify your account for commenting.",
         "actionFailed": "This action could not be completed.",
+        "collaborationAccountRestricted": "Your account cannot take this collaboration action.",
+        "collaborationAccessDenied": "You do not have permission to take this collaboration action.",
+        "collaborationChanged": "This collaboration request or relationship has changed. Refresh the discussion to see its current status.",
+        "commentTooLong": "Shorten your comment and try again.",
+        "commentInvalidCharacters": "Remove unsupported characters from your comment and try again.",
+        "commentRateLimited": "Wait a moment before trying again.",
+        "commentRevise": "Revise your comment before submitting it.",
         "requestUpdateFailed": "This request could not be updated.",
         "invitationAcceptFailed": "This invitation could not be accepted.",
         "feedbackActionsAria": "Comment feedback actions",
@@ -1966,6 +1975,17 @@
         "select": "Select",
         "selected": "Selected",
         "submitting": "Submitting your vote…",
+        "errors": {
+          "retry": "Voting is temporarily unavailable. Please try again.",
+          "refresh": "Reload the ballot and try again.",
+          "choiceRequired": "Choose a voting option and try again.",
+          "candidateRequired": "Select a candidate and try again.",
+          "candidateUnavailable": "This candidate is not available. Choose another option.",
+          "notEligible": "Your account is not eligible to vote in this decision.",
+          "areaRequired": "Declare your Participation Area before voting.",
+          "areaMismatch": "Your current Participation Area does not match the scope of this decision.",
+          "areaChangePending": "Your Participation Area change is not yet in effect. Voting eligibility uses your current area."
+        },
         "unavailableReasons": {
           "cancelled": "This Collective Decision was cancelled. Voting is not available.",
           "closed": "This Collective Decision is closed. Voting is no longer available.",
@@ -4179,6 +4199,13 @@
         "submitted": "Candidate submitted.",
         "saveFailed": "Could not save candidate.",
         "deleteFailed": "Could not delete candidate.",
+        "errors": {
+          "accountRestricted": "Your account cannot manage candidates.",
+          "accessDenied": "You do not have access to modify this candidate.",
+          "candidateBlocked": "This candidate has been blocked by an administrator. Please contact the administrator.",
+          "hasVotes": "This candidate cannot be deleted after voting has started. Contact the election author or administrator.",
+          "nameRequired": "Enter a candidate name."
+        },
         "deleteConfirmTitle": "Delete candidate?",
         "deleteConfirmBody": "This candidate will be removed from the election."
       }
@@ -7440,6 +7467,9 @@
       "removeSuccess": "Alternative notification email removed.",
       "codeInvalid": "That verification code is incorrect.",
       "codeExpired": "That verification code has expired. Request a new code.",
+      "codeReissue": "That verification code can no longer be used. Request a new code.",
+      "emailInvalid": "Enter a valid email address.",
+      "emailSameAsAccount": "Enter an email address different from your sign-in email.",
       "rateLimited": "Too many verification requests. Please wait and try again.",
       "altActionError": "Unable to update alternative notification email.",
       "saving": "Saving…",
@@ -7508,7 +7538,11 @@
     },
     "errors": {
       "notificationsFailed": "Notification center request failed.",
-      "messagesFailed": "Messages preview request failed."
+      "messagesFailed": "Messages preview request failed.",
+      "actionFailed": "We could not update your notifications. Please try again.",
+      "notFound": "This notification is no longer available.",
+      "forbidden": "You do not have permission to change this notification.",
+      "notArchived": "Archive this notification before deleting it."
     },
     "openConversationAria": "Open conversation with {name}",
     "types": {

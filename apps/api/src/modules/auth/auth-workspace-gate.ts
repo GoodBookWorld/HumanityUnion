@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 
+import { sendUnexpectedRequestError } from "../../shared/http-response.js";
 import {
   ACCOUNT_ACCESS_SUSPENDED_MESSAGE,
   isMutatingHttpMethod,
@@ -7,6 +8,7 @@ import {
 } from "./auth-active-account-gate.js";
 import { isAccountDeletionSignInBlocked } from "../account-deletion/account-deletion.state.js";
 import { requireJwtAuthenticationMiddleware } from "./auth.middleware.js";
+import { AuthPersistenceUnavailableError } from "./auth.errors.js";
 
 const WRITE_GATE_MESSAGE = "Please confirm your email before creating or changing civic records.";
 
@@ -29,13 +31,19 @@ export async function requireVerifiedEmailForMutationsMiddleware(
     return;
   }
 
-  const user = await loadAuthUserForActiveGate(req.auth.id);
+  let user;
+  try {
+    user = await loadAuthUserForActiveGate(req.auth.id);
+  } catch (error) {
+    sendUnexpectedRequestError(res, error, "auth.workspace_email_gate", error instanceof AuthPersistenceUnavailableError ? 503 : 500);
+    return;
+  }
 
   if (!user || user.status !== "active") {
     res.status(403).json({
       success: false,
       data: null,
-      meta: {},
+      meta: { code: "ACCOUNT_ACCESS_SUSPENDED" },
       links: {},
       message: ACCOUNT_ACCESS_SUSPENDED_MESSAGE,
     });
@@ -57,7 +65,7 @@ export async function requireVerifiedEmailForMutationsMiddleware(
     res.status(403).json({
       success: false,
       data: null,
-      meta: {},
+      meta: { code: "EMAIL_VERIFICATION_REQUIRED" },
       links: {},
       message: WRITE_GATE_MESSAGE,
     });

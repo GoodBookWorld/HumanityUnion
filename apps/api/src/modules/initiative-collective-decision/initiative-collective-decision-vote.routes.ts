@@ -2,8 +2,10 @@ import { Router, type Request, type Response } from "express";
 import cookieParser from "cookie-parser";
 
 import { authenticatedWorkspaceWriteMiddleware } from "../auth/auth-workspace-gate.js";
+import { AuthenticationRequiredError, AuthPersistenceUnavailableError } from "../auth/auth.errors.js";
 import { optionalAuthenticationMiddleware } from "../auth/auth.middleware.js";
-import { createSuccessResponse } from "../../shared/http-response.js";
+import { MongoTransactionUnavailableError } from "../../infrastructure/mongodb/mongo-transaction.js";
+import { createFailureResponse, createSuccessResponse, sendUnexpectedRequestError } from "../../shared/http-response.js";
 import { resolveRequestIdentity } from "../initiatives/identity/resolve-request-identity.js";
 import {
   InitiativeAncestryMissingError,
@@ -21,6 +23,10 @@ import {
   removeVisitorInitiativeDecisionVoteCandidate,
 } from "../initiative-decision-vote/initiative-decision-vote.service.js";
 import { validateCastInitiativeDecisionVoteInput } from "../initiative-decision-vote/initiative-decision-vote.validators.js";
+import {
+  InitiativeDecisionVoteConcurrencyConflictError,
+  InitiativeDecisionVoteRejection,
+} from "../initiative-decision-vote/initiative-decision-vote.errors.js";
 import { PublicChoiceBallotModeStaleError } from "./public-choice-election-write-boundary.js";
 
 const initiativeCollectiveDecisionVoteRouter = Router();
@@ -29,58 +35,35 @@ initiativeCollectiveDecisionVoteRouter.use(cookieParser());
 
 const VISITOR_COOKIE = "hu_initiative_visitor";
 
-function createFailureResponse(message: string, meta: { code?: string } = {}) {
-  return {
-    success: false,
-    data: null,
-    meta,
-    links: {},
-    message,
-  };
-}
-
-function resolveErrorStatus(message: string): number {
-  if (message.includes("not found")) {
-    return 404;
-  }
-
-  if (message.includes("do not have access") || message.includes("Visitor voting")) {
-    return 403;
-  }
-
-  if (
-    message.includes("not open for voting") ||
-    message.includes("voting window") ||
-    message.includes("already has an active vote") ||
-    message.includes("Participation Area") ||
-    message.includes("eligible") ||
-    message.includes("registered") ||
-    message.includes("active vote")
-  ) {
-    return 409;
-  }
-
-  return 400;
-}
-
 function handleServiceError(res: Response, error: unknown): void {
-  if (error instanceof PublicChoiceBallotModeStaleError) {
+  if (error instanceof PublicChoiceBallotModeStaleError || error instanceof InitiativeDecisionVoteRejection) {
     res.status(error.status).json(createFailureResponse(error.message, { code: error.code }));
     return;
   }
 
+  if (error instanceof InitiativeDecisionVoteConcurrencyConflictError) {
+    res.status(409).json(createFailureResponse(error.message, { code: error.code }));
+    return;
+  }
+
+  if (error instanceof AuthenticationRequiredError) {
+    res.status(401).json(createFailureResponse("Authentication required.", { code: "AUTHENTICATION_REQUIRED" }));
+    return;
+  }
+
   if (error instanceof InitiativeNotFoundError) {
-    res.status(404).json(createFailureResponse(error.message));
+    res.status(404).json(createFailureResponse("Referenced Initiative does not exist.", { code: error.code }));
     return;
   }
 
   if (error instanceof InitiativeAncestryMissingError || error instanceof InitiativeIdMalformedError) {
-    res.status(400).json(createFailureResponse(error.message));
+    res.status(400).json(createFailureResponse("The requested ballot is not valid.", { code: error.code }));
     return;
   }
 
-  const message = error instanceof Error ? error.message : "Vote request failed.";
-  res.status(resolveErrorStatus(message)).json(createFailureResponse(message));
+  const unavailable = error instanceof AuthPersistenceUnavailableError
+    || error instanceof MongoTransactionUnavailableError;
+  sendUnexpectedRequestError(res, error, "collective_decision.ballot", unavailable ? 503 : 500);
 }
 
 function getDecisionId(req: Request): string {
@@ -92,7 +75,7 @@ function getBallotModeRevision(req: Request): number | undefined {
   const raw = req.query.ballotModeRevision;
   if (raw === undefined) return undefined;
   if (typeof raw !== "string" || !/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw))) {
-    throw new Error("ballotModeRevision must be a non-negative integer.");
+    throw new InitiativeDecisionVoteRejection("VOTE_INVALID_BALLOT", 400, "ballotModeRevision must be a non-negative integer.");
   }
   return Number(raw);
 }

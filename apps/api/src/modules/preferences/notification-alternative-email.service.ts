@@ -5,6 +5,7 @@
 
 import type { MemberPreferences } from "@hu/types";
 
+import { logger } from "../../shared/observability/logger.js";
 import { assertAuthCodeSendAllowed } from "../auth/auth-code-rate-limit.js";
 import { AuthCodeRateLimitError, AuthValidationError } from "../auth/auth.errors.js";
 import { findAuthUserById } from "../auth/auth-user.repository.js";
@@ -22,7 +23,11 @@ import {
   revokeActiveEmailConfirmationCodes,
 } from "../email/email-confirmation-code.repository.js";
 import { sendNotificationAlternativeEmailCodeEmail } from "../email/email.service.js";
-import { PreferencesValidationError } from "./preferences.errors.js";
+import {
+  NotificationEmailVerificationError,
+  PreferencesNotFoundError,
+  PreferencesValidationError,
+} from "./preferences.errors.js";
 import {
   applyPreferencesPatchAtomically,
   applyPreferencesPatchIfPendingAlternativeMatches,
@@ -56,7 +61,7 @@ function normalizeEmail(email: string): string {
 
 function assertValidEmailFormat(email: string): void {
   if (!email.includes("@") || email.length < 5 || email.length > 320) {
-    throw new PreferencesValidationError("A valid email address is required.");
+    throw new PreferencesValidationError("A valid email address is required.", "NOTIFICATION_EMAIL_ADDRESS_INVALID");
   }
 }
 
@@ -66,7 +71,7 @@ function normalizeConfirmationCode(code: string): string {
 
 function assertValidConfirmationCodeFormat(code: string): void {
   if (!/^\d{6}$/.test(code)) {
-    throw new AuthValidationError("The confirmation code is incorrect.");
+    throw new NotificationEmailVerificationError("The confirmation code is incorrect.", "NOTIFICATION_EMAIL_CODE_INVALID");
   }
 }
 
@@ -88,7 +93,7 @@ async function patchCommunication(
     communicationPreferences,
   });
   if (!updated) {
-    throw new PreferencesValidationError("Preferences are unavailable.");
+    throw new PreferencesNotFoundError();
   }
   return updated;
 }
@@ -104,7 +109,7 @@ async function promoteVerifiedAlternativeIfPendingMatches(
     { communicationPreferences },
   );
   if (!updated) {
-    throw new AuthValidationError("The confirmation code is incorrect.");
+    throw new NotificationEmailVerificationError("The confirmation code is incorrect.", "NOTIFICATION_EMAIL_CODE_INVALID");
   }
   return updated;
 }
@@ -193,12 +198,14 @@ export async function requestAlternativeNotificationEmail(input: {
   if (!user || user.emailVerificationStatus !== "verified") {
     throw new PreferencesValidationError(
       "Confirm your account email before adding an alternative notification email.",
+      "EMAIL_VERIFICATION_REQUIRED",
     );
   }
 
   if (normalizeEmail(user.email) === normalized) {
     throw new PreferencesValidationError(
       "Choose a different address than your account login email.",
+      "NOTIFICATION_EMAIL_SAME_AS_ACCOUNT",
     );
   }
 
@@ -272,6 +279,10 @@ export async function requestAlternativeNotificationEmail(input: {
     }
   } catch (error) {
     emailDeliveryError = error instanceof Error ? error.message : "delivery_failed";
+    logger.error("notification_email.verification_delivery_failed", {
+      error: emailDeliveryError,
+      stack: error instanceof Error ? error.stack : undefined,
+    });
   }
 
   const destination = await buildNotificationEmailDestinationView({
@@ -302,7 +313,7 @@ export async function confirmAlternativeNotificationEmail(input: {
   });
   const pending = preferences.communicationPreferences.notificationAlternativeEmailPending;
   if (!pending) {
-    throw new AuthValidationError("No alternative email verification is pending.");
+    throw new NotificationEmailVerificationError("No alternative email verification is pending.", "NOTIFICATION_EMAIL_CODE_REISSUE");
   }
 
   const active = await findActiveEmailConfirmationCode({
@@ -311,11 +322,11 @@ export async function confirmAlternativeNotificationEmail(input: {
   });
 
   if (!active) {
-    throw new AuthValidationError("The confirmation code is incorrect or has expired.");
+    throw new NotificationEmailVerificationError("The confirmation code is incorrect or has expired.", "NOTIFICATION_EMAIL_CODE_REISSUE");
   }
 
   if (active.expiresAt <= new Date().toISOString()) {
-    throw new AuthValidationError("The confirmation code has expired.");
+    throw new NotificationEmailVerificationError("The confirmation code has expired.", "NOTIFICATION_EMAIL_CODE_EXPIRED");
   }
 
   // Atomic single-use consume: concurrent confirms cannot both succeed.
@@ -328,9 +339,11 @@ export async function confirmAlternativeNotificationEmail(input: {
   if (!consumed) {
     const afterAttempt = await incrementEmailConfirmationAttempt(active.confirmationId);
     if (afterAttempt && afterAttempt.attemptCount >= afterAttempt.maxAttempts) {
-      throw new AuthValidationError("Too many incorrect confirmation attempts. Request a new code.");
+      throw new NotificationEmailVerificationError(
+        "Too many incorrect confirmation attempts. Request a new code.", "NOTIFICATION_EMAIL_CODE_REISSUE",
+      );
     }
-    throw new AuthValidationError("The confirmation code is incorrect.");
+    throw new NotificationEmailVerificationError("The confirmation code is incorrect.", "NOTIFICATION_EMAIL_CODE_INVALID");
   }
 
   const verifiedEmail = normalizeEmail(consumed.email);
@@ -342,7 +355,7 @@ export async function confirmAlternativeNotificationEmail(input: {
   });
   const currentPending = latest.communicationPreferences.notificationAlternativeEmailPending;
   if (!currentPending || normalizeEmail(currentPending) !== verifiedEmail) {
-    throw new AuthValidationError("The confirmation code is incorrect.");
+    throw new NotificationEmailVerificationError("The confirmation code is incorrect.", "NOTIFICATION_EMAIL_CODE_INVALID");
   }
 
   const verifiedAt = new Date().toISOString();

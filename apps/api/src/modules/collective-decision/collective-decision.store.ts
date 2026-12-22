@@ -24,6 +24,17 @@ export interface CollectiveDecisionUpdate {
   ballot?: Partial<Ballot>;
 }
 
+export class ParticipantDecisionRejection extends Error {
+  constructor(
+    readonly code: string,
+    readonly status: 400 | 403 | 409,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ParticipantDecisionRejection";
+  }
+}
+
 const decisions = new Map<string, CollectiveDecision>();
 
 if (shouldSeedLegacyBootstrapFixtures()) {
@@ -260,7 +271,7 @@ export async function submitParticipantDecision(
   }
 
   if (decision.status !== "Active") {
-    throw new Error("Participant Decisions can only be submitted while the decision is Active.");
+    throw new ParticipantDecisionRejection("VOTE_NOT_OPEN", 409, "This decision is not open for voting.");
   }
 
   if (
@@ -269,11 +280,11 @@ export async function submitParticipantDecision(
       decision.ballot.eligibilityRules,
     ))
   ) {
-    throw new Error(`Participant "${participantDecision.participantId}" is not eligible.`);
+    throw new ParticipantDecisionRejection("VOTE_NOT_ELIGIBLE", 403, "Participant is not eligible to vote.");
   }
 
   if (participantDecision.ballotId !== decision.ballot.ballotId) {
-    throw new Error(`Ballot "${participantDecision.ballotId}" does not match the active ballot.`);
+    throw new ParticipantDecisionRejection("VOTE_INVALID_BALLOT", 409, "The active ballot has changed.");
   }
 
   const hasActiveDecision = decision.participantDecisions.some(
@@ -282,16 +293,14 @@ export async function submitParticipantDecision(
   );
 
   if (hasActiveDecision) {
-    throw new Error(
-      `Participant "${participantDecision.participantId}" already submitted a decision.`,
-    );
+    throw new ParticipantDecisionRejection("already_voted", 409, "Your decision was already submitted.");
   }
 
   for (const optionId of participantDecision.selectedOptionIds) {
     const optionExists = decision.ballot.options.some((option) => option.optionId === optionId);
 
     if (!optionExists) {
-      throw new Error(`Decision option "${optionId}" was not found.`);
+      throw new ParticipantDecisionRejection("VOTE_INVALID_BALLOT", 400, "A selected option is not on this ballot.");
     }
   }
 

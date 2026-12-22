@@ -94,23 +94,19 @@ export async function requireConversationMembership(
   return conversation;
 }
 
-/** Never throws on a missing/unresolvable recipient identity — see `sendDirectMessage`. */
+/** Distinguish a missing recipient profile from a failed lookup; a failure must not bypass privacy. */
 async function findRecipientMessagingPolicy(
   recipientParticipantId: string,
 ): Promise<DirectMessagingPolicy | null> {
-  try {
-    const authUser = await findAuthUserByMemberId(recipientParticipantId);
+  const authUser = await findAuthUserByMemberId(recipientParticipantId);
 
-    if (!authUser) {
-      return null;
-    }
-
-    const profile = await findMemberProfileByUserId(authUser.userId);
-
-    return profile ? profile.messagingPolicy : null;
-  } catch {
+  if (!authUser) {
     return null;
   }
+
+  const profile = await findMemberProfileByUserId(authUser.userId);
+
+  return profile ? profile.messagingPolicy : null;
 }
 
 /**

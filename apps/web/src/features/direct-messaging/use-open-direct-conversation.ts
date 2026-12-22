@@ -4,9 +4,10 @@ import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 
-import { ApiRequestError } from "../../lib/api-client";
+import { resolveParticipantErrorMessage } from "../../lib/participant-error-message";
 
 import { openOrCreateDirectConversation, type DirectConversationTarget } from "./api";
+import { directMessagingWriteErrorMessages } from "./direct-messaging-error-messages";
 
 export interface OpenDirectConversationState {
   isOpening: boolean;
@@ -35,6 +36,8 @@ export interface OpenDirectConversationState {
 export function useOpenDirectConversation(): OpenDirectConversationState {
   const router = useRouter();
   const t = useTranslations("workspace.messagesPage.conversation");
+  const tAuth = useTranslations("auth");
+  const tWorkspace = useTranslations("workspace");
   const [isOpening, setIsOpening] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const openingRef = useRef(false);
@@ -55,7 +58,11 @@ export function useOpenDirectConversation(): OpenDirectConversationState {
         })
         .catch((error: unknown) => {
           setErrorMessage(
-            error instanceof ApiRequestError ? error.message : t("openError"),
+            resolveParticipantErrorMessage(error, t("openError"), directMessagingWriteErrorMessages({
+              unavailable: t("unavailableTitle"),
+              confirmEmail: tAuth("confirmYourEmail"),
+              signInRequired: tWorkspace("signInRequired"),
+            })),
           );
         })
         .finally(() => {
@@ -63,7 +70,7 @@ export function useOpenDirectConversation(): OpenDirectConversationState {
           setIsOpening(false);
         });
     },
-    [router, t],
+    [router, t, tAuth, tWorkspace],
   );
 
   const clearError = useCallback(() => setErrorMessage(null), []);

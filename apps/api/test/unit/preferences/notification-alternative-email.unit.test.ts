@@ -154,21 +154,19 @@ describe("HU-NOTIF-02B alternative notification email", () => {
       ipKey: "10.0.0.1",
     });
 
-    await assert.rejects(
-      () =>
-        confirmAlternativeNotificationEmail({
-          userId: USER_ID,
-          memberId: MEMBER_ID,
-          code: "000000",
-        }),
-      /incorrect/i,
-    );
-
     const code = getLastIssuedConfirmationCodeForTests(
       USER_ID,
       NOTIFICATION_ALTERNATIVE_EMAIL_PURPOSE,
     );
     assert.ok(code);
+    await assert.rejects(
+      () => confirmAlternativeNotificationEmail({
+        userId: USER_ID,
+        memberId: MEMBER_ID,
+        code: code === "000000" ? "000001" : "000000",
+      }),
+      { code: "NOTIFICATION_EMAIL_CODE_INVALID" },
+    );
 
     setConfirmationCodeNowMsForTests(Date.now() + 60 * 60 * 1000);
     await assert.rejects(
@@ -178,7 +176,7 @@ describe("HU-NOTIF-02B alternative notification email", () => {
           memberId: MEMBER_ID,
           code,
         }),
-      /expired|incorrect/i,
+      { code: "NOTIFICATION_EMAIL_CODE_REISSUE" },
     );
   });
 

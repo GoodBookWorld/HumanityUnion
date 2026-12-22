@@ -2,7 +2,11 @@ import { Router, type Response } from "express";
 
 /** @deprecated Legacy initiative-centric Workspace home. Canonical MVP read model: GET /api/v1/workspace */
 
-import { createSuccessResponse } from "../../shared/http-response.js";
+import {
+  createFailureResponse,
+  createSuccessResponse,
+  sendUnexpectedRequestError,
+} from "../../shared/http-response.js";
 import { requireJwtAuthenticationMiddleware } from "../auth/auth.middleware.js";
 import { AuthenticationRequiredError } from "../auth/auth.errors.js";
 import { getMemberById } from "../member/member-access.js";
@@ -11,19 +15,24 @@ import { buildAlliesSummary, getWorkspaceHomeForParticipant } from "./workspace-
 
 const workspaceHomeRouter = Router();
 
-function createFailureResponse(message: string) {
-  return {
-    success: false,
-    data: null,
-    meta: {},
-    links: {},
-    message,
-  };
+function sendAuthenticationRequired(res: Response): void {
+  res.status(401).json(createFailureResponse("Authentication required.", {
+    code: "AUTHENTICATION_REQUIRED",
+  }));
+}
+
+function handleWorkspaceHomeError(res: Response, error: unknown, operation: string): void {
+  if (error instanceof AuthenticationRequiredError) {
+    sendAuthenticationRequired(res);
+    return;
+  }
+
+  sendUnexpectedRequestError(res, error, operation);
 }
 
 workspaceHomeRouter.get("/home", requireJwtAuthenticationMiddleware, async (req, res: Response) => {
   if (!req.auth?.id) {
-    res.status(401).json(createFailureResponse("Authentication required."));
+    sendAuthenticationRequired(res);
     return;
   }
 
@@ -40,10 +49,7 @@ workspaceHomeRouter.get("/home", requireJwtAuthenticationMiddleware, async (req,
 
     res.json(createSuccessResponse(home, "Workspace home loaded."));
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Workspace home request failed.";
-    res
-      .status(error instanceof AuthenticationRequiredError ? 401 : 500)
-      .json(createFailureResponse(message));
+    handleWorkspaceHomeError(res, error, "workspace.home");
   }
 });
 
@@ -60,7 +66,7 @@ workspaceHomeRouter.get(
   requireJwtAuthenticationMiddleware,
   async (req, res: Response) => {
     if (!req.auth?.id) {
-      res.status(401).json(createFailureResponse("Authentication required."));
+      sendAuthenticationRequired(res);
       return;
     }
 
@@ -70,10 +76,7 @@ workspaceHomeRouter.get(
 
       res.json(createSuccessResponse(allies, "Active Allies loaded."));
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Active Allies request failed.";
-      res
-        .status(error instanceof AuthenticationRequiredError ? 401 : 500)
-        .json(createFailureResponse(message));
+      handleWorkspaceHomeError(res, error, "workspace.active_allies");
     }
   },
 );

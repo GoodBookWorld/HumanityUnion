@@ -1,7 +1,12 @@
 import { Router, type Response } from "express";
 
-import { createSuccessResponse } from "../../shared/http-response.js";
+import {
+  createFailureResponse,
+  createSuccessResponse,
+  sendUnexpectedRequestError,
+} from "../../shared/http-response.js";
 import { requireJwtAuthenticationMiddleware } from "../auth/auth.middleware.js";
+import { NotificationRequestError } from "./notification.errors.js";
 import {
   archiveNotification,
   clearArchivedNotificationsForUser,
@@ -14,26 +19,13 @@ import {
 
 const notificationRouter = Router();
 
-function createFailureResponse(message: string) {
-  return {
-    success: false,
-    data: null,
-    meta: {},
-    links: {},
-    message,
-  };
-}
-
-function resolveErrorStatus(message: string): number {
-  if (message.includes("not found")) {
-    return 404;
+function handleNotificationMutationError(res: Response, error: unknown, operation: string): void {
+  if (error instanceof NotificationRequestError) {
+    res.status(error.status).json(createFailureResponse(error.message, { code: error.code }));
+    return;
   }
 
-  if (message.includes("do not have access")) {
-    return 403;
-  }
-
-  return 400;
+  sendUnexpectedRequestError(res, error, operation);
 }
 
 notificationRouter.use(requireJwtAuthenticationMiddleware);
@@ -58,8 +50,7 @@ notificationRouter.get("/mine", async (req, res: Response) => {
 
     res.json(createSuccessResponse(notifications, "Notifications loaded."));
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Notification request failed.";
-    res.status(resolveErrorStatus(message)).json(createFailureResponse(message));
+    sendUnexpectedRequestError(res, error, "notifications.list");
   }
 });
 
@@ -68,8 +59,7 @@ notificationRouter.get("/unread-count", async (req, res: Response) => {
     const unreadCount = await countUnreadNotifications(req.auth!.id);
     res.json(createSuccessResponse({ unreadCount }, "Unread notification count loaded."));
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unread count request failed.";
-    res.status(400).json(createFailureResponse(message));
+    sendUnexpectedRequestError(res, error, "notifications.unread_count");
   }
 });
 
@@ -78,8 +68,7 @@ notificationRouter.post("/read-all", async (req, res: Response) => {
     const result = await markAllNotificationsRead(req.auth!.id);
     res.json(createSuccessResponse(result, "All notifications marked as read."));
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Mark all read failed.";
-    res.status(400).json(createFailureResponse(message));
+    sendUnexpectedRequestError(res, error, "notifications.mark_all_read");
   }
 });
 
@@ -88,8 +77,7 @@ notificationRouter.delete("/archive", async (req, res: Response) => {
     const result = await clearArchivedNotificationsForUser(req.auth!.id);
     res.json(createSuccessResponse(result, "Archived notifications cleared."));
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Clear archive failed.";
-    res.status(400).json(createFailureResponse(message));
+    sendUnexpectedRequestError(res, error, "notifications.clear_archive");
   }
 });
 
@@ -98,8 +86,7 @@ notificationRouter.post("/:notificationId/read", async (req, res: Response) => {
     const notification = await markNotificationRead(req.params.notificationId, req.auth!.id);
     res.json(createSuccessResponse(notification, "Notification marked as read."));
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Mark read failed.";
-    res.status(resolveErrorStatus(message)).json(createFailureResponse(message));
+    handleNotificationMutationError(res, error, "notifications.mark_read");
   }
 });
 
@@ -108,8 +95,7 @@ notificationRouter.post("/:notificationId/archive", async (req, res: Response) =
     const notification = await archiveNotification(req.params.notificationId, req.auth!.id);
     res.json(createSuccessResponse(notification, "Notification archived."));
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Archive notification failed.";
-    res.status(resolveErrorStatus(message)).json(createFailureResponse(message));
+    handleNotificationMutationError(res, error, "notifications.archive");
   }
 });
 
@@ -118,8 +104,7 @@ notificationRouter.delete("/:notificationId", async (req, res: Response) => {
     await deleteArchivedNotification(req.params.notificationId, req.auth!.id);
     res.json(createSuccessResponse({ deleted: true }, "Notification deleted."));
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Delete notification failed.";
-    res.status(resolveErrorStatus(message)).json(createFailureResponse(message));
+    handleNotificationMutationError(res, error, "notifications.delete");
   }
 });
 

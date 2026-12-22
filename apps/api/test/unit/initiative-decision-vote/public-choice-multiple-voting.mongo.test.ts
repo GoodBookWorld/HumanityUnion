@@ -6,6 +6,7 @@ import { after, before, describe, it } from "node:test";
 import type { EditorCapabilityId, EditorGeographicScope, Initiative, InitiativeDecisionVote } from "@hu/types";
 import cookieParser from "cookie-parser";
 import express from "express";
+import { Collection, MongoServerError } from "mongodb";
 import { MongoMemoryReplSet } from "mongodb-memory-server-core";
 
 import {
@@ -50,6 +51,7 @@ import {
 } from "../../../src/modules/public-choice-candidate/public-choice-candidate.service.js";
 import { updatePublicChoiceCandidate } from "../../../src/modules/public-choice-candidate/persistence/public-choice-candidate.repository.js";
 import { findPublicChoiceResultsSnapshotByDecision } from "../../../src/modules/public-choice-results-retention/public-choice-results-snapshot.repository.js";
+import { logger } from "../../../src/shared/observability/logger.js";
 
 const database = `hu_test_multi_vote_${randomUUID().replaceAll("-", "").slice(0, 12)}`;
 const owner = { participantId: "multi-vote-fixture-owner" };
@@ -237,6 +239,40 @@ describe("Public Choice voting on a real MongoDB replica set", {
         await replSet?.stop({ doCleanup: true });
       }
     }
+  });
+
+  it("preserves actionable validation and voting-window responses", async () => {
+    const { decision, candidates } = await fixture();
+    const missingChoice = await voteRequest(decision.decisionId, visitor, "select");
+    assert.equal(missingChoice.status, 400);
+    assert.equal(missingChoice.meta?.code, "VOTE_CANDIDATE_REQUIRED");
+
+    const missingCandidate = await voteRequest(decision.decisionId, visitor, "select", randomUUID());
+    assert.equal(missingCandidate.status, 400);
+    assert.equal(missingCandidate.meta?.code, "VOTE_CANDIDATE_UNAVAILABLE");
+
+    const closed = await fixture({ closesAt: new Date(Date.now() - 1_000).toISOString() });
+    const expired = await voteRequest(closed.decision.decisionId, visitor, "select", candidates[0]!.candidateId);
+    assert.equal(expired.status, 409);
+    assert.equal(expired.meta?.code, "VOTE_WINDOW_CLOSED");
+  });
+
+  it("keeps ballot dependency details in server logs, not validation responses", async (t) => {
+    const { decision, candidates } = await fixture();
+    const log = t.mock.method(logger, "error", () => {});
+    t.mock.method(Collection.prototype, "findOneAndUpdate", async () => {
+      throw new Error("Vote write failed", {
+        cause: new MongoServerError({ message: "Ballot collection not found: private_fixture.ballot_storage" }),
+      });
+    });
+
+    const failed = await voteRequest(decision.decisionId, visitor, "select", candidates[0]!.candidateId);
+    assert.equal(failed.status, 500);
+    assert.equal(failed.data, null);
+    assert.equal(failed.meta?.code, "INTERNAL_ERROR");
+    assert.doesNotMatch(JSON.stringify(failed), /private_fixture|Vote write failed|MongoServerError/);
+    assert.equal(log.mock.calls[0]?.arguments[0], "http.request_failed");
+    assert.match(JSON.stringify(log.mock.calls[0]?.arguments), /private_fixture\.ballot_storage/);
   });
 
   it("adds all candidates concurrently, deduplicates retries, and withdraws independently", async () => {

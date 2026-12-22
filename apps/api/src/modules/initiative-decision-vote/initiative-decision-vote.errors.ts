@@ -1,3 +1,15 @@
+/** Only explicit ballot input and business-rule rejections may cross the HTTP boundary. */
+export class InitiativeDecisionVoteRejection extends Error {
+  constructor(
+    readonly code: string,
+    readonly status: 400 | 403 | 404 | 409,
+    message: string,
+  ) {
+    super(message);
+    this.name = "InitiativeDecisionVoteRejection";
+  }
+}
+
 /**
  * Recovery Task 31 — narrow error types for the Mongo-backed Initiative
  * Decision Vote persistence boundary, mirroring the shape already

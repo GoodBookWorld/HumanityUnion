@@ -45,7 +45,7 @@ describe("Pack 19A.5 — re-propose / transfer UX", () => {
     const actions = read("notifications/components/ImplementationCommitmentProposalActions.tsx");
 
     assert.match(actions, /pendingProposedParticipantId/);
-    assert.match(actions, /Accept transfer\?/);
+    assert.match(actions, /t\("proposalActions\.acceptTransferTitle"\)/);
     assert.match(actions, /acceptInitiativeImplementationCommitment/);
     assert.match(actions, /declineInitiativeImplementationCommitment/);
   });

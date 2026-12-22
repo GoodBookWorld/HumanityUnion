@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { DirectConversationSummary } from "@hu/types";
 
 import { isAuthenticationRequiredError } from "../../../lib/api-client";
+import { resolveParticipantErrorMessage } from "../../../lib/participant-error-message";
 import { useBrandSiteName } from "../../brand-localization/useLocalizedBrand";
 import { HumanityUnionAssistantWidget } from "../../humanity-union-assistant";
 import { formatInitiativeDate } from "../../initiatives/initiative-lifecycle-labels";
@@ -24,6 +25,7 @@ import {
   type MemberNotificationView,
 } from "../api";
 import { dispatchNotificationsChanged, NOTIFICATIONS_CHANGED_EVENT } from "../notification-events";
+import { resolveNotificationActionError } from "../notification-error-messages";
 import {
   resolveNotificationPresentation,
   resolveNotificationPriorityLabel,
@@ -136,15 +138,19 @@ function NotificationRow({
   const locale = useLocale();
   const siteName = useBrandSiteName();
   const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const presentation = resolveNotificationPresentation(notification, t, siteName);
 
   async function handleMarkRead() {
     setBusy(true);
+    setActionError(null);
 
     try {
       await markNotificationRead(notification.notificationId);
       dispatchNotificationsChanged();
       onUpdated();
+    } catch (error) {
+      setActionError(resolveNotificationActionError(error, t));
     } finally {
       setBusy(false);
     }
@@ -152,10 +158,13 @@ function NotificationRow({
 
   async function handleArchive() {
     setBusy(true);
+    setActionError(null);
 
     try {
       await archiveNotification(notification.notificationId);
       onUpdated();
+    } catch (error) {
+      setActionError(resolveNotificationActionError(error, t));
     } finally {
       setBusy(false);
     }
@@ -184,6 +193,7 @@ function NotificationRow({
       }
       actions={
         <>
+          {actionError ? <p className="notifications-page__error" role="alert">{actionError}</p> : null}
           {isCommitmentProposal ? (
             <ImplementationCommitmentProposalActions
               commitmentId={notification.relatedEntityId}
@@ -363,9 +373,11 @@ function ArchiveRow({
   const locale = useLocale();
   const siteName = useBrandSiteName();
   const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   async function handleDelete() {
     setBusy(true);
+    setActionError(null);
 
     try {
       if (item.kind === "notification") {
@@ -375,6 +387,8 @@ function ArchiveRow({
       }
 
       onDeleted();
+    } catch (error) {
+      setActionError(resolveNotificationActionError(error, t));
     } finally {
       setBusy(false);
     }
@@ -398,22 +412,25 @@ function ArchiveRow({
       description={presentation.message}
       meta={t("meta.archived", { date: formatInitiativeDate(timestampLabel, locale) })}
       actions={
-        <button
-          type="button"
-          className="notifications-page__button"
-          disabled={busy}
-          onClick={() => void handleDelete()}
-        >
-          <img
-            className="notifications-page__button-icon"
-            src="/icons/workspace/trash.png"
-            alt=""
-            aria-hidden="true"
-            width={58}
-            height={58}
-          />
-          {t("actions.delete")}
-        </button>
+        <>
+          {actionError ? <p className="notifications-page__error" role="alert">{actionError}</p> : null}
+          <button
+            type="button"
+            className="notifications-page__button"
+            disabled={busy}
+            onClick={() => void handleDelete()}
+          >
+            <img
+              className="notifications-page__button-icon"
+              src="/icons/workspace/trash.png"
+              alt=""
+              aria-hidden="true"
+              width={58}
+              height={58}
+            />
+            {t("actions.delete")}
+          </button>
+        </>
       }
     />
   );
@@ -429,6 +446,8 @@ export function NotificationCenterPageContent() {
   const [notificationsState, setNotificationsState] = useState<SectionLoadState>("loading");
   const [notifications, setNotifications] = useState<MemberNotificationView[]>([]);
   const [notificationsError, setNotificationsError] = useState<string | null>(null);
+  const [markAllError, setMarkAllError] = useState<string | null>(null);
+  const [markingAllRead, setMarkingAllRead] = useState(false);
 
   const [conversationsState, setConversationsState] = useState<SectionLoadState>("loading");
   const [conversations, setConversations] = useState<DirectConversationSummary[]>([]);
@@ -438,6 +457,7 @@ export function NotificationCenterPageContent() {
   const [reminders, setReminders] = useState<CommunicationReminderView[]>([]);
   const [clearArchiveOpen, setClearArchiveOpen] = useState(false);
   const [clearingArchive, setClearingArchive] = useState(false);
+  const [clearArchiveError, setClearArchiveError] = useState<string | null>(null);
   const [reviewApplicationId, setReviewApplicationId] = useState<string | null>(null);
 
   const loadNotifications = useCallback(async () => {
@@ -469,7 +489,7 @@ export function NotificationCenterPageContent() {
         setNotifications([]);
       } else {
         setNotificationsError(
-          fetchError instanceof Error ? fetchError.message : t("errors.notificationsFailed"),
+          resolveParticipantErrorMessage(fetchError, t("errors.notificationsFailed")),
         );
         setNotificationsState("error");
       }
@@ -489,7 +509,7 @@ export function NotificationCenterPageContent() {
         setConversations([]);
       } else {
         setConversationsError(
-          fetchError instanceof Error ? fetchError.message : t("errors.messagesFailed"),
+          resolveParticipantErrorMessage(fetchError, t("errors.messagesFailed")),
         );
         setConversationsState("error");
       }
@@ -588,9 +608,17 @@ export function NotificationCenterPageContent() {
   }, [archivedNotifications, archivedReminders]);
 
   async function handleMarkAllRead() {
-    await markAllNotificationsRead();
-    dispatchNotificationsChanged();
-    await loadNotifications();
+    setMarkingAllRead(true);
+    setMarkAllError(null);
+    try {
+      await markAllNotificationsRead();
+      dispatchNotificationsChanged();
+      await loadNotifications();
+    } catch (error) {
+      setMarkAllError(resolveNotificationActionError(error, t));
+    } finally {
+      setMarkingAllRead(false);
+    }
   }
 
   function handleReminderFollowed(reminderId: string) {
@@ -606,13 +634,14 @@ export function NotificationCenterPageContent() {
 
   async function handleClearArchiveConfirm() {
     setClearingArchive(true);
+    setClearArchiveError(null);
     try {
       await clearArchivedNotifications();
       setClearArchiveOpen(false);
       await loadNotifications();
       dispatchNotificationsChanged();
-    } catch {
-      // Keep dialog open so the participant can retry or cancel.
+    } catch (error) {
+      setClearArchiveError(resolveNotificationActionError(error, t));
     } finally {
       setClearingArchive(false);
     }
@@ -637,10 +666,18 @@ export function NotificationCenterPageContent() {
 
       {!authenticated ? (
         <div className="notifications-page__login-prompt">
-          <p>{t("signInPrompt")}</p>
-          <Link className="notifications-page__link" href="/login">
-            {t("signIn")}
-          </Link>
+          {notificationsState === "error" ? (
+            <p className="notifications-page__error" role="alert">{notificationsError}</p>
+          ) : notificationsState === "unauthenticated" ? (
+            <>
+              <p>{t("signInPrompt")}</p>
+              <Link className="notifications-page__link" href="/login">
+                {t("signIn")}
+              </Link>
+            </>
+          ) : (
+            <p>{t("loading.notifications")}</p>
+          )}
         </div>
       ) : (
         <>
@@ -663,6 +700,7 @@ export function NotificationCenterPageContent() {
                   <button
                     type="button"
                     className="notifications-page__button"
+                    disabled={markingAllRead}
                     onClick={() => void handleMarkAllRead()}
                   >
                     {t("actions.markAllRead")}
@@ -674,8 +712,9 @@ export function NotificationCenterPageContent() {
                 <p className="notifications-page__empty">{t("loading.notifications")}</p>
               ) : null}
               {notificationsState === "error" ? (
-                <p className="notifications-page__error">{notificationsError}</p>
+                <p className="notifications-page__error" role="alert">{notificationsError}</p>
               ) : null}
+              {markAllError ? <p className="notifications-page__error" role="alert">{markAllError}</p> : null}
               {notificationsState === "ready" && activeNotifications.length === 0 ? (
                 <p className="notifications-page__empty">{t("empty.notifications")}</p>
               ) : null}
@@ -708,7 +747,7 @@ export function NotificationCenterPageContent() {
                 <p className="notifications-page__empty">{t("loading.messages")}</p>
               ) : null}
               {conversationsState === "error" ? (
-                <p className="notifications-page__error">{conversationsError}</p>
+                <p className="notifications-page__error" role="alert">{conversationsError}</p>
               ) : null}
               {conversationsState === "ready" &&
               unreadDirectConversations.length === 0 &&
@@ -781,7 +820,10 @@ export function NotificationCenterPageContent() {
                 <button
                   type="button"
                   className="notifications-page__button"
-                  onClick={() => setClearArchiveOpen(true)}
+                  onClick={() => {
+                    setClearArchiveError(null);
+                    setClearArchiveOpen(true);
+                  }}
                 >
                   {t("actions.clearArchived")}
                 </button>
@@ -811,7 +853,14 @@ export function NotificationCenterPageContent() {
           <ConfirmDialog
             isOpen={clearArchiveOpen}
             title={t("clearArchiveDialog.title")}
-            description={t("clearArchiveDialog.description")}
+            description={
+              <>
+                {t("clearArchiveDialog.description")}
+                {clearArchiveError ? (
+                  <p className="notifications-page__error" role="alert">{clearArchiveError}</p>
+                ) : null}
+              </>
+            }
             cancelLabel={t("actions.cancel")}
             confirmLabel={t("clearArchiveDialog.confirm")}
             destructive

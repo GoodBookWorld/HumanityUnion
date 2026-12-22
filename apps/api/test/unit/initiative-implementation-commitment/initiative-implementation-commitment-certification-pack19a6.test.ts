@@ -275,7 +275,10 @@ describe("Pack 19A.6 — Responsibility Lifecycle Integration Certification", ()
     assertOneCanonicalOwner(declinedByB);
   });
 
-  it("Path D — transfer pending keeps A; Accept moves to B; Decline keeps A", async () => {
+  it("Path D — transfer pending keeps A; Accept moves to B; Decline keeps A", async (t) => {
+    const firstAcceptedAt = Date.parse("2026-01-01T00:00:00.000Z");
+    const transferredAt = firstAcceptedAt + 1_000;
+    t.mock.timers.enable({ apis: ["Date"], now: firstAcceptedAt });
     ensureInitiative();
     const created = createCommitment(baseCommitment());
     const accepted = await acceptInitiativeImplementationCommitment(
@@ -283,6 +286,7 @@ describe("Pack 19A.6 — Responsibility Lifecycle Integration Certification", ()
       created.commitmentId,
     );
     const priorAcceptedAt = accepted.acceptedAt;
+    assert.equal(priorAcceptedAt, new Date(firstAcceptedAt).toISOString());
 
     const pending = await initiateImplementationCommitmentTransfer(
       { participantId: STEWARD },
@@ -308,14 +312,14 @@ describe("Pack 19A.6 — Responsibility Lifecycle Integration Certification", ()
       /already pending/i,
     );
 
+    t.mock.timers.setTime(transferredAt);
     const transferred = await acceptInitiativeImplementationCommitment(
       { participantId: B },
       created.commitmentId,
     );
     assert.equal(transferred.participantId, B);
     assert.equal(transferred.pendingProposedParticipantId, null);
-    assert.ok(transferred.acceptedAt);
-    assert.notEqual(transferred.acceptedAt, priorAcceptedAt);
+    assert.equal(transferred.acceptedAt, new Date(transferredAt).toISOString());
     assert.ok(
       (transferred.proposalHistory ?? []).some(
         (entry) =>

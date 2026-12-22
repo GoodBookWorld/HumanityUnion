@@ -46,6 +46,7 @@ import { PUBLIC_CHOICE_ELECTION_BLOCKED_INTERACTION_MESSAGE } from "../public-ch
 import { listPublicChoiceCandidatesByInitiative } from "../public-choice-candidate/persistence/public-choice-candidate.repository.js";
 import { buildBallotAggregates } from "./initiative-decision-vote-ballot-aggregates.js";
 import { projectCurrentCandidateBallot } from "./initiative-decision-vote-selection.js";
+import { InitiativeDecisionVoteRejection } from "./initiative-decision-vote.errors.js";
 import {
   assertVotePayloadMatchesBallotMode,
   validateDecisionVoteCandidateId,
@@ -116,11 +117,8 @@ export interface CastOrUpdateInitiativeDecisionVoteInput {
  * and `InitiativeNotFoundError` are unchanged in type and message from
  * Task 10 (both already handled by the route's explicit `instanceof`
  * mappings). `ParentArtifactMissingInitiativeAncestryError` (an empty
- * `decision.initiativeId`) is new and left untranslated — it is more
- * architecturally accurate than Task 10's `InitiativeAncestryMissingError`
- * for this exact case, remains an HTTP 400 via the route's existing
- * default, and is unreachable for any Collective Decision created through
- * the real service (Task 09 validates Initiative ancestry at creation).
+ * `decision.initiativeId`) denotes a broken stored invariant, not a ballot
+ * validation failure. The route logs it and returns a generic server error.
  */
 export interface InitiativeDecisionVoteAncestryDependencies {
   readonly getDecision: (decisionId: string) => InitiativeCollectiveDecision | null;
@@ -220,7 +218,7 @@ export async function resolveVoteInitiativeAncestry(
       error instanceof ParentArtifactNotFoundError ||
       error instanceof InitiativeAncestryMissingError
     ) {
-      throw new Error("Collective decision not found.");
+      throw new InitiativeDecisionVoteRejection("VOTE_DECISION_NOT_FOUND", 404, "Collective decision not found.");
     }
 
     throw error;
@@ -232,13 +230,13 @@ export async function resolveVoteInitiativeAncestry(
   if (!decision) {
     // Unreachable: the resolver only reports found:true after storing a
     // non-null decision in the box.
-    throw new Error("Collective decision not found.");
+    throw new InitiativeDecisionVoteRejection("VOTE_DECISION_NOT_FOUND", 404, "Collective decision not found.");
   }
 
   if (!initiative) {
     // Unreachable in practice (see module doc comment above); defensive
     // guard only, matching the pattern used by Tasks 08-10.
-    throw new Error("Initiative not found.");
+    throw new InitiativeDecisionVoteRejection("VOTE_DECISION_NOT_FOUND", 404, "Initiative not found.");
   }
 
   return { decision, initiative, ancestry };
@@ -246,24 +244,24 @@ export async function resolveVoteInitiativeAncestry(
 
 function assertDecisionAcceptsVotes(decision: InitiativeCollectiveDecision): void {
   if (decision.status !== "opened") {
-    throw new Error("Collective decision is not open for voting.");
+    throw new InitiativeDecisionVoteRejection("VOTE_NOT_OPEN", 409, "Collective decision is not open for voting.");
   }
 
   const now = Date.parse(new Date().toISOString());
 
   if (!decision.openedAt || Date.parse(decision.openedAt) > now) {
-    throw new Error("Collective decision voting window is not open yet.");
+    throw new InitiativeDecisionVoteRejection("VOTE_WINDOW_NOT_OPEN", 409, "Collective decision voting window is not open yet.");
   }
 
   if (Date.parse(decision.closesAt) < now) {
-    throw new Error("Collective decision voting window has closed.");
+    throw new InitiativeDecisionVoteRejection("VOTE_WINDOW_CLOSED", 409, "Collective decision voting window has closed.");
   }
 }
 
 /** Fix 08C — election-wide admin freeze blocks Select and Recall. */
 function assertPublicChoiceElectionNotAdministrativelyBlocked(initiative: Initiative): void {
   if (isInitiativeAdministrativelyBlocked(initiative)) {
-    throw new Error(PUBLIC_CHOICE_ELECTION_BLOCKED_INTERACTION_MESSAGE);
+    throw new InitiativeDecisionVoteRejection("VOTE_ELECTION_BLOCKED", 403, PUBLIC_CHOICE_ELECTION_BLOCKED_INTERACTION_MESSAGE);
   }
 }
 
@@ -297,7 +295,7 @@ async function assertPublicChoiceAuthenticatedVoter(participantId: string): Prom
 }> {
   const member = await getMemberById(participantId);
   if (member && member.status !== "active") {
-    throw new Error("Participant must be active to participate in collective decisions.");
+    throw new InitiativeDecisionVoteRejection("VOTE_INACTIVE_PARTICIPANT", 403, "Participant must be active to participate in collective decisions.");
   }
 
   return { transparencyCohort: "unverified" };
@@ -306,7 +304,7 @@ async function assertPublicChoiceAuthenticatedVoter(participantId: string): Prom
 function validateVisitorVoteKey(visitorKey: string): string {
   const key = visitorKey.trim();
   if (key.length < 8 || key.length > 128 || !/^[A-Za-z0-9_-]+$/.test(key)) {
-    throw new Error("Malformed visitor identity.");
+    throw new InitiativeDecisionVoteRejection("VOTE_VISITOR_SESSION_INVALID", 400, "Malformed visitor identity.");
   }
   return key;
 }
@@ -368,7 +366,7 @@ async function applyCandidateVoteRequest(
     const { decision, initiative } = await resolveVoteInitiativeAncestry(decisionId, deps);
     if (initiative.initiativeId !== initiativeId || !isCandidateElection(initiative)) {
       if (request.kind !== "remove") throw new PublicChoiceBallotModeStaleError();
-      throw new Error("Candidate withdrawal and multi-ballot writes require SELECT_MULTIPLE_CANDIDATES.");
+      throw new InitiativeDecisionVoteRejection("VOTE_INVALID_BALLOT", 400, "Candidate withdrawal and multi-ballot writes require SELECT_MULTIPLE_CANDIDATES.");
     }
 
     const ballot = await readPublicChoiceDecisionBallotState(decisionId, initiative);
@@ -381,7 +379,7 @@ async function applyCandidateVoteRequest(
 
     const { ballotMode } = ballot;
     if (request.kind === "remove" && ballotMode !== "SELECT_MULTIPLE_CANDIDATES") {
-      throw new Error("Candidate withdrawal and multi-ballot writes require SELECT_MULTIPLE_CANDIDATES.");
+      throw new InitiativeDecisionVoteRejection("VOTE_INVALID_BALLOT", 400, "Candidate withdrawal and multi-ballot writes require SELECT_MULTIPLE_CANDIDATES.");
     }
 
     let candidateId: string | undefined;
@@ -492,13 +490,17 @@ export async function castOrUpdateInitiativeDecisionVote(
   }
 
   if (input.choice === "candidate" || input.candidateId) {
-    throw new Error("Candidate ballots are only valid for PUBLIC_CHOICE.");
+    throw new InitiativeDecisionVoteRejection("VOTE_INVALID_BALLOT", 400, "Candidate ballots are only valid for PUBLIC_CHOICE.");
   }
 
   const eligibility = await evaluateVoteEligibility(decision, initiative, identity);
 
   if (!eligibility.eligible) {
-    throw new Error(eligibility.explanation);
+    const stateConflict = eligibility.reasonCode === "decision_not_open"
+      || eligibility.reasonCode === "outside_decision_window"
+      || eligibility.reasonCode === "already_voted";
+    const status = stateConflict ? 409 : 403;
+    throw new InitiativeDecisionVoteRejection(eligibility.reasonCode, status, eligibility.explanation);
   }
 
   return castOrChangeInitiativeDecisionVote({
@@ -525,7 +527,7 @@ export async function castOrUpdateVisitorInitiativeDecisionVote(
 
   const lifecycle = resolveInitiativeLifecycleProfile(initiative.lifecycleProfile);
   if (lifecycle !== "PUBLIC_CHOICE") {
-    throw new Error("Visitor voting is only available for PUBLIC_CHOICE.");
+    throw new InitiativeDecisionVoteRejection("VOTE_SIGN_IN_REQUIRED", 403, "Visitor voting is only available for PUBLIC_CHOICE.");
   }
 
   assertPublicChoiceElectionNotAdministrativelyBlocked(initiative);
@@ -560,7 +562,7 @@ export async function getMyInitiativeDecisionVote(
   const decision = getDecisionById(decisionId);
 
   if (!decision) {
-    throw new Error("Collective decision not found.");
+    throw new InitiativeDecisionVoteRejection("VOTE_DECISION_NOT_FOUND", 404, "Collective decision not found.");
   }
 
   return projectVoteForCurrentMode(decision, () => getActiveVoteForParticipant(decisionId, identity.participantId));
@@ -572,7 +574,7 @@ export async function getVisitorInitiativeDecisionVote(
 ): Promise<InitiativeDecisionVote | null> {
   const decision = getDecisionById(decisionId);
   if (!decision) {
-    throw new Error("Collective decision not found.");
+    throw new InitiativeDecisionVoteRejection("VOTE_DECISION_NOT_FOUND", 404, "Collective decision not found.");
   }
   return projectVoteForCurrentMode(decision, () => getActiveVoteForVisitor(decisionId, visitorKey.trim()));
 }
@@ -599,7 +601,7 @@ export async function recallInitiativeDecisionVote(
 
   const removed = await recallInitiativeDecisionVoteForVoter({ decisionId, participantId: identity.participantId });
   if (!removed) {
-    throw new Error("No vote to recall.");
+    throw new InitiativeDecisionVoteRejection("VOTE_NOT_RECORDED", 409, "No vote to recall.");
   }
 }
 
@@ -622,14 +624,14 @@ export async function recallVisitorInitiativeDecisionVote(
 
   const lifecycle = resolveInitiativeLifecycleProfile(initiative.lifecycleProfile);
   if (lifecycle !== "PUBLIC_CHOICE") {
-    throw new Error("Visitor voting is only available for PUBLIC_CHOICE.");
+    throw new InitiativeDecisionVoteRejection("VOTE_SIGN_IN_REQUIRED", 403, "Visitor voting is only available for PUBLIC_CHOICE.");
   }
 
   assertPublicChoiceElectionNotAdministrativelyBlocked(initiative);
 
   const removed = await recallInitiativeDecisionVoteForVoter({ decisionId, visitorKey: key });
   if (!removed) {
-    throw new Error("No vote to recall.");
+    throw new InitiativeDecisionVoteRejection("VOTE_NOT_RECORDED", 409, "No vote to recall.");
   }
 }
 

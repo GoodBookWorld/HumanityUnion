@@ -50,6 +50,7 @@ import {
   getPackageByInitiativeId,
   upsertPackage,
 } from "./initiative-implementation-commitment-package.store.js";
+import { ImplementationCommitmentProposalActionError } from "./initiative-implementation-commitment-proposal.errors.js";
 import { validateInitiativeImplementationCommitmentLifecycleDraftForPublication } from "./initiative-implementation-commitment-lifecycle.validators.js";
 
 const COMMITMENT_TITLE_MAX_LENGTH = 160;
@@ -492,7 +493,7 @@ function resolveProposalActionMode(
   }
 
   if (commitment.participantId == null || commitment.participantId !== identity.participantId) {
-    throw new Error("You do not have access to this implementation commitment.");
+    throw new ImplementationCommitmentProposalActionError("forbidden");
   }
 
   return "proposal";
@@ -588,7 +589,7 @@ export async function acceptInitiativeImplementationCommitment(
   const commitment = getCommitmentById(commitmentId);
 
   if (!commitment) {
-    throw new Error("Implementation commitment not found.");
+    throw new ImplementationCommitmentProposalActionError("notFound");
   }
 
   const mode = resolveProposalActionMode(commitment, identity);
@@ -598,7 +599,7 @@ export async function acceptInitiativeImplementationCommitment(
     const previousOwnerId = commitment.participantId;
 
     if (!previousOwnerId) {
-      throw new Error("Implementation commitment has no current responsible Participant.");
+      throw new ImplementationCommitmentProposalActionError("transferUnavailable");
     }
 
     const updated = tryAcceptResponsibilityTransfer(commitmentId, identity.participantId, now, {
@@ -611,7 +612,7 @@ export async function acceptInitiativeImplementationCommitment(
     });
 
     if (!updated) {
-      throw new Error("This commitment transfer is no longer available.");
+      throw new ImplementationCommitmentProposalActionError("transferUnavailable");
     }
 
     try {
@@ -638,15 +639,15 @@ export async function acceptInitiativeImplementationCommitment(
   }
 
   if (commitment.proposalStatus === "accepted") {
-    throw new Error("This implementation commitment has already been accepted.");
+    throw new ImplementationCommitmentProposalActionError("alreadyAccepted");
   }
 
   if (commitment.proposalStatus === "declined") {
-    throw new Error("A declined implementation commitment cannot be accepted without a new proposal.");
+    throw new ImplementationCommitmentProposalActionError("cannotAcceptDeclined");
   }
 
   if (commitment.proposalStatus !== "proposed") {
-    throw new Error("Only a proposed commitment can be accepted.");
+    throw new ImplementationCommitmentProposalActionError("cannotAcceptNonProposal");
   }
 
   const updated = updateCommitment(commitmentId, {
@@ -657,7 +658,7 @@ export async function acceptInitiativeImplementationCommitment(
   });
 
   if (!updated) {
-    throw new Error("Implementation commitment not found.");
+    throw new ImplementationCommitmentProposalActionError("notFound");
   }
 
   try {
@@ -679,7 +680,7 @@ export async function declineInitiativeImplementationCommitment(
   const commitment = getCommitmentById(commitmentId);
 
   if (!commitment) {
-    throw new Error("Implementation commitment not found.");
+    throw new ImplementationCommitmentProposalActionError("notFound");
   }
 
   const mode = resolveProposalActionMode(commitment, identity);
@@ -695,7 +696,7 @@ export async function declineInitiativeImplementationCommitment(
     });
 
     if (!updated) {
-      throw new Error("This commitment transfer is no longer available.");
+      throw new ImplementationCommitmentProposalActionError("transferUnavailable");
     }
 
     try {
@@ -710,15 +711,15 @@ export async function declineInitiativeImplementationCommitment(
   }
 
   if (commitment.proposalStatus === "accepted") {
-    throw new Error("An accepted implementation commitment cannot be declined.");
+    throw new ImplementationCommitmentProposalActionError("cannotDeclineAccepted");
   }
 
   if (commitment.proposalStatus === "declined") {
-    throw new Error("This implementation commitment has already been declined.");
+    throw new ImplementationCommitmentProposalActionError("alreadyDeclined");
   }
 
   if (commitment.proposalStatus !== "proposed") {
-    throw new Error("Only a proposed commitment can be declined.");
+    throw new ImplementationCommitmentProposalActionError("cannotDeclineNonProposal");
   }
 
   const history = [
@@ -739,7 +740,7 @@ export async function declineInitiativeImplementationCommitment(
   });
 
   if (!updated) {
-    throw new Error("Implementation commitment not found.");
+    throw new ImplementationCommitmentProposalActionError("notFound");
   }
 
   try {

@@ -25,6 +25,7 @@ import {
   isPublicChoiceBallotModeStaleError,
   listPublicInitiativeCollectiveDecisions,
 } from "../../initiative-collective-decision/api";
+import { resolveBallotErrorMessage } from "../../initiative-collective-decision/ballot-error-message";
 import {
   isCollectiveDecisionVotingWindowOpen,
   resolveCollectiveDecisionVotingUnavailableCode,
@@ -63,6 +64,7 @@ export function PublicChoiceDiscussionVotePanel({
 
 function PublicChoiceDiscussionVotePanelLive({ initiativeId }: { initiativeId: string }) {
   const t = useTranslations("initiativeExperience");
+  const tError = useTranslations();
   const locale = useLocale();
   const authStatus = useClientAuthStatus();
   const [projection, setProjection] = useState<PublicInitiativeCollectiveDecisionProjection | null>(
@@ -198,9 +200,9 @@ function PublicChoiceDiscussionVotePanelLive({ initiativeId }: { initiativeId: s
         return;
       }
       setError(
-        submissionError instanceof Error
-          ? submissionError.message
-          : t("collaboration.vote.voteFailed"),
+        resolveBallotErrorMessage(
+          submissionError, tError, "initiativeExperience.collaboration.vote.voteFailed",
+        ),
       );
     } finally {
       setBusy(false);

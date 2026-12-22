@@ -7,6 +7,7 @@ import type {
 } from "@hu/types";
 
 import { persistNotificationWithOptionalEmailIntent } from "./email-delivery/persist-notification-with-email-intent.js";
+import { NotificationRequestError } from "./notification.errors.js";
 import { resolveNotificationPersistenceAdapter } from "./persistence/resolve-notification-persistence.js";
 import {
   type CivicNotificationEventInput,
@@ -205,11 +206,11 @@ async function getOwnedNotification(
   const notification = await persistence.findById(notificationId);
 
   if (!notification) {
-    throw new Error("Notification not found.");
+    throw new NotificationRequestError("NOTIFICATION_NOT_FOUND");
   }
 
   if (notification.recipientUserId !== userId) {
-    throw new Error("You do not have access to this notification.");
+    throw new NotificationRequestError("NOTIFICATION_FORBIDDEN");
   }
 
   return notification;
@@ -321,7 +322,7 @@ export async function deleteArchivedNotification(notificationId: string, userId:
   const notification = await getOwnedNotification(notificationId, userId);
 
   if (notification.status !== "archived") {
-    throw new Error("Only an archived notification can be deleted.");
+    throw new NotificationRequestError("NOTIFICATION_NOT_ARCHIVED");
   }
 
   await persistence.delete(notification.notificationId);

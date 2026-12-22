@@ -10,11 +10,9 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
-import {
-  ApiRequestError,
-  formatAuthFormError,
-  isAuthenticationRequiredError,
-} from "../../../lib/api-client";
+import { isAuthenticationRequiredError } from "../../../lib/api-client";
+import { resolveParticipantErrorMessage } from "../../../lib/participant-error-message";
+import { resolveNotificationEmailActionError } from "../notification-error-messages";
 import { getMe } from "../../auth/auth-api";
 import { PreferenceOption } from "../../preferences/components/PreferenceOption";
 import {
@@ -92,6 +90,7 @@ function MailIcon() {
 
 export function EmailNotificationsSettingsWidget() {
   const t = useTranslations("notifications.emailSettings");
+  const tError = useTranslations();
   const emailTemplate = (
     key:
       | "destinationAccount"
@@ -177,10 +176,10 @@ export function EmailNotificationsSettingsWidget() {
         setLoadState("unauthenticated");
         return;
       }
-      setLoadError(formatAuthFormError(error));
+      setLoadError(resolveParticipantErrorMessage(error, t("loadError")));
       setLoadState("error");
     }
-  }, [applyDestination, applyPreferences]);
+  }, [applyDestination, applyPreferences, t]);
 
   useEffect(() => {
     void load();
@@ -241,7 +240,10 @@ export function EmailNotificationsSettingsWidget() {
           applyPreferences(updated);
           setSaveState("saved");
         } catch (error) {
-          setSaveError(formatAuthFormError(error));
+          setSaveError(resolveParticipantErrorMessage(error, t("saveError"), {
+            byCode: { EMAIL_VERIFICATION_REQUIRED: t("accountEmailUnverified") },
+            byStatus: { 401: tError("initiativeExperience.petitionSignature.errors.signInAgain") },
+          }));
           setSaveState("error");
           try {
             const latest = await getMyPreferences();
@@ -254,7 +256,11 @@ export function EmailNotificationsSettingsWidget() {
   }
 
   async function runAltAction(
-    action: () => Promise<{ preferences: MemberPreferences; destination: NotificationEmailDestinationView }>,
+    action: () => Promise<{
+      preferences: MemberPreferences;
+      destination: NotificationEmailDestinationView;
+      emailSent?: boolean;
+    }>,
     successKey: "requestSuccess" | "confirmSuccess" | "useAccountSuccess" | "removeSuccess",
   ): Promise<void> {
     setAltActionState("working");
@@ -267,6 +273,11 @@ export function EmailNotificationsSettingsWidget() {
       // Clear stale ordinary-save errors so success is not paired with a leftover alert.
       setSaveError(null);
       setSaveState((current) => (current === "error" ? "idle" : current));
+      if (successKey === "requestSuccess" && result.emailSent === false) {
+        setAltActionState("error");
+        setAltActionError(tError("auth.couldNotSendConfirmationCode"));
+        return;
+      }
       setAltActionState("success");
       setAltActionSuccess(t(successKey));
       if (successKey === "confirmSuccess" || successKey === "removeSuccess") {
@@ -277,18 +288,7 @@ export function EmailNotificationsSettingsWidget() {
       }
     } catch (error) {
       setAltActionState("error");
-      if (error instanceof ApiRequestError && error.status === 429) {
-        setAltActionError(t("rateLimited"));
-      } else {
-        const message = formatAuthFormError(error);
-        if (/expired/i.test(message)) {
-          setAltActionError(t("codeExpired"));
-        } else if (/incorrect|invalid/i.test(message)) {
-          setAltActionError(t("codeInvalid"));
-        } else {
-          setAltActionError(message || t("altActionError"));
-        }
-      }
+      setAltActionError(resolveNotificationEmailActionError(error, tError));
     }
   }
 

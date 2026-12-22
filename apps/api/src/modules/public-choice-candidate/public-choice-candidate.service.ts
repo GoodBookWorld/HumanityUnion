@@ -41,14 +41,45 @@ export const PUBLIC_CHOICE_CANDIDATE_BLOCKED_SELECT_MESSAGE =
 export const PUBLIC_CHOICE_ELECTION_BLOCKED_INTERACTION_MESSAGE =
   "This election has been blocked by an administrator. Please contact the administrator.";
 
+const participantCandidateFailures = {
+  initiativeNotFound: [404, "INITIATIVE_NOT_FOUND", "Initiative not found."],
+  notPublicChoice: [400, "PUBLIC_CHOICE_CANDIDATES_UNAVAILABLE", "Candidates are only available on Public Choice initiatives."],
+  authenticationRequired: [403, "AUTHENTICATION_REQUIRED", "Authentication required to manage candidates."],
+  accessDenied: [403, "PUBLIC_CHOICE_CANDIDATE_FORBIDDEN", "You do not have access to modify this candidate."],
+  candidateBlocked: [403, "PUBLIC_CHOICE_CANDIDATE_BLOCKED", PUBLIC_CHOICE_CANDIDATE_ADMIN_BLOCKED_MUTATION_MESSAGE],
+  electionBlocked: [403, "PUBLIC_CHOICE_ELECTION_BLOCKED", PUBLIC_CHOICE_ELECTION_BLOCKED_INTERACTION_MESSAGE],
+  // Create previously returned 400 for a blocked election; edit/delete return 403.
+  electionBlockedOnCreate: [400, "PUBLIC_CHOICE_ELECTION_BLOCKED", PUBLIC_CHOICE_ELECTION_BLOCKED_INTERACTION_MESSAGE],
+  submissionClosed: [400, "PUBLIC_CHOICE_CANDIDATE_SUBMISSION_CLOSED", "Candidate submission is closed. Temporary results retention has ended."],
+  nameRequired: [400, "PUBLIC_CHOICE_CANDIDATE_NAME_REQUIRED", "Candidate name is required."],
+  candidateNotFound: [404, "PUBLIC_CHOICE_CANDIDATE_NOT_FOUND", "Candidate not found."],
+  limit: [409, "PUBLIC_CHOICE_CANDIDATE_LIMIT_REACHED", PUBLIC_CHOICE_CANDIDATE_LIMIT_MESSAGE],
+  hasVotes: [409, "PUBLIC_CHOICE_CANDIDATE_HAS_VOTES", PUBLIC_CHOICE_CANDIDATE_DELETE_VOTE_SAFETY_MESSAGE],
+} as const;
+
+type ParticipantCandidateFailure = (typeof participantCandidateFailures)[keyof typeof participantCandidateFailures];
+
+export class PublicChoiceParticipantCandidateError extends Error {
+  readonly status: ParticipantCandidateFailure[0];
+  readonly code: ParticipantCandidateFailure[1];
+
+  constructor(reason: keyof typeof participantCandidateFailures) {
+    const [status, code, message] = participantCandidateFailures[reason];
+    super(message);
+    this.name = "PublicChoiceParticipantCandidateError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
 function assertPublicChoiceInitiative(initiativeId: string) {
   const initiative = getInitiativeById(initiativeId);
   if (!initiative) {
-    throw new Error("Initiative not found.");
+    throw new PublicChoiceParticipantCandidateError("initiativeNotFound");
   }
 
   if (resolveInitiativeLifecycleProfile(initiative.lifecycleProfile) !== "PUBLIC_CHOICE") {
-    throw new Error("Candidates are only available on Public Choice initiatives.");
+    throw new PublicChoiceParticipantCandidateError("notPublicChoice");
   }
 
   return initiative;
@@ -57,7 +88,7 @@ function assertPublicChoiceInitiative(initiativeId: string) {
 function assertAuthenticatedParticipant(identity: RequestIdentity): string {
   const participantId = identity.participantId?.trim();
   if (!participantId) {
-    throw new Error("Authentication required to manage candidates.");
+    throw new PublicChoiceParticipantCandidateError("authenticationRequired");
   }
   return participantId;
 }
@@ -89,7 +120,7 @@ export function canManagePublicChoiceCandidate(input: {
 
 function assertNotAdministrativelyBlocked(candidate: PublicChoiceCandidate): void {
   if (isPublicChoiceCandidateAdministrativelyBlocked(candidate)) {
-    throw new Error(PUBLIC_CHOICE_CANDIDATE_ADMIN_BLOCKED_MUTATION_MESSAGE);
+    throw new PublicChoiceParticipantCandidateError("candidateBlocked");
   }
 }
 
@@ -99,7 +130,7 @@ function assertCanMutateCandidate(
   candidate: PublicChoiceCandidate,
 ): void {
   if (isInitiativeAdministrativelyBlocked(initiative)) {
-    throw new Error(PUBLIC_CHOICE_ELECTION_BLOCKED_INTERACTION_MESSAGE);
+    throw new PublicChoiceParticipantCandidateError("electionBlocked");
   }
   assertNotAdministrativelyBlocked(candidate);
   const participantId = assertAuthenticatedParticipant(identity);
@@ -107,15 +138,20 @@ function assertCanMutateCandidate(
     return;
   }
 
-  throw new Error("You do not have access to modify this candidate.");
+  throw new PublicChoiceParticipantCandidateError("accessDenied");
 }
 
-function assertCandidateSubmissionAllowed(initiative: NonNullable<ReturnType<typeof getInitiativeById>>) {
+function assertCandidateSubmissionAllowed(
+  initiative: NonNullable<ReturnType<typeof getInitiativeById>>,
+  operation: "create" | "update",
+) {
   if (isInitiativeAdministrativelyBlocked(initiative)) {
-    throw new Error(PUBLIC_CHOICE_ELECTION_BLOCKED_INTERACTION_MESSAGE);
+    throw new PublicChoiceParticipantCandidateError(
+      operation === "create" ? "electionBlockedOnCreate" : "electionBlocked",
+    );
   }
   if (initiative.metadata.publicChoiceResultsExpiredAt) {
-    throw new Error("Candidate submission is closed. Temporary results retention has ended.");
+    throw new PublicChoiceParticipantCandidateError("submissionClosed");
   }
 }
 
@@ -184,7 +220,7 @@ export async function listPublicChoiceCandidatesForInitiative(
 ): Promise<PublicChoiceCandidatePublicProjection[]> {
   const initiative = assertPublicChoiceInitiative(initiativeId);
   if (isInitiativeAdministrativelyBlocked(initiative)) {
-    throw new Error("Initiative not found.");
+    throw new PublicChoiceParticipantCandidateError("initiativeNotFound");
   }
   // Fix 06 — ensure voting substrate exists when the public roster is read.
   try {
@@ -213,16 +249,16 @@ export async function createPublicChoiceCandidateForInitiative(
 ): Promise<PublicChoiceCandidatePublicProjection> {
   const initiative = assertPublicChoiceInitiative(initiativeId);
   const participantId = assertAuthenticatedParticipant(identity);
-  assertCandidateSubmissionAllowed(initiative);
+  assertCandidateSubmissionAllowed(initiative, "create");
 
   const name = input.name?.trim();
   if (!name) {
-    throw new Error("Candidate name is required.");
+    throw new PublicChoiceParticipantCandidateError("nameRequired");
   }
 
   const existing = await listPublicChoiceCandidatesByInitiative(initiativeId);
   if (existing.length >= PUBLIC_CHOICE_MAX_CANDIDATES) {
-    throw new Error(PUBLIC_CHOICE_CANDIDATE_LIMIT_MESSAGE);
+    throw new PublicChoiceParticipantCandidateError("limit");
   }
 
   const now = new Date().toISOString();
@@ -249,11 +285,11 @@ export async function updatePublicChoiceCandidateForInitiative(
   input: UpdatePublicChoiceCandidateInput,
 ): Promise<PublicChoiceCandidatePublicProjection> {
   const initiative = assertPublicChoiceInitiative(initiativeId);
-  assertCandidateSubmissionAllowed(initiative);
+  assertCandidateSubmissionAllowed(initiative, "update");
 
   const existing = await getPublicChoiceCandidateById(candidateId);
   if (!existing || existing.initiativeId !== initiativeId) {
-    throw new Error("Candidate not found.");
+    throw new PublicChoiceParticipantCandidateError("candidateNotFound");
   }
 
   assertCanMutateCandidate(initiative, identity, existing);
@@ -261,7 +297,7 @@ export async function updatePublicChoiceCandidateForInitiative(
 
   const name = input.name !== undefined ? input.name.trim() : existing.name;
   if (!name) {
-    throw new Error("Candidate name is required.");
+    throw new PublicChoiceParticipantCandidateError("nameRequired");
   }
 
   const photoUrl =
@@ -302,7 +338,7 @@ export async function deletePublicChoiceCandidateForInitiative(
 
   const existing = await getPublicChoiceCandidateById(candidateId);
   if (!existing || existing.initiativeId !== initiativeId) {
-    throw new Error("Candidate not found.");
+    throw new PublicChoiceParticipantCandidateError("candidateNotFound");
   }
 
   assertCanMutateCandidate(initiative, identity, existing);
@@ -311,10 +347,10 @@ export async function deletePublicChoiceCandidateForInitiative(
     if (isPublicChoiceCandidateElectionBallot(initiative.metadata.ballotMode)) {
       await runMongoTransaction(async (session) => {
         const candidate = await acquirePublicChoiceCandidateForVote(initiativeId, candidateId, session);
-        if (!candidate) throw new Error("Candidate not found.");
+        if (!candidate) throw new PublicChoiceParticipantCandidateError("candidateNotFound");
         assertCanMutateCandidate(assertPublicChoiceInitiative(initiativeId), identity, candidate);
         if (await countInitiativeDecisionVotesForCandidate(initiativeId, candidateId, { session })) {
-          throw new Error(PUBLIC_CHOICE_CANDIDATE_DELETE_VOTE_SAFETY_MESSAGE);
+          throw new PublicChoiceParticipantCandidateError("hasVotes");
         }
         return deletePublicChoiceCandidate(candidateId, session);
       });
@@ -322,7 +358,7 @@ export async function deletePublicChoiceCandidateForInitiative(
     }
     const voteCount = await countInitiativeDecisionVotesForCandidate(initiativeId, candidateId);
     if (voteCount > 0) {
-      throw new Error(PUBLIC_CHOICE_CANDIDATE_DELETE_VOTE_SAFETY_MESSAGE);
+      throw new PublicChoiceParticipantCandidateError("hasVotes");
     }
   }
 

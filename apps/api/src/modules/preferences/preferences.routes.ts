@@ -1,9 +1,10 @@
 import { Router, type Request, type Response } from "express";
 
-import { createSuccessResponse } from "../../shared/http-response.js";
-import { AuthCodeRateLimitError, AuthValidationError } from "../auth/auth.errors.js";
+import { createFailureResponse, createSuccessResponse, sendUnexpectedRequestError } from "../../shared/http-response.js";
+import { AuthCodeRateLimitError, AuthPersistenceUnavailableError, AuthValidationError } from "../auth/auth.errors.js";
 import { authenticatedWorkspaceWriteMiddleware } from "../auth/auth-workspace-gate.js";
 import {
+  NotificationEmailVerificationError,
   PreferencesNotFoundError,
   PreferencesPersistenceUnavailableError,
   PreferencesValidationError,
@@ -22,16 +23,6 @@ import {
 
 const preferencesRouter = Router();
 
-function createFailureResponse(message: string, meta: Record<string, unknown> = {}) {
-  return {
-    success: false,
-    data: null,
-    meta,
-    links: {},
-    message,
-  };
-}
-
 function resolveClientIpKey(req: Request): string | undefined {
   const forwarded = req.headers["x-forwarded-for"];
   if (typeof forwarded === "string" && forwarded.trim().length > 0) {
@@ -40,36 +31,32 @@ function resolveClientIpKey(req: Request): string | undefined {
   return req.ip;
 }
 
-function resolvePreferencesErrorStatus(error: unknown): number {
+function handlePreferencesError(res: Response, error: unknown): void {
   if (error instanceof AuthCodeRateLimitError) {
-    return 429;
+    res.status(429).json(createFailureResponse(error.message, {
+      code: error.code,
+      limitType: error.limitType,
+      retryAfterSeconds: error.retryAfterSeconds,
+    }));
+    return;
   }
 
-  if (error instanceof PreferencesValidationError || error instanceof AuthValidationError) {
-    return 400;
+  if (error instanceof PreferencesValidationError || error instanceof NotificationEmailVerificationError) {
+    res.status(400).json(createFailureResponse(error.message, { code: error.code }));
+    return;
+  }
+  if (error instanceof AuthValidationError) {
+    res.status(400).json(createFailureResponse(error.message, { code: "PREFERENCES_INVALID" }));
+    return;
   }
 
   if (error instanceof PreferencesNotFoundError) {
-    return 404;
+    res.status(404).json(createFailureResponse(error.message, { code: "PREFERENCES_NOT_FOUND" }));
+    return;
   }
 
-  if (error instanceof PreferencesPersistenceUnavailableError) {
-    return 503;
-  }
-
-  return 500;
-}
-
-function handlePreferencesError(res: Response, error: unknown): void {
-  const message = error instanceof Error ? error.message : "Member preferences request failed.";
-  const meta =
-    error instanceof AuthCodeRateLimitError
-      ? {
-          limitType: error.limitType,
-          retryAfterSeconds: error.retryAfterSeconds,
-        }
-      : {};
-  res.status(resolvePreferencesErrorStatus(error)).json(createFailureResponse(message, meta));
+  const unavailable = error instanceof PreferencesPersistenceUnavailableError || error instanceof AuthPersistenceUnavailableError;
+  sendUnexpectedRequestError(res, error, "preferences.request", unavailable ? 503 : 500);
 }
 
 preferencesRouter.get("/me", ...authenticatedWorkspaceWriteMiddleware, async (req, res) => {

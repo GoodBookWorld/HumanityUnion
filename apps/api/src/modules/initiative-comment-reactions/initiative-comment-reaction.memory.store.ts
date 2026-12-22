@@ -6,6 +6,8 @@ import type {
   InitiativeCommentReactionSummary,
 } from "@hu/types";
 
+import { InitiativeCommentRequestError } from "../initiative-comments/initiative-comment.errors.js";
+
 const reactions = new Map<string, InitiativeCommentReaction>();
 const lastReactionAtByUser = new Map<string, number>();
 
@@ -29,7 +31,7 @@ function assertRateLimit(actorUserId: string): void {
   const elapsed = Date.now() - lastReactionAt;
 
   if (elapsed < MIN_REACTION_INTERVAL_MS) {
-    throw new Error("Please wait before reacting again.");
+    throw new InitiativeCommentRequestError("COMMENT_RATE_LIMITED", 429, "Please wait before reacting again.");
   }
 }
 

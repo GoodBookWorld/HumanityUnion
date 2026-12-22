@@ -1,6 +1,11 @@
 import { Router, type Request, type Response } from "express";
 
-import { createSuccessResponse } from "../../shared/http-response.js";
+import {
+  createFailureResponse,
+  createSuccessResponse,
+  sendUnexpectedRequestError,
+} from "../../shared/http-response.js";
+import { AuthenticationRequiredError, AuthPersistenceUnavailableError } from "../auth/auth.errors.js";
 import {
   optionalAuthenticationMiddleware,
   requireJwtAuthenticationMiddleware,
@@ -16,7 +21,15 @@ import {
   respondToAlliesInvitation,
   respondToCollaborationInterest,
 } from "./initiative-discussion-collaboration.service.js";
-import { getInitiativeActiveAlliesTeam } from "./initiative-active-allies.service.js";
+import {
+  getInitiativeActiveAlliesTeam,
+  InitiativeActiveAlliesNotFoundError,
+} from "./initiative-active-allies.service.js";
+import {
+  InitiativeDiscussionCollaborationError,
+  initiativeDiscussionCollaborationFailures,
+  type InitiativeDiscussionCollaborationFailureCode,
+} from "./initiative-discussion-collaboration.errors.js";
 import { postInitiativeCollaborationSystemEvent } from "../initiative-collaboration-channel/index.js";
 
 export const initiativeDiscussionCollaborationRouter = Router();
@@ -25,50 +38,30 @@ function resolveParam(value: string | string[] | undefined): string {
   return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 }
 
-function createFailureResponse(message: string) {
-  return {
-    success: false,
-    data: null,
-    meta: {},
-    links: {},
-    message,
-  };
+function sendCollaborationFailure(res: Response, code: InitiativeDiscussionCollaborationFailureCode): void {
+  const [status, message] = initiativeDiscussionCollaborationFailures[code];
+  res.status(status).json(createFailureResponse(message, { code }));
 }
 
-function resolveErrorStatus(message: string): number {
-  if (message.includes("not found") || message.includes("could not be identified")) {
-    return 404;
+function handleRequestError(res: Response, error: unknown, operation: string): void {
+  if (error instanceof InitiativeDiscussionCollaborationError) {
+    return sendCollaborationFailure(res, error.code);
+  }
+  if (error instanceof InitiativeActiveAlliesNotFoundError) {
+    return sendCollaborationFailure(res, "INITIATIVE_NOT_FOUND");
+  }
+  if (error instanceof AuthenticationRequiredError) {
+    res.status(401).json(createFailureResponse("Authentication required.", { code: "AUTHENTICATION_REQUIRED" }));
+    return;
   }
 
-  if (
-    message.includes("do not have access") ||
-    message.includes("cannot accept or decline your own") ||
-    message.includes("cannot request collaboration on their own")
-  ) {
-    return 403;
-  }
-
-  if (
-    message.includes("already have an active collaboration relationship") ||
-    message.includes("already an Ally") ||
-    message.includes("not awaiting review")
-  ) {
-    return 409;
-  }
-
-  return 400;
-}
-
-function handleServiceError(res: Response, error: unknown): void {
-  const message =
-    error instanceof Error ? error.message : "Initiative collaboration request failed.";
-  res.status(resolveErrorStatus(message)).json(createFailureResponse(message));
+  sendUnexpectedRequestError(res, error, operation, error instanceof AuthPersistenceUnavailableError ? 503 : 500);
 }
 
 /**
  * Gate mirrors the existing comment/reaction posting gate in
  * initiative-comment.routes.ts: only active, email-verified accounts may
- * take collaboration actions. Returns null (after responding) when blocked.
+ * take collaboration actions. Returns false (after responding) when blocked.
  */
 async function requireEligibleParticipant(req: Request, res: Response): Promise<boolean> {
   const userId = req.auth?.id;
@@ -81,16 +74,12 @@ async function requireEligibleParticipant(req: Request, res: Response): Promise<
   const authUser = await findAuthUserById(userId);
 
   if (!authUser || authUser.status !== "active") {
-    res
-      .status(403)
-      .json(createFailureResponse("Your account is restricted and cannot take this action."));
+    sendCollaborationFailure(res, "COLLABORATION_ACCOUNT_RESTRICTED");
     return false;
   }
 
   if (authUser.emailVerificationStatus !== "verified") {
-    res
-      .status(403)
-      .json(createFailureResponse("Confirm your email address before taking this action."));
+    sendCollaborationFailure(res, "EMAIL_VERIFICATION_REQUIRED");
     return false;
   }
 
@@ -101,17 +90,17 @@ initiativeDiscussionCollaborationRouter.post(
   "/:initiativeId/collaboration-interest",
   requireJwtAuthenticationMiddleware,
   async (req, res) => {
-    if (!(await requireEligibleParticipant(req, res))) {
-      return;
-    }
-
     try {
+      if (!(await requireEligibleParticipant(req, res))) {
+        return;
+      }
+
       const identity = await resolveRequestIdentity(req);
       const ally = await expressCollaborationInterest(identity, resolveParam(req.params.initiativeId));
 
       res.json(createSuccessResponse(ally, "Collaboration interest recorded."));
     } catch (error) {
-      handleServiceError(res, error);
+      handleRequestError(res, error, "initiative_discussion_collaboration.express_interest");
     }
   },
 );
@@ -120,11 +109,11 @@ initiativeDiscussionCollaborationRouter.post(
   "/:initiativeId/comments/:commentId/proposal-candidate",
   requireJwtAuthenticationMiddleware,
   async (req, res) => {
-    if (!(await requireEligibleParticipant(req, res))) {
-      return;
-    }
-
     try {
+      if (!(await requireEligibleParticipant(req, res))) {
+        return;
+      }
+
       const identity = await resolveRequestIdentity(req);
       const candidate = await createProposalCandidateFromComment(
         identity,
@@ -134,7 +123,7 @@ initiativeDiscussionCollaborationRouter.post(
 
       res.status(201).json(createSuccessResponse(candidate, "Comment marked as a Proposal candidate."));
     } catch (error) {
-      handleServiceError(res, error);
+      handleRequestError(res, error, "initiative_discussion_collaboration.create_proposal_candidate");
     }
   },
 );
@@ -143,11 +132,11 @@ initiativeDiscussionCollaborationRouter.post(
   "/:initiativeId/comments/:commentId/allies-invitation",
   requireJwtAuthenticationMiddleware,
   async (req, res) => {
-    if (!(await requireEligibleParticipant(req, res))) {
-      return;
-    }
-
     try {
+      if (!(await requireEligibleParticipant(req, res))) {
+        return;
+      }
+
       const identity = await resolveRequestIdentity(req);
       const ally = await inviteCommentAuthorToAllies(
         identity,
@@ -157,7 +146,7 @@ initiativeDiscussionCollaborationRouter.post(
 
       res.status(201).json(createSuccessResponse(ally, "Allies invitation sent."));
     } catch (error) {
-      handleServiceError(res, error);
+      handleRequestError(res, error, "initiative_discussion_collaboration.invite_to_allies");
     }
   },
 );
@@ -169,8 +158,7 @@ initiativeDiscussionCollaborationRouter.post(
     const response = req.body?.response;
 
     if (response !== "accept" && response !== "decline") {
-      res.status(400).json(createFailureResponse("response must be accept or decline."));
-      return;
+      return sendCollaborationFailure(res, "COLLABORATION_RESPONSE_INVALID");
     }
 
     try {
@@ -201,7 +189,7 @@ initiativeDiscussionCollaborationRouter.post(
         ),
       );
     } catch (error) {
-      handleServiceError(res, error);
+      handleRequestError(res, error, "initiative_discussion_collaboration.respond_to_allies_invitation");
     }
   },
 );
@@ -222,8 +210,7 @@ initiativeDiscussionCollaborationRouter.post(
     const response = req.body?.response;
 
     if (response !== "accept" && response !== "decline") {
-      res.status(400).json(createFailureResponse("response must be accept or decline."));
-      return;
+      return sendCollaborationFailure(res, "COLLABORATION_RESPONSE_INVALID");
     }
 
     try {
@@ -254,7 +241,7 @@ initiativeDiscussionCollaborationRouter.post(
         ),
       );
     } catch (error) {
-      handleServiceError(res, error);
+      handleRequestError(res, error, "initiative_discussion_collaboration.respond_to_interest");
     }
   },
 );
@@ -278,15 +265,19 @@ initiativeDiscussionCollaborationRouter.get(
 
       res.json(createSuccessResponse(result, "Collaboration participants loaded."));
     } catch (error) {
-      handleServiceError(res, error);
+      handleRequestError(res, error, "initiative_discussion_collaboration.list_participants");
     }
   },
 );
 
 initiativeDiscussionCollaborationRouter.get("/:initiativeId/allies", async (req, res) => {
-  const allies = await listActiveAlliesForInitiative(resolveParam(req.params.initiativeId));
+  try {
+    const allies = await listActiveAlliesForInitiative(resolveParam(req.params.initiativeId));
 
-  res.json(createSuccessResponse({ allies }, "Active Allies loaded."));
+    res.json(createSuccessResponse({ allies }, "Active Allies loaded."));
+  } catch (error) {
+    handleRequestError(res, error, "initiative_discussion_collaboration.list_allies");
+  }
 });
 
 /**
@@ -308,7 +299,7 @@ initiativeDiscussionCollaborationRouter.get(
 
       res.json(createSuccessResponse(team, "Active Allies team loaded."));
     } catch (error) {
-      handleServiceError(res, error);
+      handleRequestError(res, error, "initiative_discussion_collaboration.get_active_allies_team");
     }
   },
 );

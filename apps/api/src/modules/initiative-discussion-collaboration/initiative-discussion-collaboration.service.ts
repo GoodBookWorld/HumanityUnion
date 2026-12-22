@@ -32,6 +32,7 @@ import {
   emitInitiativeCollaborationNotification,
   type CollaborationNotificationInput,
 } from "./initiative-discussion-collaboration-notifications.js";
+import { InitiativeDiscussionCollaborationError } from "./initiative-discussion-collaboration.errors.js";
 import { resolvePublicAuthorsForParticipantIds } from "./public-participant-identity.projection.js";
 import type { AllyStatusTransitionResult } from "./persistence/initiative-ally.repository.js";
 
@@ -209,7 +210,7 @@ function requireInitiative(
   const initiative = resolver.getInitiative(initiativeId);
 
   if (!initiative) {
-    throw new Error("Initiative not found.");
+    throw new InitiativeDiscussionCollaborationError("INITIATIVE_NOT_FOUND");
   }
 
   return initiative;
@@ -222,7 +223,7 @@ async function requireApprovedComment(
   const comment = await getInitiativeCommentById(commentId);
 
   if (!comment || comment.initiativeId !== initiativeId) {
-    throw new Error("Comment not found.");
+    throw new InitiativeDiscussionCollaborationError("COMMENT_NOT_FOUND");
   }
 
   return comment;
@@ -241,7 +242,7 @@ export async function expressCollaborationInterest(
   const initiative = requireInitiative(initiativeId, deps.initiativeAccessResolver);
 
   if (initiative.stewardId === identity.participantId) {
-    throw new Error("Initiative Authors cannot request collaboration on their own initiative.");
+    throw new InitiativeDiscussionCollaborationError("COLLABORATION_SELF_REQUEST");
   }
 
   const existing = await deps.allyStore.findAlly(initiativeId, identity.participantId);
@@ -251,9 +252,7 @@ export async function expressCollaborationInterest(
   }
 
   if (existing?.status === "active" || existing?.status === "invitation_pending") {
-    throw new Error(
-      "You already have an active collaboration relationship for this initiative.",
-    );
+    throw new InitiativeDiscussionCollaborationError("COLLABORATION_RELATIONSHIP_EXISTS");
   }
 
   const timestamp = nowIso();
@@ -293,7 +292,7 @@ export async function inviteCommentAuthorToAllies(
   const initiative = requireInitiative(initiativeId, deps.initiativeAccessResolver);
 
   if (initiative.stewardId !== identity.participantId) {
-    throw new Error("You do not have access to invite Allies for this initiative.");
+    throw new InitiativeDiscussionCollaborationError("COLLABORATION_INVITE_FORBIDDEN");
   }
 
   const comment = await requireApprovedComment(initiativeId, commentId);
@@ -302,17 +301,17 @@ export async function inviteCommentAuthorToAllies(
   );
 
   if (!targetParticipantId) {
-    throw new Error("Comment author could not be identified.");
+    throw new InitiativeDiscussionCollaborationError("COLLABORATION_COMMENT_AUTHOR_NOT_FOUND");
   }
 
   if (targetParticipantId === identity.participantId) {
-    throw new Error("You cannot invite yourself to Allies.");
+    throw new InitiativeDiscussionCollaborationError("COLLABORATION_SELF_INVITE");
   }
 
   const existing = await deps.allyStore.findAlly(initiativeId, targetParticipantId);
 
   if (existing?.status === "active") {
-    throw new Error("This participant is already an Ally of this initiative.");
+    throw new InitiativeDiscussionCollaborationError("COLLABORATION_ALREADY_ALLY");
   }
 
   if (existing?.status === "invitation_pending") {
@@ -354,7 +353,7 @@ export async function respondToAlliesInvitation(
   const existing = await deps.allyStore.findAlly(initiativeId, identity.participantId);
 
   if (!existing || existing.status !== "invitation_pending") {
-    throw new Error("No pending Allies invitation found for this initiative.");
+    throw new InitiativeDiscussionCollaborationError("COLLABORATION_INVITATION_NOT_PENDING");
   }
 
   const ally: InitiativeAlly = {
@@ -404,17 +403,17 @@ export async function respondToCollaborationInterest(
   const initiative = requireInitiative(initiativeId, deps.initiativeAccessResolver);
 
   if (initiative.stewardId !== identity.participantId) {
-    throw new Error("You do not have access to review collaboration requests for this initiative.");
+    throw new InitiativeDiscussionCollaborationError("COLLABORATION_REVIEW_FORBIDDEN");
   }
 
   if (participantId === identity.participantId) {
-    throw new Error("You cannot accept or decline your own collaboration request.");
+    throw new InitiativeDiscussionCollaborationError("COLLABORATION_SELF_REVIEW");
   }
 
   const existing = await deps.allyStore.findAlly(initiativeId, participantId);
 
   if (!existing) {
-    throw new Error("Collaboration request not found for this participant.");
+    throw new InitiativeDiscussionCollaborationError("COLLABORATION_REQUEST_NOT_FOUND");
   }
 
   // Already resolved (by this call or a racing one) — idempotent no-op,
@@ -424,7 +423,7 @@ export async function respondToCollaborationInterest(
   }
 
   if (existing.status !== "interest_pending") {
-    throw new Error("This collaboration request is not awaiting review.");
+    throw new InitiativeDiscussionCollaborationError("COLLABORATION_REQUEST_NOT_PENDING");
   }
 
   const nextStatus: InitiativeAllyStatus = response === "accept" ? "active" : "declined";
@@ -478,7 +477,7 @@ export async function createProposalCandidateFromComment(
   );
 
   if (!sourceParticipantId) {
-    throw new Error("Comment author could not be identified.");
+    throw new InitiativeDiscussionCollaborationError("COLLABORATION_COMMENT_AUTHOR_NOT_FOUND");
   }
 
   const candidate: InitiativeDiscussionProposalCandidate = {

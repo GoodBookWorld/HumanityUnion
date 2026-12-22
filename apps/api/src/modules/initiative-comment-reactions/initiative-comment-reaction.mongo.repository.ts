@@ -10,6 +10,7 @@ import { MONGO_COLLECTIONS } from "../../infrastructure/mongodb/mongo-collection
 import { isMongoConfigured } from "../../infrastructure/mongodb/mongo-config.js";
 import { connectMongoClient } from "../../infrastructure/mongodb/mongo-connection.js";
 import { getMongoCollection } from "../../infrastructure/mongodb/mongo-database.js";
+import { InitiativeCommentRequestError } from "../initiative-comments/initiative-comment.errors.js";
 
 const MIN_REACTION_INTERVAL_MS = 500;
 const lastReactionAtByUser = new Map<string, number>();
@@ -31,7 +32,7 @@ function assertRateLimit(actorUserId: string): void {
   const elapsed = Date.now() - lastReactionAt;
 
   if (elapsed < MIN_REACTION_INTERVAL_MS) {
-    throw new Error("Please wait before reacting again.");
+    throw new InitiativeCommentRequestError("COMMENT_RATE_LIMITED", 429, "Please wait before reacting again.");
   }
 }
 

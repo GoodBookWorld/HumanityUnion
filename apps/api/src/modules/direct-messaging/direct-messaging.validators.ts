@@ -18,26 +18,26 @@ const DISALLOWED_CONTROL_CHARACTERS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u
 
 export function validateDirectMessageText(rawText: unknown): string {
   if (typeof rawText !== "string") {
-    throw new DirectMessagingValidationError("Message text is required.");
+    throw new DirectMessagingValidationError("Message text is required.", "DIRECT_MESSAGE_TEXT_REQUIRED");
   }
 
-  if (HTML_SIGNIFICANT_CHARACTERS.test(rawText)) {
-    throw new DirectMessagingValidationError("Message contains invalid characters.");
-  }
-
-  if (DISALLOWED_CONTROL_CHARACTERS.test(rawText)) {
-    throw new DirectMessagingValidationError("Message contains invalid characters.");
+  if (HTML_SIGNIFICANT_CHARACTERS.test(rawText) || DISALLOWED_CONTROL_CHARACTERS.test(rawText)) {
+    throw new DirectMessagingValidationError(
+      "Message contains invalid characters.",
+      "DIRECT_MESSAGE_INVALID_CHARACTERS",
+    );
   }
 
   const normalized = rawText.replace(/\r\n/g, "\n").trim();
 
   if (normalized.length === 0) {
-    throw new DirectMessagingValidationError("Message cannot be empty.");
+    throw new DirectMessagingValidationError("Message cannot be empty.", "DIRECT_MESSAGE_TEXT_REQUIRED");
   }
 
   if (normalized.length > MAX_DIRECT_MESSAGE_LENGTH) {
     throw new DirectMessagingValidationError(
       `Message must be at most ${MAX_DIRECT_MESSAGE_LENGTH} characters.`,
+      "DIRECT_MESSAGE_TOO_LONG",
     );
   }
 

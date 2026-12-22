@@ -20,6 +20,7 @@ import { MONGO_COLLECTIONS } from "../../infrastructure/mongodb/mongo-collection
 import { isMongoConfigured } from "../../infrastructure/mongodb/mongo-config.js";
 import { connectMongoClient } from "../../infrastructure/mongodb/mongo-connection.js";
 import { getMongoCollection, getMongoDatabase } from "../../infrastructure/mongodb/mongo-database.js";
+import { InitiativeDecisionVoteRejection } from "../initiative-decision-vote/initiative-decision-vote.errors.js";
 import { acquirePublicChoiceCandidateForVote } from "../public-choice-candidate/persistence/public-choice-candidate.repository.js";
 import { PUBLIC_CHOICE_CANDIDATE_BLOCKED_SELECT_MESSAGE } from "../public-choice-candidate/public-choice-candidate.service.js";
 
@@ -252,10 +253,10 @@ export async function assertCandidateBallotWritable(
 ): Promise<void> {
   const window = votingWindow(decision);
   if (!window) {
-    throw new Error("Collective decision is not open for voting.");
+    throw new InitiativeDecisionVoteRejection("VOTE_NOT_OPEN", 409, "Collective decision is not open for voting.");
   }
   if (!(await touchOpenBallotBoundary(openBoundaryFilter(decision.decisionId, window), session, expected))) {
-    throw new Error("Collective decision voting window has closed.");
+    throw new InitiativeDecisionVoteRejection("VOTE_WINDOW_CLOSED", 409, "Collective decision voting window has closed.");
   }
   if (selectedCandidateId) {
     const candidate = await acquirePublicChoiceCandidateForVote(
@@ -264,10 +265,10 @@ export async function assertCandidateBallotWritable(
       session,
     );
     if (!candidate) {
-      throw new Error("Candidate is not part of this Public Choice election.");
+      throw new InitiativeDecisionVoteRejection("VOTE_CANDIDATE_UNAVAILABLE", 400, "Candidate is not part of this Public Choice election.");
     }
     if (!isPublicChoiceCandidateAvailableForNewSelect(candidate, { parentElectionAcceptsVotes: true })) {
-      throw new Error(PUBLIC_CHOICE_CANDIDATE_BLOCKED_SELECT_MESSAGE);
+      throw new InitiativeDecisionVoteRejection("VOTE_CANDIDATE_UNAVAILABLE", 403, PUBLIC_CHOICE_CANDIDATE_BLOCKED_SELECT_MESSAGE);
     }
   }
 }

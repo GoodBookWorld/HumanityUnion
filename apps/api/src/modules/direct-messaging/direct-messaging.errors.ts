@@ -1,5 +1,14 @@
+type DirectMessagingValidationCode =
+  | "DIRECT_MESSAGE_INVALID"
+  | "DIRECT_MESSAGE_TEXT_REQUIRED"
+  | "DIRECT_MESSAGE_INVALID_CHARACTERS"
+  | "DIRECT_MESSAGE_TOO_LONG";
+
 export class DirectMessagingValidationError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    readonly code: DirectMessagingValidationCode = "DIRECT_MESSAGE_INVALID",
+  ) {
     super(message);
     this.name = "DirectMessagingValidationError";
   }

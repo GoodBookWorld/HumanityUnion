@@ -22,6 +22,7 @@ import {
   getMyInitiativeDecisionVote,
   isPublicChoiceBallotModeStaleError,
 } from "../../initiative-collective-decision/api";
+import { resolveBallotErrorMessage } from "../../initiative-collective-decision/ballot-error-message";
 import { resolveMediaUrl } from "../../media-upload/media-url";
 import { resolvePublicChoiceElectionVotingStatusDisplayLabel } from "../../public-initiative-experience/initiative-experience-i18n";
 import {
@@ -80,6 +81,7 @@ export function PublicChoiceOverviewCandidateIntake({
   onOpenSubmitConsumed,
 }: PublicChoiceOverviewCandidateIntakeProps) {
   const t = useTranslations("initiativeExperience");
+  const tError = useTranslations();
   const authStatus = useClientAuthStatus();
   const authenticated = authStatus === "authenticated";
   const [candidates, setCandidates] = useState<PublicChoiceCandidatePublicProjection[]>([]);
@@ -309,9 +311,13 @@ export function PublicChoiceOverviewCandidateIntake({
       }
 
       setError(
-        removing
-          ? t("publicChoice.candidateIntake.couldNotRecall")
-          : t("publicChoice.candidateIntake.couldNotRecord"),
+        resolveBallotErrorMessage(
+          submissionError,
+          tError,
+          removing
+            ? "initiativeExperience.publicChoice.candidateIntake.couldNotRecall"
+            : "initiativeExperience.publicChoice.candidateIntake.couldNotRecord",
+        ),
       );
       // The write may have committed even if the response was lost. Re-read the
       // private ballot before allowing another action, and refresh the window.
