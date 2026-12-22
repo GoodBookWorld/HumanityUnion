@@ -222,32 +222,146 @@ describe("HU-RRP-03H isolated MongoMemoryReplSet workflow", () => {
     return submitted;
   }
 
-  it("filters only the configured application ID in Mongo owner reads", async (t) => {
-    const userId = applicant.userId;
-    const [smoke, legitimate] = await Promise.all([
-      mods.appService.createRrpApplicationDraftForUser(userId, { representCountryCode: "IS" }),
-      mods.appService.createRrpApplicationDraftForUser(userId, { representCountryCode: "BE" }),
-    ]);
-    const key = "RRP_PARTICIPANT_HIDDEN_APPLICATION_IDS";
-    const previous = process.env[key];
-    t.after(() => {
-      if (previous === undefined) delete process.env[key];
-      else process.env[key] = previous;
-    });
-    process.env[key] = smoke.applicationId;
+  const hiddenIdsKey = "RRP_PARTICIPANT_HIDDEN_APPLICATION_IDS";
 
+  function resetHiddenIdsForTest(t: import("node:test").TestContext) {
+    const previous = process.env[hiddenIdsKey];
+    t.after(() => {
+      if (previous === undefined) delete process.env[hiddenIdsKey];
+      else process.env[hiddenIdsKey] = previous;
+    });
+    delete process.env[hiddenIdsKey];
+  }
+
+  it("requires normal withdrawal to release a hidden active record's Mongo slot and preserves delivered messages", async (t) => {
+    resetHiddenIdsForTest(t);
+    const owner = makeUser(mods);
+    const reviewer = makeUser(mods, { role: "admin" });
+    const userId = owner.userId;
+    mods.authUser.setFindAuthUserByIdForTests(async (id) =>
+      [owner, reviewer].find((user) => user.userId === id) ?? null,
+    );
+    const db = mods.database.getMongoDatabase();
+    const C = mods.collections.MONGO_COLLECTIONS;
+    await db.collection(C.authUsers).insertMany([owner, reviewer]);
+    const { buildDefaultMemberProfile, insertMemberProfile } = await import(
+      "../../../src/modules/member-profile/member-profile.repository.js"
+    );
+    await insertMemberProfile({
+      ...buildDefaultMemberProfile(owner),
+      messagingPolicy: "registered_participants",
+    });
+    const { listMyDirectConversations, getDirectConversationDetail } = await import(
+      "../../../src/modules/direct-messaging/direct-messaging.service.js"
+    );
+
+    const submitted = await createSubmitted({ userId, country: "IS" });
+    await mods.appService.createRrpApplicationDraftForUser(userId, { representCountryCode: "BE" });
+    const note = "Please clarify the test application.";
+    const review = await mods.appService.reviewRrpApplicationForAdminActor({
+      actorUserId: reviewer.userId,
+      applicationId: submitted.applicationId,
+      body: { expectedRevision: submitted.revision, decision: "request_information", note },
+    });
+    const smoke = review.application;
+    assert.equal(smoke.status, "information_requested");
+    assert.equal(review.messageWarning, undefined);
+    const { conversations: [conversation] } = await listMyDirectConversations(owner.memberId);
+    assert.ok(conversation);
+    const originalMessages = (
+      await getDirectConversationDetail(conversation.conversationId, owner.memberId)
+    ).messages;
+    assert.equal(originalMessages.length, 1);
+    assert.ok(originalMessages[0]?.text.includes(note));
+
+    process.env[hiddenIdsKey] = smoke.applicationId;
     const visible = await mods.appService.listOwnRrpApplicationsForUser(userId);
-    assert.deepEqual(visible.map((row) => row.applicationId), [legitimate.applicationId]);
-    await assert.rejects(mods.appService.getOwnRrpApplicationForUser({
-      userId, applicationId: smoke.applicationId,
+    assert.deepEqual(visible.map((row) => row.representCountryCode), ["BE"]);
+    const ownerInput = { userId, applicationId: smoke.applicationId };
+    await assert.rejects(mods.appService.getOwnRrpApplicationForUser(ownerInput),
+      mods.errors.RrpApplicationNotFoundError);
+    await assert.rejects(mods.appService.updateOwnRrpApplicationDraftForUser({
+      ...ownerInput,
+      body: { expectedRevision: smoke.revision, motivation: "New application text." },
     }), mods.errors.RrpApplicationNotFoundError);
-    assert.equal((await mods.appService.getRrpApplicationDetailForAdminActor({
-      actorUserId: admin.userId, applicationId: smoke.applicationId,
-    })).revision, smoke.revision);
-    // The visibility policy doesn't replace an application or change its uniqueness constraints.
-    await assert.rejects(mods.appService.createRrpApplicationDraftForUser(userId, {
-      representCountryCode: "IS",
-    }), mods.errors.RrpApplicationConflictError);
+    await assert.rejects(mods.appService.submitOwnRrpApplicationForUser({
+      ...ownerInput,
+      body: {
+        expectedRevision: smoke.revision,
+        consentAccepted: true,
+        consentVersion: RRP_APPLICATION_CONSENT_VERSION,
+      },
+    }), mods.errors.RrpApplicationNotFoundError);
+    const withdraw = () => mods.appService.withdrawOwnRrpApplicationForUser({
+      ...ownerInput,
+      body: { expectedRevision: smoke.revision },
+    });
+    await assert.rejects(withdraw(), mods.errors.RrpApplicationNotFoundError);
+    const draftInput = { representCountryCode: "IS" };
+    await assert.rejects(mods.appService.createRrpApplicationDraftForUser(userId, draftInput),
+      mods.errors.RrpApplicationConflictError);
+    // Bypass the application guard in this isolated DB to verify that the index itself rejects it.
+    await assert.rejects(db.collection(C.rrpApplications).insertOne(
+      mods.appRepo.buildRrpApplicationRecord({ ...draftInput, userId, participantId: owner.memberId }),
+    ), { code: 11000 });
+    const adminDetail = () => mods.appService.getRrpApplicationDetailForAdminActor({
+      actorUserId: reviewer.userId, applicationId: smoke.applicationId,
+    });
+    assert.deepEqual((await adminDetail()).decisionHistory, smoke.decisionHistory);
+
+    // Simulate the separately authorized operational step on the isolated DB only.
+    delete process.env[hiddenIdsKey];
+    assert.equal((await mods.appService.getOwnRrpApplicationForUser(ownerInput)).revision, smoke.revision);
+    assert.equal((await withdraw()).status, "withdrawn");
+    process.env[hiddenIdsKey] = smoke.applicationId;
+
+    const legitimate = await mods.appService.createRrpApplicationDraftForUser(userId, draftInput);
+    assert.notEqual(legitimate.applicationId, smoke.applicationId);
+    const sameCountryIds = (await mods.appService.listOwnRrpApplicationsForUser(userId))
+      .filter((row) => row.representCountryCode === "IS")
+      .map((row) => row.applicationId);
+    assert.deepEqual(sameCountryIds, [legitimate.applicationId]);
+    await assert.rejects(mods.appService.createRrpApplicationDraftForUser(userId, draftInput),
+      mods.errors.RrpApplicationConflictError);
+    await assert.rejects(mods.appService.getOwnRrpApplicationForUser(ownerInput),
+      mods.errors.RrpApplicationNotFoundError);
+    const retired = await adminDetail();
+    assert.equal(retired.status, "withdrawn");
+    assert.deepEqual(retired.decisionHistory.slice(0, -1), smoke.decisionHistory);
+    assert.deepEqual(
+      (await getDirectConversationDetail(conversation.conversationId, owner.memberId)).messages,
+      originalMessages,
+    );
+    assert.equal(await db.collection(C.rrpAppointmentMessageIntents).countDocuments({
+      applicationId: smoke.applicationId, status: "delivered",
+    }), 1);
+  });
+
+  it("blocks appointment of an otherwise eligible configured ID and restores ordinary behavior when unset", async (t) => {
+    resetHiddenIdsForTest(t);
+    const submitted = await createSubmitted({ country: "FI" });
+    const confirm = () => mods.appointmentService.confirmRrpAppointmentForAdminActor({
+      actorUserId: admin.userId,
+      applicationId: submitted.applicationId,
+      body: { expectedRevision: submitted.revision },
+    });
+    process.env[hiddenIdsKey] = submitted.applicationId;
+    await assert.rejects(confirm(), {
+      name: "RrpApplicationConflictError",
+      message: "An excluded application cannot be appointed.",
+    });
+    assert.equal(await mods.appointmentRepo.findActiveRrpAppointmentBySourceApplicationId(
+      submitted.applicationId,
+    ), null);
+    assert.equal((await mods.appRepo.findRrpApplicationById(submitted.applicationId))?.revision,
+      submitted.revision);
+    assert.equal(await mods.database.getMongoDatabase()
+      .collection(mods.collections.MONGO_COLLECTIONS.rrpAppointmentMessageIntents).countDocuments({
+        applicationId: submitted.applicationId,
+      }), 0);
+
+    delete process.env[hiddenIdsKey];
+    assert.equal((await confirm()).appointment.status, "active");
   });
 
   it("ensures appointment and message-intent unique indexes exist after bootstrap", async () => {

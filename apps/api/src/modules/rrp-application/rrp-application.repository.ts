@@ -38,6 +38,10 @@ function participantHiddenApplicationIds(): string[] {
   return configured.split(",").map((id) => id.trim()).filter(Boolean);
 }
 
+export function isRrpApplicationHiddenFromParticipants(applicationId: string): boolean {
+  return participantHiddenApplicationIds().includes(applicationId);
+}
+
 export function setRrpApplicationForceMemoryForTests(enabled: boolean): void {
   forceMemoryForTests = enabled;
 }
@@ -199,7 +203,7 @@ export async function findRrpApplicationByIdForUser(input: {
   applicationId: string;
   userId: string;
 }): Promise<RrpApplicationRecord | null> {
-  if (participantHiddenApplicationIds().includes(input.applicationId)) return null;
+  if (isRrpApplicationHiddenFromParticipants(input.applicationId)) return null;
 
   await ensureReady();
 

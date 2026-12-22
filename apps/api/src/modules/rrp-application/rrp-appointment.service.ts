@@ -51,6 +51,7 @@ import {
 } from "./rrp-message-intent.delivery.js";
 import {
   findRrpApplicationById,
+  isRrpApplicationHiddenFromParticipants,
   replaceRrpApplicationIfRevision,
 } from "./rrp-application.repository.js";
 import { parseExpectedRevision } from "./rrp-application.validation.js";
@@ -242,6 +243,10 @@ export async function confirmRrpAppointmentForAdminActor(input: {
   assertRrpApplicationWritesEnabled();
   const admin = await assertAdminActor(input.actorUserId);
   const { expectedRevision } = validateConfirmAppointmentBody(input.body);
+
+  if (isRrpApplicationHiddenFromParticipants(input.applicationId)) {
+    throw new RrpApplicationConflictError("An excluded application cannot be appointed.");
+  }
 
   const current = await findRrpApplicationById(input.applicationId);
   if (!current) {
