@@ -22,6 +22,7 @@ import { createAccessToken } from "../../../src/modules/auth/auth-tokens.js";
 import { listContentTranslationWarmMemoryPendingForTests } from "../../../src/modules/language/content-translation-warm-enqueue.js";
 import { emptyPendingDomains } from "../../../src/modules/language/language-localization-activation/language-activation-job.domains.js";
 import {
+  getActiveLanguageActivationJobByLocale,
   listLanguageActivationJobs,
   resetLanguageActivationJobStoreForTests,
   saveLanguageActivationJob,
@@ -29,6 +30,7 @@ import {
 } from "../../../src/modules/language/language-localization-activation/language-activation-job.repository.js";
 import adminLanguagesRouter from "../../../src/modules/language/language-registry/admin-languages.routes.js";
 import {
+  createLanguageRegistryRecord,
   ensureLanguageRegistrySeeded,
   listPersistedLanguageRegistry,
   resetLanguageRegistryStoreForTests,
@@ -37,9 +39,14 @@ import {
 } from "../../../src/modules/language/language-registry/language-registry.repository.js";
 import { setLanguageRegistryAdminAssertOverrideForTests } from "../../../src/modules/language/language-registry/language-registry.service.js";
 import { planLocalizationSynchronization } from "../../../src/modules/language/localization-synchronization-plan.service.js";
-import { prepareCatalogSource } from "../../../src/modules/web-ui-message-packs/observe-web-ui-synchronization.js";
-import { fingerprintWebUiEnglishLeaf } from "../../../src/modules/web-ui-message-packs/web-ui-draft-builder.js";
 import {
+  prepareCatalogSource,
+  readPackagedCatalog,
+} from "../../../src/modules/web-ui-message-packs/observe-web-ui-synchronization.js";
+import { fingerprintWebUiEnglishLeaf } from "../../../src/modules/web-ui-message-packs/web-ui-draft-builder.js";
+import { readWebUiMessagePath } from "../../../src/modules/web-ui-message-packs/web-ui-leaf-reuse.js";
+import {
+  getPublishedWebUiMessagePackByLocale,
   listWebUiMessagePacks,
   resetWebUiMessagePackStoreForTests,
   setWebUiMessagePackForceMemoryForTests,
@@ -493,7 +500,7 @@ describe("Admin synchronization plan route", () => {
     assert.deepEqual(await listPersistedLanguageRegistry(), []);
   });
 
-  it("authorizes the single-locale publication route and rejects replay", async () => {
+  it("authorizes sequential publication of only the eligible locales in a real overview", async (t) => {
     setAuthUserLookupOverrideForTests(async (id) => ({
       userId: id,
       status: "active",
@@ -516,30 +523,116 @@ describe("Admin synchronization plan route", () => {
     setLanguageRegistryAdminAssertOverrideForTests(authorize);
     setWebUiMessagePackAdminAssertOverrideForTests(authorize);
     await ensureLanguageRegistrySeeded();
-    const seed = (await listPersistedLanguageRegistry()).find((item) => item.locale === "ar");
-    assert.ok(seed);
-    await updateLanguageRegistryRecord(seed.languageId, { enabled: true });
-    await upsertWebUiMessagePack({
-      locale: "ar",
-      messages: { workspace: { messages: "الرسائل" } },
+    await createLanguageRegistryRecord({
+      locale: "es",
+      englishName: "Spanish",
+      nativeName: "Español",
+      textDirection: "ltr",
+      fallbackLocale: "en",
+      enabled: true,
     });
-    const plan = (await request("admin")).data?.languages.find(
-      (row) => row.languageId === seed.languageId,
-    )?.catalog.preparedPublication;
-    assert.ok(plan?.planToken, plan?.blockers.join("; "));
-    const publication = { languageId: seed.languageId, body: { planToken: plan.planToken } };
-    assert.equal((await request(undefined, {}, publication)).status, 401);
-    assert.equal((await request("member", {}, publication)).status, 403);
-    assert.equal((await request("admin", {}, { ...publication, body: {} })).status, 400);
-    const published = await request<LocalizationPreparedPublicationResult>(
-      "admin",
-      {},
-      publication,
+    const records = await listPersistedLanguageRegistry();
+    const spanish = readPackagedCatalog("es").messages;
+    assert.ok(spanish);
+    const existing = new Map<string, WebUiMessagePackRecord>();
+    const messagesByLocale: Record<string, WebUiMessageTree> = {
+      ar: {
+        workspace: { messages: "الرسائل" },
+        notifications: { errors: { notFound: "تصحيح يدوي" } },
+      },
+      uk: { workspace: { messages: "Повідомлення" } },
+      es: spanish,
+      "zh-Hant": { workspace: { messages: "訊息" } },
+    };
+    for (const [locale, messages] of Object.entries(messagesByLocale)) {
+      const record = records.find((item) => item.locale === locale);
+      assert.ok(record, locale);
+      if (!record.enabled) await updateLanguageRegistryRecord(record.languageId, { enabled: true });
+      const pack = await upsertWebUiMessagePack({
+        locale,
+        messages,
+        sourceFingerprintsByPath: { "workspace.messages": "existing-stamp" },
+      });
+      existing.set(locale, structuredClone(pack));
+      if (locale === "zh-Hant") {
+        await saveLanguageActivationJob({
+          ...activation("waiting_for_data"),
+          locale,
+          languageId: record.languageId,
+        });
+      }
+    }
+
+    const network = t.mock.method(globalThis, "fetch", async () =>
+      assert.fail("Prepared publication must not call a translation provider"),
     );
-    assert.equal(published.status, 200);
-    assert.equal(published.cacheControl, "private, no-store");
-    assert.equal(published.data?.publishedKeyCount, 30);
-    assert.equal((await request("admin", {}, publication)).status, 409);
+    const overview = await request("admin");
+    assert.equal(overview.status, 200);
+    assert.ok(overview.data);
+    const { languages } = overview.data;
+    const eligible = languages.filter((row) => row.catalog.preparedPublication?.planToken);
+    assert.deepEqual(eligible.map(({ locale }) => locale).sort(), ["ar", "uk"]);
+    const spanishPlan = languages.find(({ locale }) => locale === "es")?.catalog
+      .preparedPublication;
+    assert.equal(spanishPlan?.alreadyPublishedCount, 30);
+    assert.equal(spanishPlan?.planToken, null);
+    const active = await getActiveLanguageActivationJobByLocale("zh-hant");
+    assert.equal(active?.locale, "zh-Hant");
+    const blocked = languages.find(({ locale }) => locale === "zh-Hant");
+    assert.equal(blocked?.activation.status, "waiting_for_data");
+    assert.equal(blocked.catalog.preparedPublication?.planToken, null);
+    assert.match(blocked.catalog.preparedPublication!.blockers.join("; "), /activation/i);
+
+    const publications = eligible.map(({ locale, languageId, catalog }) => {
+      const planToken = catalog.preparedPublication?.planToken;
+      assert.ok(planToken);
+      return { locale, languageId, body: { planToken } };
+    });
+    const arabic = publications.find(({ locale }) => locale === "ar")!;
+    const ukrainian = publications.find(({ locale }) => locale === "uk")!;
+    assert.equal((await request(undefined, {}, arabic)).status, 401);
+    assert.equal((await request("member", {}, arabic)).status, 403);
+    assert.equal((await request("admin", {}, { ...arabic, body: {} })).status, 400);
+    assert.equal(
+      (await request("admin", {}, { languageId: ukrainian.languageId, body: arabic.body })).status,
+      409,
+    );
+
+    for (const publication of publications) {
+      const { locale } = publication;
+      const prior = existing.get(locale)!;
+      const published = await request<LocalizationPreparedPublicationResult>(
+        "admin",
+        {},
+        publication,
+      );
+      assert.equal(published.status, 200, locale);
+      assert.equal(published.cacheControl, "private, no-store");
+      assert.equal(published.data?.locale, locale);
+      assert.equal(published.data.publishedKeyCount, locale === "ar" ? 29 : 30);
+      assert.equal(published.data.previousRevision, prior.revision);
+      assert.equal(published.data.publishedRevision, prior.revision + 1);
+      assert.equal(published.data.translationProviderCalls, 0);
+      const saved = await getPublishedWebUiMessagePackByLocale(locale);
+      assert.equal(saved?.revision, prior.revision + 1);
+      assert.equal(saved.sourceFingerprintsByPath?.["workspace.messages"], "existing-stamp");
+      assert.equal(
+        readWebUiMessagePath(saved.messages, "workspace.messages"),
+        readWebUiMessagePath(prior.messages, "workspace.messages"),
+      );
+      if (locale === "ar") {
+        assert.equal(
+          readWebUiMessagePath(saved.messages, "notifications.errors.notFound"),
+          "تصحيح يدوي",
+        );
+        assert.equal(saved.sourceFingerprintsByPath?.["notifications.errors.notFound"], undefined);
+      }
+    }
+    assert.equal((await request("admin", {}, arabic)).status, 409);
+    for (const locale of ["es", "zh-Hant"]) {
+      assert.deepEqual(await getPublishedWebUiMessagePackByLocale(locale), existing.get(locale));
+    }
+    assert.equal(network.mock.callCount(), 0);
   });
 
   it("leaves persisted catalogs, activation, registry, and queues unchanged and makes no network or provider calls", async (t) => {

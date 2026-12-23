@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { afterEach, beforeEach, it } from "node:test";
 
+import type { WebUiMessagePackRecord } from "@hu/types";
+
 import {
   AdministrationForbiddenError,
   AdministrationUnauthorizedError,
@@ -22,6 +24,7 @@ import {
 import { setLanguageRegistryAdminAssertOverrideForTests } from "../../../src/modules/language/language-registry/language-registry.service.js";
 import { planLocalizationSynchronization } from "../../../src/modules/language/localization-synchronization-plan.service.js";
 import {
+  prepareCatalogSource,
   readCatalogInputs,
   readPackagedCatalog,
 } from "../../../src/modules/web-ui-message-packs/observe-web-ui-synchronization.js";
@@ -45,6 +48,7 @@ import { collectStringPaths } from "../../../src/modules/web-ui-message-packs/we
 
 const locale = "ar";
 const actor = { userId: "admin", participantId: "admin-participant" };
+const otherActor = { userId: "other-admin", participantId: "other-admin-participant" };
 const manualPath = "notifications.errors.notFound";
 const unchangedPath = "workspace.messages";
 
@@ -63,6 +67,7 @@ beforeEach(() => {
   setWebUiMessagePackForceMemoryForTests(true);
   const authorize = async (id: string) => {
     if (id === "member") throw new AdministrationForbiddenError();
+    if (id === otherActor.userId) return otherActor;
     if (id !== actor.userId) throw new AdministrationUnauthorizedError();
     return actor;
   };
@@ -81,11 +86,16 @@ afterEach(() => {
   setWebUiMessagePackAdminAssertOverrideForTests(null);
 });
 
-async function setup(manualCorrection = false) {
+async function seedEnabledLanguage(locale: string) {
   await ensureLanguageRegistrySeeded();
   const record = (await listPersistedLanguageRegistry()).find((row) => row.locale === locale);
   assert.ok(record);
   if (!record.enabled) await updateLanguageRegistryRecord(record.languageId, { enabled: true });
+  return record;
+}
+
+async function setup(manualCorrection = false) {
+  const record = await seedEnabledLanguage(locale);
   const published = await upsertWebUiMessagePack({
     locale,
     status: "published",
@@ -111,6 +121,26 @@ async function setup(manualCorrection = false) {
       body: { planToken: plan.planToken },
     },
   };
+}
+
+async function seedPublishedBatch(locales: string[]) {
+  const packs = new Map<string, WebUiMessagePackRecord>();
+  for (const locale of locales) {
+    await seedEnabledLanguage(locale);
+    const messages = readWebUiMessagePath(readPackagedCatalog(locale).messages, unchangedPath);
+    assert.ok(typeof messages === "string", locale);
+    const saved = await upsertWebUiMessagePack({ locale, messages: { workspace: { messages } } });
+    packs.set(locale, structuredClone(saved));
+  }
+  return packs;
+}
+
+async function readEligiblePublications(actorUserId = actor.userId) {
+  const overview = await planLocalizationSynchronization({ actorUserId });
+  return overview.languages.flatMap(({ locale, languageId, catalog }) => {
+    const planToken = catalog.preparedPublication?.planToken;
+    return planToken ? [{ locale, actorUserId, languageId, body: { planToken } }] : [];
+  });
 }
 
 it("revalidates 30 exact entries in each of the nine locales with the WEB ICU parser", () => {
@@ -321,6 +351,151 @@ it("preserves the prior pack on a failed write, then publishes exactly once when
   const rejected = results.find((result) => result.status === "rejected")!;
   assert.ok(rejected.reason instanceof WebUiMessagePackRevisionConflictError);
   assert.equal((await getPublishedWebUiMessagePackByLocale(locale))?.revision, 2);
+});
+
+it("commits one revision per locale when two administrators run the same eligible actions", async () => {
+  const before = await seedPublishedBatch(["ar", "uk"]);
+  const admins = [actor, otherActor];
+  const overviews = await Promise.all(admins.map(({ userId }) => readEligiblePublications(userId)));
+  for (const actions of overviews) {
+    assert.deepEqual(actions.map(({ locale }) => locale).sort(), ["ar", "uk"]);
+  }
+
+  for (const [locale, pack] of before) {
+    let release!: () => void;
+    const bothAtWrite = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const attemptedRevisions: Array<number | null> = [];
+    const results = await Promise.allSettled(
+      overviews.map((actions) => {
+        const request = actions.find((action) => action.locale === locale)!;
+        return publishAdminPreparedWebUiTranslations(request, {
+          ...deps,
+          persist: async (input) => {
+            // Both requests must validate the original revision before either attempts CAS.
+            attemptedRevisions.push(input.expectedRevision);
+            if (attemptedRevisions.length === 2) release();
+            await bothAtWrite;
+            return compareAndSetWebUiMessagePack(input);
+          },
+        }).finally(release); // Unblock the other request if validation unexpectedly rejects.
+      }),
+    );
+
+    assert.deepEqual(attemptedRevisions, [pack.revision, pack.revision], locale);
+    assert.deepEqual(results.map(({ status }) => status).sort(), ["fulfilled", "rejected"], locale);
+    const winner = results.findIndex((result) => result.status === "fulfilled");
+    const lost = results.find((result) => result.status === "rejected");
+    assert.ok(lost?.reason instanceof WebUiMessagePackRevisionConflictError, locale);
+    const saved = await getPublishedWebUiMessagePackByLocale(locale);
+    assert.equal(saved?.revision, pack.revision + 1, locale);
+    assert.equal(saved?.updatedByParticipantId, admins[winner]!.participantId, locale);
+  }
+  assert.deepEqual(await readEligiblePublications(), []);
+});
+
+it("revalidates a later action against both the live pack revision and the English source revision", async () => {
+  const before = await seedPublishedBatch(["ar", "uk"]);
+  const actions = await readEligiblePublications();
+  assert.deepEqual(actions.map(({ locale }) => locale).sort(), ["ar", "uk"]);
+  await publishAdminPreparedWebUiTranslations(actions.find(({ locale }) => locale === "ar")!);
+  const firstPublished = structuredClone(await getPublishedWebUiMessagePackByLocale("ar"));
+  assert.equal(firstPublished?.revision, before.get("ar")!.revision + 1);
+
+  const second = actions.find(({ locale }) => locale === "uk")!;
+  const pack = before.get("uk")!;
+  const original = readCatalogInputs();
+  const english = {
+    ...original.englishPackage.messages,
+    auto04UnrelatedSource: "A new label outside the verified batch",
+  };
+  const changedSource = {
+    ...original,
+    source: prepareCatalogSource(english, original.source.basis),
+    englishPackage: { ...original.englishPackage, messages: english },
+  };
+  assert.notEqual(changedSource.source.revision, original.source.revision);
+  const stillEligible = planPreparedWebUiPublication({
+    languageId: second.languageId,
+    locale: second.locale,
+    catalogs: changedSource,
+    packaged: readPackagedCatalog(second.locale).messages,
+    published: pack,
+    activation: null,
+  });
+  assert.equal(stillEligible?.plan.eligibleCount, 30);
+  assert.ok(stillEligible?.plan.planToken);
+  assert.notEqual(stillEligible.plan.planToken, second.body.planToken);
+  await assert.rejects(
+    () =>
+      publishAdminPreparedWebUiTranslations(second, {
+        ...deps,
+        catalogInputs: () => changedSource,
+      }),
+    WebUiMessagePackRevisionConflictError,
+  );
+  assert.deepEqual(await getPublishedWebUiMessagePackByLocale("uk"), pack);
+
+  const edited = await compareAndSetWebUiMessagePack({
+    locale: "uk",
+    expectedRevision: pack.revision,
+    messages: { workspace: { messages: "Виправлено вручну" } },
+  });
+  await assert.rejects(
+    () => publishAdminPreparedWebUiTranslations(second),
+    WebUiMessagePackRevisionConflictError,
+  );
+  assert.deepEqual(await getPublishedWebUiMessagePackByLocale("uk"), edited);
+  assert.deepEqual(await getPublishedWebUiMessagePackByLocale("ar"), firstPublished);
+  const refreshed = await readEligiblePublications();
+  assert.deepEqual(
+    refreshed.map(({ locale }) => locale),
+    ["uk"],
+  );
+  assert.notEqual(refreshed[0]!.body.planToken, second.body.planToken);
+});
+
+it("keeps a successful locale after a later write fails and retries only from a fresh overview", async () => {
+  const before = await seedPublishedBatch(["ar", "uk"]);
+  const actions = await readEligiblePublications();
+  assert.deepEqual(actions.map(({ locale }) => locale).sort(), ["ar", "uk"]);
+  await publishAdminPreparedWebUiTranslations(actions.find(({ locale }) => locale === "ar")!);
+  const firstPublished = structuredClone(await getPublishedWebUiMessagePackByLocale("ar"));
+  assert.equal(firstPublished?.revision, before.get("ar")!.revision + 1);
+
+  await assert.rejects(
+    () =>
+      publishAdminPreparedWebUiTranslations(
+        actions.find(({ locale }) => locale === "uk")!,
+        {
+          ...deps,
+          persist: async (input) => {
+            assert.equal(input.locale, "uk");
+            assert.equal(input.expectedRevision, before.get("uk")!.revision);
+            throw new Error("Write failed before commit");
+          },
+        },
+      ),
+    /Write failed before commit/,
+  );
+  assert.deepEqual(await getPublishedWebUiMessagePackByLocale("ar"), firstPublished);
+  assert.deepEqual(await getPublishedWebUiMessagePackByLocale("uk"), before.get("uk"));
+
+  const retry = await readEligiblePublications();
+  assert.deepEqual(
+    retry.map(({ locale }) => locale),
+    ["uk"],
+  );
+  const result = await publishAdminPreparedWebUiTranslations(retry[0]!);
+  assert.equal(result.publishedKeyCount, 30);
+  assert.equal(result.translationProviderCalls, 0);
+  assert.equal(
+    (await getPublishedWebUiMessagePackByLocale("uk"))?.revision,
+    before.get("uk")!.revision + 1,
+  );
+  assert.deepEqual(await getPublishedWebUiMessagePackByLocale("ar"), firstPublished);
+  assert.deepEqual(await readEligiblePublications(), []);
 });
 
 it("rejects a concurrent unrelated edit between validation and persistence", async () => {

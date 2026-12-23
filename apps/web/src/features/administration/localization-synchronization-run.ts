@@ -1,0 +1,275 @@
+import {
+  normalizeLanguageRegistryLocaleKey,
+  type LocalizationLanguagePlan,
+  type LocalizationPreparedPublicationResult,
+  type LocalizationSynchronizationPlan,
+} from "@hu/types";
+
+import { ApiRequestError } from "../../lib/api-client";
+
+type PublicationDecision =
+  | { readonly state: "eligible"; readonly token: string; readonly count: number }
+  | {
+      readonly state: "blocked" | "review" | "skipped";
+      readonly reasons: readonly string[];
+    };
+
+export function preparedPublicationDecision(
+  language: LocalizationLanguagePlan,
+): PublicationDecision {
+  const { catalog } = language;
+  const prepared = catalog.preparedPublication;
+  const alreadyPublished =
+    prepared != null && prepared.alreadyPublishedCount === prepared.totalKeyCount;
+  if (prepared?.blockers.length && !alreadyPublished) {
+    return { state: "blocked", reasons: prepared.blockers };
+  }
+  if (prepared?.planToken && prepared.eligibleCount > 0 && prepared.blockers.length === 0) {
+    return { state: "eligible", token: prepared.planToken, count: prepared.eligibleCount };
+  }
+  const issues = language.issues.filter(({ resource }) => resource === "ui_catalog");
+  const blockers = issues.filter(
+    ({ type, requiresDeployment }) =>
+      requiresDeployment ||
+      type === "source_unavailable" ||
+      type === "published_catalog_missing" ||
+      type === "published_catalog_unavailable",
+  );
+  if (blockers.length) {
+    return { state: "blocked", reasons: blockers.map(({ reason }) => reason) };
+  }
+  if (!catalog.counts) {
+    return { state: "blocked", reasons: ["Could not measure UI translation coverage."] };
+  }
+  if (
+    (prepared?.reviewCount ?? 0) > 0 ||
+    (prepared?.eligibleCount ?? 0) > 0 ||
+    catalog.counts.missing +
+      catalog.counts.stale +
+      catalog.counts.unverified +
+      catalog.counts.invalid >
+      0
+  ) {
+    return {
+      state: "review",
+      reasons: [
+        alreadyPublished
+          ? "Prepared translations already published; other keys still need review."
+          : "No verified publication plan for the remaining keys. Review UI translations.",
+      ],
+    };
+  }
+  return {
+    state: "skipped",
+    reasons: [
+      catalog.publication === "canonical_source"
+        ? "English source."
+        : "No prepared publication needed.",
+    ],
+  };
+}
+
+export function summarizeLocalization(plan: LocalizationSynchronizationPlan) {
+  const rows = plan.languages.map((language) => ({
+    language,
+    decision: preparedPublicationDecision(language),
+  }));
+  const summary = {
+    rows,
+    missing: 0,
+    stale: 0,
+    unverified: 0,
+    invalid: 0,
+    unmeasured: 0,
+    eligible: 0,
+    eligibleLocales: 0,
+    blockedLocales: 0,
+    reviewLocales: 0,
+    activationAttention: 0,
+    contentAttention: 0,
+    needsFollowUp: false,
+  };
+  for (const { language, decision } of rows) {
+    const { counts } = language.catalog;
+    if (counts) {
+      summary.missing += counts.missing;
+      summary.stale += counts.stale;
+      summary.unverified += counts.unverified;
+      summary.invalid += counts.invalid;
+    } else {
+      summary.unmeasured += 1;
+    }
+    if (decision.state === "eligible") {
+      summary.eligible += decision.count;
+      summary.eligibleLocales += 1;
+    } else if (decision.state === "blocked") {
+      summary.blockedLocales += 1;
+    } else if (decision.state === "review") {
+      summary.reviewLocales += 1;
+    }
+    if (language.issues.some(({ resource }) => resource === "activation")) {
+      summary.activationAttention += 1;
+    }
+    if (
+      language.issues.some(({ resource }) => resource !== "ui_catalog" && resource !== "activation")
+    ) {
+      summary.contentAttention += 1;
+    }
+  }
+  summary.needsFollowUp =
+    plan.health !== "up_to_date" ||
+    rows.length === 0 ||
+    plan.parity.checkout === "mismatch" ||
+    summary.eligibleLocales +
+      summary.blockedLocales +
+      summary.reviewLocales +
+      summary.activationAttention +
+      summary.contentAttention >
+      0;
+  return summary;
+}
+
+type LocaleRunOutcome =
+  | { readonly state: "queued" | "publishing" }
+  | { readonly state: "published"; readonly publication: LocalizationPreparedPublicationResult }
+  | {
+      readonly state: "blocked" | "review" | "skipped" | "failed" | "conflict" | "not_attempted";
+      readonly reasons: readonly string[];
+    };
+
+export type LocaleRunRow = LocaleRunOutcome & {
+  readonly languageId: string;
+  readonly locale: string;
+  readonly englishName: string;
+};
+
+export type LocalizationRun = {
+  readonly rows: readonly LocaleRunRow[];
+  readonly phase: "publishing" | "refreshing" | "finished";
+  readonly refreshed: boolean;
+  readonly needsFollowUp: boolean;
+};
+
+function failure(
+  error: unknown,
+): Extract<LocaleRunOutcome, { readonly reasons: readonly string[] }> {
+  if (error instanceof ApiRequestError) {
+    if (error.status === 409 || error.status === 404) {
+      return {
+        state: "conflict",
+        reasons: [
+          "The plan changed or was already applied. Check the latest status before retrying.",
+        ],
+      };
+    }
+    if (error.status === 401 || error.status === 403) {
+      return { state: "failed", reasons: ["Administrator authorization is no longer available."] };
+    }
+    if (error.status === 400) {
+      return {
+        state: "failed",
+        reasons: [
+          "Publication was rejected by validation. Check the latest status before retrying.",
+        ],
+      };
+    }
+  }
+  return {
+    state: "failed",
+    reasons: ["Publication could not be confirmed. Check the latest status before retrying."],
+  };
+}
+
+function matchesPlannedPublication(
+  language: LocalizationLanguagePlan,
+  count: number,
+  result: LocalizationPreparedPublicationResult,
+) {
+  return (
+    typeof result?.locale === "string" &&
+    normalizeLanguageRegistryLocaleKey(result.locale) ===
+      normalizeLanguageRegistryLocaleKey(language.locale) &&
+    result.publishedKeyCount === count &&
+    result.previousRevision === language.catalog.publishedRevision &&
+    result.publishedRevision === result.previousRevision + 1 &&
+    result.translationProviderCalls === 0
+  );
+}
+
+/** One request per eligible locale. Only the server can authorize and commit a plan. */
+export async function runPreparedLocalization(input: {
+  readonly plan: LocalizationSynchronizationPlan;
+  readonly languageId?: string;
+  readonly publish: (
+    languageId: string,
+    token: string,
+  ) => Promise<LocalizationPreparedPublicationResult>;
+  readonly refresh: () => Promise<LocalizationSynchronizationPlan>;
+  readonly onProgress: (run: LocalizationRun) => void;
+  readonly shouldContinue: () => boolean;
+}): Promise<LocalizationRun> {
+  const selected = summarizeLocalization(input.plan).rows.filter(
+    ({ language }) => !input.languageId || input.languageId === language.languageId,
+  );
+  const rows: LocaleRunRow[] = selected.map(({ language, decision }) => ({
+    languageId: language.languageId,
+    locale: language.locale,
+    englishName: language.englishName,
+    ...(decision.state === "eligible" ? { state: "queued" } : decision),
+  }));
+  const emit = (
+    phase: LocalizationRun["phase"],
+    refreshed = false,
+    needsFollowUp = true,
+  ): LocalizationRun => {
+    const snapshot = { rows: [...rows], phase, refreshed, needsFollowUp };
+    if (input.shouldContinue()) input.onProgress(snapshot);
+    return snapshot;
+  };
+
+  emit("publishing");
+  let authorizationLost = false;
+  for (const [index, { language, decision }] of selected.entries()) {
+    if (decision.state !== "eligible") continue;
+    if (authorizationLost || !input.shouldContinue()) {
+      rows[index] = {
+        ...rows[index]!,
+        state: "not_attempted",
+        reasons: [
+          authorizationLost
+            ? "Administrator authorization is required to continue."
+            : "The run was interrupted.",
+        ],
+      };
+      continue;
+    }
+    rows[index] = { ...rows[index]!, state: "publishing" };
+    emit("publishing");
+    try {
+      const publication = await input.publish(language.languageId, decision.token);
+      if (!matchesPlannedPublication(language, decision.count, publication)) {
+        throw new Error("Unconfirmed publication result");
+      }
+      rows[index] = { ...rows[index]!, state: "published", publication };
+    } catch (error) {
+      rows[index] = { ...rows[index]!, ...failure(error) };
+      authorizationLost =
+        error instanceof ApiRequestError && (error.status === 401 || error.status === 403);
+    }
+    emit("publishing");
+  }
+  if (!input.shouldContinue()) return emit("finished");
+
+  // Use fresh observations for retry. Never mutate the old plan based on guesses
+  // about timeouts, lost responses, concurrent publications, or newly blocked work.
+  emit("refreshing");
+  try {
+    const refreshedPlan = await input.refresh();
+    const unresolved = rows.some(
+      ({ state }) => state === "failed" || state === "conflict" || state === "not_attempted",
+    );
+    return emit("finished", true, unresolved || summarizeLocalization(refreshedPlan).needsFollowUp);
+  } catch {
+    return emit("finished");
+  }
+}

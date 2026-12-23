@@ -2,7 +2,7 @@
  * In-memory Language Activation Job store (tests / non-Mongo).
  */
 
-import type { LanguageActivationJobRecord } from "@hu/types";
+import { normalizeLanguageRegistryLocaleKey, type LanguageActivationJobRecord } from "@hu/types";
 
 const byJobId = new Map<string, LanguageActivationJobRecord>();
 
@@ -23,7 +23,10 @@ export function getLanguageActivationJobByIdMemory(
 export function getLatestLanguageActivationJobByLocaleMemory(
   locale: string,
 ): LanguageActivationJobRecord | null {
-  const rows = [...byJobId.values()].filter((row) => row.locale === locale);
+  const localeKey = normalizeLanguageRegistryLocaleKey(locale);
+  const rows = [...byJobId.values()].filter(
+    (row) => normalizeLanguageRegistryLocaleKey(row.locale) === localeKey,
+  );
   if (rows.length === 0) {
     return null;
   }
@@ -39,9 +42,10 @@ export function getLatestLanguageActivationJobByLocaleMemory(
 export function getActiveLanguageActivationJobByLocaleMemory(
   locale: string,
 ): LanguageActivationJobRecord | null {
+  const localeKey = normalizeLanguageRegistryLocaleKey(locale);
   const active = [...byJobId.values()].filter(
     (row) =>
-      row.locale === locale &&
+      normalizeLanguageRegistryLocaleKey(row.locale) === localeKey &&
       (row.status === "queued" ||
         row.status === "running" ||
         row.status === "waiting_for_data"),

@@ -404,6 +404,12 @@
   gap: 0.4rem;
 }
 
+.localization-center__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 .localization-center__language {
   border: 1px solid var(--hu-color-border);
   border-radius: 0.4rem;

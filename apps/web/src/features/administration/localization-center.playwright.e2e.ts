@@ -1,4 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { isDeepStrictEqual } from "node:util";
+
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type {
   LocalizationLanguagePlan,
   LocalizationPreparedPublicationResult,
@@ -6,30 +8,42 @@ import type {
 } from "@hu/types";
 
 const baseUrl = process.env.LOCALIZATION_CENTER_E2E_BASE_URL;
-if (baseUrl && !["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseUrl).hostname)) {
+const webUrl = baseUrl ? new URL(baseUrl) : undefined;
+if (webUrl && (
+  !["http:", "https:"].includes(webUrl.protocol) ||
+  !["localhost", "127.0.0.1", "[::1]"].includes(webUrl.hostname)
+)) {
   throw new Error("Localization Center browser checks require a local WEB origin.");
 }
-test.skip(!baseUrl, "Run against a local WEB build with LOCALIZATION_CENTER_E2E_BASE_URL set.");
-test.use({ channel: process.env.LOCALIZATION_CENTER_E2E_BROWSER_CHANNEL });
+test.skip(!webUrl, "Run against a local production WEB build with LOCALIZATION_CENTER_E2E_BASE_URL set.");
+test.use({
+  channel: process.env.LOCALIZATION_CENTER_E2E_BROWSER_CHANNEL,
+  serviceWorkers: "block",
+});
 
 const path = "/api/v1/admin/languages/localization-synchronization-plan";
 const date = "2026-03-01T10:00:00Z";
-const result: LocalizationPreparedPublicationResult = {
-  locale: "ar",
-  publishedKeyCount: 1,
-  previousRevision: 7,
-  publishedRevision: 8,
-  publishedAt: date,
-  reviewCount: 2,
-  translationProviderCalls: 0,
-};
+const blocker = "Packaged catalog does not match WEB.";
+const unconfirmed = "Publication could not be confirmed. Check the latest status before retrying.";
+const followUp = "Synchronization finished — follow-up required.";
 
-function language(locale: string, englishName: string, published = false): LocalizationLanguagePlan {
+function language(
+  locale: string,
+  englishName: string,
+  { planToken = null, published = false, blockers = [], unverified = 0 }: {
+    planToken?: string | null;
+    published?: boolean;
+    blockers?: string[];
+    unverified?: number;
+  } = {},
+): LocalizationLanguagePlan {
+  const missing = planToken || blockers.length > 0 ? 1 : 0;
+  const eligible = planToken ? 1 : 0;
   return {
     languageId: `lang-${locale}`,
     locale,
     englishName,
-    health: "attention",
+    health: missing || unverified ? "attention" : "up_to_date",
     catalog: {
       publication: "published",
       packaged: "available",
@@ -37,22 +51,22 @@ function language(locale: string, englishName: string, published = false): Local
       publishedUpdatedAt: date,
       counts: {
         required: 10,
-        current: published ? 5 : 4,
-        missing: published ? 1 : 2,
-        stale: 1,
-        unverified: 3,
+        current: 10 - missing - unverified,
+        missing,
+        stale: 0,
+        unverified,
         invalid: 0,
-        packagedCandidates: 1,
-        readyToPublish: published ? 0 : 1,
+        packagedCandidates: missing,
+        readyToPublish: eligible,
       },
       preparedPublication: {
         evidenceRevision: "evidence-1",
-        eligibleCount: published ? 0 : 1,
-        reviewCount: 2,
+        eligibleCount: eligible,
+        reviewCount: unverified,
         alreadyPublishedCount: published ? 1 : 0,
-        totalKeyCount: 3,
-        blockers: [],
-        planToken: published ? null : `${locale}-token`,
+        totalKeyCount: missing + unverified + (published ? 1 : 0),
+        blockers,
+        planToken,
         translationProviderCalls: 0,
       },
     },
@@ -63,91 +77,224 @@ function language(locale: string, englishName: string, published = false): Local
   };
 }
 
-test("publishes one locale once, preserves the result when refresh fails, and recovers on recheck", async ({ page }) => {
-  let published = false;
-  let failRefresh = false;
-  let releasePost!: () => void;
-  const pendingPost = new Promise<void>((resolve) => { releasePost = resolve; });
-  const posts: { path: string; body: unknown }[] = [];
+function plan(...languages: LocalizationLanguagePlan[]): LocalizationSynchronizationPlan {
+  return {
+    checkedAt: date,
+    health: languages.some(({ health }) => health !== "up_to_date") ? "attention" : "up_to_date",
+    source: { basis: "api_packaged_english", revision: "source-1", scope: "public_and_participant" },
+    parity: { checkout: "unavailable", deployment: "unverified" },
+    languages,
+  };
+}
 
+function published(locale: string, reviewCount = 0): LocalizationPreparedPublicationResult {
+  return {
+    locale,
+    publishedKeyCount: 1,
+    previousRevision: 7,
+    publishedRevision: 8,
+    publishedAt: date,
+    reviewCount,
+    translationProviderCalls: 0,
+  };
+}
+
+function holdResponse() {
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => { release = resolve; });
+  return { wait, release };
+}
+
+type ApiCall = { method: string; path: string; body?: unknown };
+const checkPlan: ApiCall = { method: "GET", path };
+const publish = (locale: string, planToken: string): ApiCall => ({
+  method: "POST",
+  path: `${path}/lang-${locale}/publish-prepared`,
+  body: { planToken },
+});
+
+async function mockApi(
+  page: Page,
+  steps: readonly {
+    call: ApiCall;
+    response: LocalizationSynchronizationPlan | LocalizationPreparedPublicationResult | null;
+    wait?: Promise<void>;
+  }[],
+) {
+  const calls: ApiCall[] = [];
   await page.route("**/api/v1/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
+    const method = request.method();
     const headers = {
-      "access-control-allow-origin": new URL(baseUrl!).origin,
+      "access-control-allow-origin": webUrl!.origin,
       "access-control-allow-credentials": "true",
       "access-control-allow-methods": "GET, POST, OPTIONS",
       "access-control-allow-headers": "content-type",
     };
     const reply = (data: unknown, status = 200) =>
       route.fulfill({ status, headers, json: { success: status < 400, data } });
-    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
-    switch (url.pathname) {
-      case "/api/v1/auth/me":
-        return reply({ role: "admin", emailVerified: true });
-      case "/api/v1/admin/languages":
-        return reply({ languages: [] });
-      case path: {
-        if (failRefresh && !url.searchParams.has("contentLanguageId")) return reply(null, 503);
-        const plan: LocalizationSynchronizationPlan = {
-          checkedAt: date,
-          health: "attention",
-          source: { basis: "api_packaged_english", revision: "source-1", scope: "public_and_participant" },
-          parity: { checkout: "unavailable", deployment: "unverified" },
-          languages: [language("ar", "Arabic", published), language("fr", "French")],
-        };
-        return reply(plan);
-      }
-      case `${path}/lang-ar/publish-prepared`:
-        posts.push({ path: url.pathname, body: request.postDataJSON() });
-        await pendingPost;
-        published = true;
-        failRefresh = true;
-        return reply(result);
-      default:
-        return reply(null, 404);
+    if (method === "OPTIONS") return route.fulfill({ status: 204, headers });
+    if (method === "GET" && url.pathname === "/api/v1/auth/me") {
+      return reply({ role: "admin", emailVerified: true });
     }
-  });
+    if (method === "GET" && url.pathname === "/api/v1/admin/languages") {
+      return reply({ languages: [] });
+    }
+    if (url.pathname !== path && !url.pathname.startsWith(`${path}/`)) return reply(null, 404);
 
-  await page.goto(`${baseUrl}/admin/languages`);
-  const center = page.getByRole("region", { name: "Localization Center" });
-  const publishArabic = center.getByRole("button", { name: "Publish prepared translations for Arabic" });
-  const publishFrench = center.getByRole("button", { name: "Publish prepared translations for French" });
-  await expect(center.locator("summary").filter({ hasText: "Arabic" })).toBeVisible();
-  await expect(publishArabic).toHaveCount(0);
-  const arabic = center.locator("details").filter({ hasText: "Arabic" });
-  await arabic.locator("summary").click();
-  await center.locator("summary").filter({ hasText: "French" }).click();
-  await expect(publishArabic).toBeEnabled();
+    const call: ApiCall = { method, path: url.pathname + url.search };
+    if (request.postData() !== null) call.body = request.postDataJSON();
+    const step = steps[calls.length];
+    calls.push(call);
+    if (!step || !isDeepStrictEqual(call, step.call)) return reply(null, 409);
+    await step.wait;
+    return step.response == null ? reply(null, 503) : reply(step.response);
+  });
+  return calls;
+}
+
+async function openCenter(page: Page) {
+  await page.goto(new URL("/admin/languages", webUrl).href);
+  return page.getByRole("region", { name: "Localization Center" });
+}
+
+function detailToggle(center: Locator, text: RegExp) {
+  return center.locator("summary").filter({ hasText: text });
+}
+
+test("synchronizes eligible languages sequentially, reports partial failure, and retries from the refreshed plan", async ({ page }) => {
+  const arabic = language("ar", "Arabic", { planToken: "ar-initial", unverified: 2 });
+  const german = language("de", "German", { blockers: [blocker] });
+  const french = language("fr", "French", { planToken: "fr-initial" });
+  const italian = language("it", "Italian", { published: true });
+  const spanish = language("es", "Spanish", { planToken: "es-initial" });
+  const publishedArabic = language("ar", "Arabic", { published: true, unverified: 2 });
+  const retryableFrench = language("fr", "French", { planToken: "fr-fresh" });
+  const publishedFrench = language("fr", "French", { published: true });
+  const publishedSpanish = language("es", "Spanish", { published: true });
+  const arabicPost = holdResponse();
+  const frenchPost = holdResponse();
+  const spanishPost = holdResponse();
+  const steps = [
+    { call: checkPlan, response: plan(arabic, german, french, italian, spanish) },
+    { call: publish("ar", "ar-initial"), response: published("ar", 2), wait: arabicPost.wait },
+    { call: publish("fr", "fr-initial"), response: null, wait: frenchPost.wait },
+    { call: publish("es", "es-initial"), response: published("es"), wait: spanishPost.wait },
+    { call: checkPlan, response: plan(publishedArabic, german, retryableFrench, italian, publishedSpanish) },
+    { call: publish("fr", "fr-fresh"), response: published("fr") },
+    { call: checkPlan, response: plan(publishedArabic, german, publishedFrench, italian, publishedSpanish) },
+  ];
+  const expectedCalls = steps.map(({ call }) => call);
+  const calls = await mockApi(page, steps);
+  const center = await openCenter(page);
+  const sync = center.getByRole("button", { name: "Synchronize all languages", exact: true });
+  const check = center.getByRole("button", { name: "Check synchronization status", exact: true });
+  const running = center.getByRole("button", { name: "Synchronizing languages…", exact: true });
+  const status = (text: string) => center.getByRole("status").filter({ hasText: text });
+  const originalReadiness = center.getByText("Ready to publish missing translations for Arabic, French, Spanish.", { exact: true });
+  const freshReadiness = center.getByText("Ready to publish missing translations for French.", { exact: true });
+
+  await expect.poll(() => [...calls]).toEqual(expectedCalls.slice(0, 1));
+  await expect(originalReadiness).toBeVisible();
+  await expect(sync).toBeEnabled();
   try {
-    await publishArabic.evaluate((button: HTMLButtonElement) => {
+    // Both events happen in one task, before React can disable the rendered button.
+    await sync.evaluate((button: HTMLButtonElement) => {
       button.click();
       button.click();
     });
-    await expect.poll(() => posts.length).toBe(1);
-    await expect(publishFrench).toBeDisabled();
-    await expect(center.getByRole("button", { name: "Check synchronization status" })).toBeDisabled();
-  } finally {
-    releasePost();
-  }
-  const success = center.getByRole("status").filter({ hasText: "Published 1 prepared translation" });
-  await expect(success).toContainText("Revision 7 → 8");
-  await expect(success).toContainText("2 pilot keys still need review");
-  const warning = center.getByRole("alert");
-  await expect(warning).toContainText("report could not be refreshed");
-  await expect(arabic).toContainText("Revision 7");
-  await expect(publishArabic).toHaveCount(0);
-  await expect(publishFrench).toBeDisabled();
-  await arabic.getByRole("button", { name: "Check civic content coverage" }).click();
-  await expect(warning).toContainText("may be out of date");
+    await expect(status("Publishing for Arabic…")).toContainText("0 languages published · 0 translations · 2 waiting");
+    await expect.poll(() => [...calls]).toEqual(expectedCalls.slice(0, 2));
+    await expect(running).toBeDisabled();
+    await expect(check).toBeDisabled();
+    arabicPost.release();
 
-  failRefresh = false;
-  await center.getByRole("button", { name: "Check synchronization status" }).click();
+    await expect(status("Publishing for French…")).toContainText("1 language published · 1 translation · 1 waiting");
+    await expect.poll(() => [...calls]).toEqual(expectedCalls.slice(0, 3));
+    await expect(running).toBeDisabled();
+    frenchPost.release();
+
+    await expect(status("Publishing for Spanish…")).toContainText("1 language published · 1 translation · 1 not completed");
+    await expect.poll(() => [...calls]).toEqual(expectedCalls.slice(0, 4));
+    await expect(running).toBeDisabled();
+  } finally {
+    arabicPost.release();
+    frenchPost.release();
+    spanishPost.release();
+  }
+
+  await expect(status(followUp)).toContainText("2 languages published · 2 translations · 1 not completed");
+  await expect(freshReadiness).toBeVisible();
+  const resultsToggle = detailToggle(center, /^Synchronization results by language$/);
+  const results = resultsToggle.locator("..");
+  const rows = results.getByRole("listitem");
+  await expect(results).toHaveJSProperty("open", false);
+  await resultsToggle.click();
+  await expect(rows).toHaveText([
+    "Arabic (ar): Published 1 · Revision 7 → 8 · 2 prepared-batch keys still need review",
+    `German (de): blocked. ${blocker}`,
+    `French (fr): failed. ${unconfirmed}`,
+    "Italian (it): skipped. No prepared publication needed.",
+    "Spanish (es): Published 1 · Revision 7 → 8",
+  ]);
+  expect(calls).toEqual(expectedCalls.slice(0, 5));
+
+  await sync.click();
+  await expect(status(followUp)).toContainText("1 language published · 1 translation.");
+  await expect(sync).toBeDisabled();
+  await expect(freshReadiness).toHaveCount(0);
+  await expect(rows.filter({ hasText: /^French/ })).toHaveText("French (fr): Published 1 · Revision 7 → 8");
+  expect(calls).toEqual(expectedCalls);
+});
+
+test("keeps the previous report and confirmed results when refresh fails, then recovers on recheck", async ({ page }) => {
+  const steps = [
+    { call: checkPlan, response: plan(language("ar", "Arabic", { planToken: "ar-initial", unverified: 2 })) },
+    { call: publish("ar", "ar-initial"), response: published("ar", 2) },
+    { call: checkPlan, response: null },
+    { call: checkPlan, response: plan(language("ar", "Arabic", { published: true, unverified: 2 })) },
+  ];
+  const expectedCalls = steps.map(({ call }) => call);
+  const calls = await mockApi(page, steps);
+  const center = await openCenter(page);
+  const sync = center.getByRole("button", { name: "Synchronize all languages", exact: true });
+  const check = center.getByRole("button", { name: "Check synchronization status", exact: true });
+  const advanced = center.getByRole("button", { name: "Publish prepared translations for Arabic", exact: true });
+  const oldSummary = center.getByText("1 missing · 1 eligible to publish · 0 stale · 2 unverified", { exact: true });
+  await expect.poll(() => [...calls]).toEqual(expectedCalls.slice(0, 1));
+  await expect(oldSummary).toBeVisible();
+  await expect(advanced).toHaveCount(0);
+  await detailToggle(center, /^Language details and diagnostics$/).click();
+  await expect(advanced).toHaveCount(0);
+  const arabicToggle = detailToggle(center, /^Arabic \(ar\)/);
+  await arabicToggle.click();
+  const arabic = arabicToggle.locator("..");
+  await expect(advanced).toBeEnabled();
+  await expect(arabic.getByText(/Published · Revision 7 · Record updated/)).toBeVisible();
+
+  await sync.click();
+  const warning = center.getByRole("alert").filter({ hasText: "The report could not be refreshed." });
+  await expect(warning).toHaveText("The report could not be refreshed. Confirmed results are shown below. Check synchronization status before retrying.");
+  await expect(center.getByRole("status").filter({ hasText: followUp })).toContainText("1 language published · 1 translation");
+  await expect(oldSummary).toBeVisible();
+  await expect(arabic.getByText(/Published · Revision 7 · Record updated/)).toBeVisible();
+  await expect(sync).toBeDisabled();
+  await expect(advanced).toBeDisabled();
+  await expect(check).toBeEnabled();
+  const resultsToggle = detailToggle(center, /^Synchronization results by language$/);
+  await resultsToggle.click();
+  const confirmed = resultsToggle.locator("..").getByRole("listitem");
+  await expect(confirmed).toHaveText("Arabic (ar): Published 1 · Revision 7 → 8 · 2 prepared-batch keys still need review");
+  expect(calls).toEqual(expectedCalls.slice(0, 3));
+
+  await check.click();
   await expect(warning).toHaveCount(0);
-  await expect(success).toBeVisible();
-  await expect(arabic).toContainText("Revision 8");
-  await expect(arabic).toContainText("Pilot batch (3 keys): 0 eligible to publish, 2 need review, 1 already published");
-  await expect(publishArabic).toHaveCount(0);
-  await expect(publishFrench).toBeEnabled();
-  expect(posts).toEqual([{ path: `${path}/lang-ar/publish-prepared`, body: { planToken: "ar-token" } }]);
+  await expect(oldSummary).toHaveCount(0);
+  await expect(center.getByText("0 missing · 0 eligible to publish · 0 stale · 2 unverified", { exact: true })).toBeVisible();
+  await expect(arabic.getByText(/Published · Revision 8 · Record updated/)).toBeVisible();
+  await expect(confirmed).toBeVisible();
+  await expect(advanced).toHaveCount(0);
+  await expect(sync).toBeDisabled();
+  expect(calls).toEqual(expectedCalls);
 });

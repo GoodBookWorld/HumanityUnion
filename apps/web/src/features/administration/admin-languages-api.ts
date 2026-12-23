@@ -59,16 +59,19 @@ export async function fetchAdminLanguages(): Promise<LanguageRegistryAdminListRe
 
 export function fetchLocalizationSynchronizationPlan(
   contentLanguageId?: string,
+  signal?: AbortSignal,
 ): Promise<LocalizationSynchronizationPlan> {
   const query = contentLanguageId == null ? "" : `?${new URLSearchParams({ contentLanguageId })}`;
   return apiRequest<LocalizationSynchronizationPlan>(
     `${LOCALIZATION_SYNCHRONIZATION_PLAN_PATH}${query}`,
+    { signal },
   );
 }
 
 export function publishAdminPreparedLocalization(
   languageId: string,
   planToken: string,
+  signal?: AbortSignal,
 ): Promise<LocalizationPreparedPublicationResult> {
   return apiRequest<LocalizationPreparedPublicationResult>(
     `${LOCALIZATION_SYNCHRONIZATION_PLAN_PATH}/${encodeURIComponent(languageId)}/publish-prepared`,
@@ -76,6 +79,7 @@ export function publishAdminPreparedLocalization(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ planToken }),
+      signal,
     },
   );
 }
