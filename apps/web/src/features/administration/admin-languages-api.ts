@@ -6,6 +6,7 @@ import type {
   LanguageTextDirection,
   LanguageUiTranslationStatus,
   LanguageWebUiReadinessSlice,
+  LocalizationSynchronizationPlan,
   WebUiMessagePackAddMissingPreview,
   WebUiMessagePackAddMissingResult,
   WebUiMessagePackPreparation,
@@ -53,6 +54,15 @@ export async function fetchAdminLanguages(): Promise<LanguageRegistryAdminListRe
   return apiRequest<LanguageRegistryAdminListResponse>(ADMIN_LANGUAGES_PATH);
 }
 
+export function fetchLocalizationSynchronizationPlan(
+  contentLanguageId?: string,
+): Promise<LocalizationSynchronizationPlan> {
+  const query = contentLanguageId == null ? "" : `?${new URLSearchParams({ contentLanguageId })}`;
+  return apiRequest<LocalizationSynchronizationPlan>(
+    `${ADMIN_LANGUAGES_PATH}/localization-synchronization-plan${query}`,
+  );
+}
+
 /** Closure 07 — provider-free localization readiness for one Admin language. */
 export async function fetchAdminLanguageLocalizationReadiness(
   languageId: string,
@@ -75,9 +85,11 @@ export async function activateAdminLanguageLocalization(
 /** Refresh durable activation job + measured readiness. */
 export async function fetchAdminLanguageActivationStatus(
   languageId: string,
+  options?: { readonly observeOnly?: boolean },
 ): Promise<LanguageActivationAdminView> {
+  const query = options?.observeOnly ? "?observeOnly=1" : "";
   return apiRequest<LanguageActivationAdminView>(
-    `${ADMIN_LANGUAGES_PATH}/${encodeURIComponent(languageId)}/activation-status`,
+    `${ADMIN_LANGUAGES_PATH}/${encodeURIComponent(languageId)}/activation-status${query}`,
   );
 }
 

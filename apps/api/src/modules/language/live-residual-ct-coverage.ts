@@ -122,6 +122,7 @@ function activationCtKinds(
 export async function measureLiveActivationCtCoverage(input: {
   readonly locale: string;
   readonly kinds?: readonly StagingWarmSourceKind[];
+  readonly persistedEvidence?: Parameters<typeof buildPublicLocalizationRetryPreflight>[0]["persistedEvidence"];
 }): Promise<LiveActivationCtCoverage> {
   const locale = input.locale.trim();
   const kinds = activationCtKinds(input.kinds);
@@ -148,6 +149,7 @@ export async function measureLiveActivationCtCoverage(input: {
         sourceRecordId: candidate.sourceRecordId,
       });
       const preflight = await buildPublicLocalizationRetryPreflight({
+        persistedEvidence: input.persistedEvidence,
         workItem: {
           sourceKind: candidate.sourceKind,
           sourceRecordId: candidate.sourceRecordId,

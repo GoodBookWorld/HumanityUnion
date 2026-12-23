@@ -66,6 +66,7 @@ import {
   nextActivationSlotAfterHydrateError,
 } from "../admin-languages-localization-hydrate";
 import { AdminPanelNavigation } from "./AdminPanelNavigation";
+import { LocalizationCenter } from "./LocalizationCenter";
 
 import "./admin-panel.css";
 import "./admin-initiatives.css";
@@ -1173,14 +1174,14 @@ export function AdminLanguagesSection({ user: _user }: AdminLanguagesSectionProp
   const activatingIdRef = useRef(activatingId);
   activatingIdRef.current = activatingId;
 
-  // Always-visible Localization status: hydrate every language from provider-free
-  // activation-status on Languages visit / refresh / return. Never call Activate.
+  // Hydrate advanced activation diagnostics only for the selected language.
+  // The Localization Center covers all active languages without measuring every corpus.
   useEffect(() => {
-    if (items.length === 0) {
+    if (!selectedLanguageId || !items.some((item) => item.languageId === selectedLanguageId)) {
       return;
     }
     let cancelled = false;
-    const languageIds = items.map((row) => row.languageId);
+    const languageIds = [selectedLanguageId];
     setActivationById((prev) => {
       const needLoading = activationSlotsNeedingHydrateLoading(languageIds, prev);
       if (needLoading.length === 0) {
@@ -1194,7 +1195,7 @@ export function AdminLanguagesSection({ user: _user }: AdminLanguagesSectionProp
     });
     for (const languageId of languageIds) {
       const guarded = runGuardedActivationStatus(languageId, () =>
-        fetchAdminLanguageActivationStatus(languageId),
+        fetchAdminLanguageActivationStatus(languageId, { observeOnly: true }),
       );
       void guarded.promise
         .then((view) => {
@@ -1228,12 +1229,13 @@ export function AdminLanguagesSection({ user: _user }: AdminLanguagesSectionProp
     return () => {
       cancelled = true;
     };
-  }, [items]);
+  }, [items, selectedLanguageId]);
 
   const pollingLanguageIds = Object.entries(activationById)
     .filter((entry): entry is [string, LanguageActivationAdminView] => {
       const value = entry[1];
       return (
+        entry[0] === selectedLanguageId &&
         typeof value === "object" &&
         value != null &&
         shouldPollLanguageActivationJob(value.job?.status)
@@ -1252,7 +1254,7 @@ export function AdminLanguagesSection({ user: _user }: AdminLanguagesSectionProp
     const timer = setInterval(() => {
       for (const languageId of languageIds) {
         const guarded = runGuardedActivationStatus(languageId, () =>
-          fetchAdminLanguageActivationStatus(languageId),
+          fetchAdminLanguageActivationStatus(languageId, { observeOnly: true }),
         );
         if (!guarded.started) {
           continue;
@@ -1469,6 +1471,7 @@ export function AdminLanguagesSection({ user: _user }: AdminLanguagesSectionProp
     <main className="admin-panel">
       <AdminPanelNavigation />
       <ProfileSection title="Languages">
+        <LocalizationCenter />
         <p className="hu-caption admin-languages__lede">
           Canonical Language Registry. Enabled, Search, SEO indexing, and overall
           presentation are separate. Incomplete presentation does not block Search or

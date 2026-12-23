@@ -1,0 +1,510 @@
+import {
+  normalizeLanguageRegistryLocaleKey,
+  type LanguageRegistryRecord,
+  type LocalizationLanguagePlan,
+  type LocalizationSynchronizationIssue,
+  type LocalizationSynchronizationPlan,
+} from "@hu/types";
+
+import { AdministrationValidationError } from "../administration/administration.errors.js";
+import {
+  catalogParityDiscrepancies,
+  observeCatalogLeaves,
+  readCatalogInputs,
+  readPackagedCatalog,
+} from "../web-ui-message-packs/observe-web-ui-synchronization.js";
+import { getPublishedWebUiMessagePackByLocale } from "../web-ui-message-packs/web-ui-message-pack.repository.js";
+import { assessMediaCarouselPlpPresenceForLocale } from "./assess-media-carousel-plp-presence.js";
+import { measureBoundedPwaCivicCoverage } from "./language-localization-activation/bounded-pwa-civic-coverage.js";
+import { getLatestLanguageActivationJobByLocale } from "./language-localization-activation/language-activation-job.repository.js";
+import { LanguageRegistryNotFoundError } from "./language-registry/language-registry.errors.js";
+import { listAdminPersistedLanguagesForDiagnostics } from "./language-registry/language-registry.service.js";
+import { measureLiveActivationCtCoverage } from "./live-residual-ct-coverage.js";
+import { observeMediaEditorialPresentation } from "./media-hu-localization-integrity.js";
+import { listPlpAutoBuildWorkForLocale } from "./published-localized-presentation/universal/plp-auto-build-work.repository.js";
+import { listPersistedTerminologyConcepts } from "./terminology-glossary/terminology-glossary.repository.js";
+import { isContentTranslationFrozen } from "./translation.config.js";
+
+function measurePlannerCoverage({ locale }: { readonly locale: string }) {
+  return measureBoundedPwaCivicCoverage({
+    locale,
+    deps: {
+      // The planner already checked the persisted Registry record and freeze.
+      // Do not invoke lazy Registry/glossary seeders through the retry preflight.
+      measureLiveCt: async ({ locale: candidate }) =>
+        measureLiveActivationCtCoverage({
+          locale: candidate,
+          persistedEvidence: {
+            localeEligible: true,
+            concepts: await listPersistedTerminologyConcepts(),
+          },
+        }),
+      classifyMediaEditorial: async (target) =>
+        (await observeMediaEditorialPresentation(target)).status,
+      assessMediaCarousel: (input) =>
+        assessMediaCarouselPlpPresenceForLocale({ ...input, failOnReadError: true }),
+    },
+  });
+}
+
+async function observePlpJobs(locale: string) {
+  const rows = await listPlpAutoBuildWorkForLocale({ locale, limit: 50 });
+  return {
+    sampled: rows.length,
+    pending: rows.filter((row) => row.status === "pending").length,
+    running: rows.filter((row) => row.status === "running").length,
+    failed: rows.filter((row) => row.status === "failed").length,
+  };
+}
+
+const readers = {
+  listLanguages: listAdminPersistedLanguagesForDiagnostics,
+  catalogInputs: readCatalogInputs,
+  packaged: readPackagedCatalog,
+  published: getPublishedWebUiMessagePackByLocale,
+  activation: getLatestLanguageActivationJobByLocale,
+  measureCoverage: measurePlannerCoverage,
+  plpJobs: observePlpJobs,
+  isFrozen: isContentTranslationFrozen,
+};
+
+async function observe<T>(read: () => Promise<T>): Promise<{ ok: true; value: T } | { ok: false }> {
+  try {
+    return { ok: true, value: await read() };
+  } catch {
+    return { ok: false };
+  }
+}
+
+type IssueInput = Omit<
+  LocalizationSynchronizationIssue,
+  | "locale"
+  | "sourceRevision"
+  | "publishedRevision"
+  | "keyCount"
+  | "futureAutomationEligible"
+  | "translationGeneration"
+  | "requiresAdministrator"
+  | "requiresDeployment"
+  | "resource"
+> &
+  Partial<
+    Pick<
+      LocalizationSynchronizationIssue,
+      | "keyCount"
+      | "futureAutomationEligible"
+      | "translationGeneration"
+      | "requiresAdministrator"
+      | "requiresDeployment"
+      | "resource"
+    >
+  >;
+
+async function planLanguage(input: {
+  readonly record: LanguageRegistryRecord;
+  readonly catalogInputs: ReturnType<typeof readCatalogInputs>;
+  readonly measureContent: boolean;
+  readonly contentFrozen: boolean;
+  readonly deps: typeof readers;
+}): Promise<LocalizationLanguagePlan> {
+  const { record, deps, catalogInputs, measureContent, contentFrozen } = input;
+  const { locale } = record;
+  const { source, parity, englishPackage } = catalogInputs;
+  const canonicalEnglish = normalizeLanguageRegistryLocaleKey(locale) === "en";
+  const packaged = canonicalEnglish ? englishPackage : deps.packaged(locale);
+  const [pack, activationRead] = await Promise.all([
+    observe(() => (canonicalEnglish ? Promise.resolve(null) : deps.published(locale))),
+    observe(() => (canonicalEnglish ? Promise.resolve(null) : deps.activation(locale))),
+  ]);
+  const published = pack.ok ? pack.value : null;
+  const job = activationRead.ok ? activationRead.value : null;
+  const issues: LocalizationSynchronizationIssue[] = [];
+  function issue(fields: IssueInput) {
+    issues.push({
+      locale,
+      sourceRevision: source.revision,
+      publishedRevision: published?.revision ?? null,
+      keyCount: null,
+      resource: "ui_catalog",
+      futureAutomationEligible: false,
+      translationGeneration: "not_required",
+      requiresAdministrator: true,
+      requiresDeployment: false,
+      ...fields,
+    });
+  }
+
+  const drift = catalogParityDiscrepancies(parity, locale);
+  if (drift.length > 0) {
+    const keys = [...new Set(drift.map((item) => item.path))];
+    issue({
+      type: "catalog_parity_mismatch",
+      reason: "WEB source and API-packaged catalog assets disagree in this checkout.",
+      operation: "synchronize_catalogs_and_deploy",
+      nextAction:
+        "Copy the source catalogs into the API package, run release parity validation, and deploy matching artifacts.",
+      keyCount: keys.includes("") ? null : keys.length,
+      sampleKeys: keys.filter(Boolean).slice(0, 8),
+      requiresDeployment: true,
+    });
+  }
+  if (source.basis === "unavailable") {
+    issue({
+      type: "source_unavailable",
+      reason:
+        "No usable English source was available, so key coverage and freshness cannot be measured.",
+      operation: "check_source",
+      nextAction: "Check the English source and API packaging before reviewing translations.",
+      translationGeneration: "unknown",
+    });
+  }
+  if (packaged.status !== "available") {
+    issue({
+      type: "packaged_catalog_unavailable",
+      reason:
+        packaged.status === "missing"
+          ? "No packaged catalog was found for this locale. A runtime-managed locale may not have one."
+          : "The packaged catalog could not be read unambiguously.",
+      operation: "check_packaged_catalog",
+      nextAction:
+        "Check whether this locale is package-backed before planning publication from packaged values.",
+      translationGeneration: "unknown",
+    });
+  }
+  if (!pack.ok) {
+    issue({
+      type: "published_catalog_unavailable",
+      reason: "The published catalog could not be read. Its absence and key counts are not known.",
+      operation: "retry_diagnostics",
+      nextAction: "Check again, then inspect catalog storage if the lookup still fails.",
+    });
+  } else if (!canonicalEnglish && !published) {
+    issue({
+      type: "published_catalog_missing",
+      reason:
+        "There is no published message pack. A bundled fallback or a draft is not a publication.",
+      operation: "review_first_publication",
+      nextAction:
+        "Use the existing catalog tools to review first publication; selected updates require a published pack.",
+      translationGeneration: "unknown",
+    });
+  }
+
+  let counts: LocalizationLanguagePlan["catalog"]["counts"] = null;
+  if (source.revision && published) {
+    const groups = observeCatalogLeaves({
+      source,
+      published,
+      packaged: packaged.messages,
+      canConsiderPackagedUpdates:
+        drift.length === 0 &&
+        englishPackage.status === "available" &&
+        (source.basis === "api_packaged_english" || parity != null),
+    });
+    counts = {
+      required: source.leaves.length,
+      current: groups.current.count,
+      missing: groups.missing.count + groups.readyToPublish.count,
+      stale: groups.stale.count,
+      unverified: groups.unverified.count,
+      invalid: groups.invalid.count,
+      readyToPublish: groups.readyToPublish.count,
+    };
+    const leafIssues = {
+      missing: {
+        type: "missing_translations",
+        reason: "Required keys are absent and have no eligible packaged insertion.",
+        operation: "prepare_translations",
+        nextAction:
+          "Review the missing keys and reuse or prepare valid translations before publishing.",
+        translationGeneration: "may_be_required",
+      },
+      stale: {
+        type: "stale_translations",
+        reason: "Recorded English source fingerprints differ from the observed English source.",
+        operation: "review_translation_evidence",
+        nextAction:
+          "Review the source change and any manual corrections before replacing or re-approving a value.",
+        translationGeneration: "may_be_required",
+      },
+      unverified: {
+        type: "unverified_translations",
+        reason:
+          "Values are present, but there is no recognized source-version evidence for freshness.",
+        operation: "review_translation_evidence",
+        nextAction:
+          "Review against the current source; do not overwrite or mark current without evidence.",
+        translationGeneration: "unknown",
+      },
+      invalid: {
+        type: "invalid_translations",
+        reason: "Published values are empty or do not satisfy the catalog structure.",
+        operation: "review_invalid_values",
+        nextAction: "Review the existing value and correct its text or message structure.",
+        translationGeneration: "may_be_required",
+      },
+      readyToPublish: {
+        type: "prepared_unpublished",
+        reason:
+          "Missing published keys have nonblank, structurally valid packaged values eligible for selected preview.",
+        operation: "publish_selected_keys",
+        nextAction:
+          "Use Preview selected translations for these keys, then apply only the approved values.",
+        futureAutomationEligible: true,
+      },
+    } satisfies Record<string, IssueInput>;
+    for (const key of Object.keys(leafIssues) as (keyof typeof leafIssues)[]) {
+      const { count, sample } = groups[key];
+      if (count) issue({ ...leafIssues[key], keyCount: count, sampleKeys: sample });
+    }
+  } else if (canonicalEnglish && source.revision) {
+    counts = {
+      required: source.leaves.length,
+      current: source.leaves.length,
+      missing: 0,
+      stale: 0,
+      unverified: 0,
+      invalid: 0,
+      readyToPublish: 0,
+    };
+  }
+
+  if (!activationRead.ok) {
+    issue({
+      type: "activation_unavailable",
+      resource: "activation",
+      reason: "The last persisted activation job could not be read.",
+      operation: "retry_diagnostics",
+      nextAction: "Check again or open Activation diagnostics.",
+    });
+  } else if (job && job.status !== "completed") {
+    const running = job.status === "queued" || job.status === "running";
+    issue({
+      type: "activation_incomplete",
+      resource: "activation",
+      reason: `The last persisted activation job is ${job.status.replaceAll("_", " ")}.`,
+      operation: running ? "wait_for_work" : "review_activation",
+      nextAction: running
+        ? "Wait for the existing activation job."
+        : "Review Activation diagnostics and resolve the blocker before resuming.",
+      requiresAdministrator: !running,
+      translationGeneration: "unknown",
+    });
+  }
+
+  const content = await observeContent();
+  async function observeContent(): Promise<LocalizationLanguagePlan["content"]> {
+    if (canonicalEnglish) return { status: "not_applicable", coverage: [] };
+    if (!record.contentTranslationEnabled) return { status: "disabled", coverage: [] };
+    if (contentFrozen) {
+      issue({
+        type: "content_frozen",
+        resource: "content",
+        reason: "Content Translation is frozen by configuration. UI catalog diagnostics still run.",
+        operation: "review_content_configuration",
+        nextAction:
+          "Leave the freeze in place unless the administrator intends to resume content processing.",
+      });
+      return { status: "frozen", coverage: [] };
+    }
+    if (!measureContent) return { status: "not_checked", coverage: [] };
+    const [result, queue] = await Promise.all([
+      observe(() => deps.measureCoverage({ locale })),
+      observe(() => deps.plpJobs(locale)),
+    ]);
+    const plpJobs = queue.ok ? queue.value : null;
+    const coverage = (result.ok ? result.value.kindRows : []).map((row) => ({
+      kind: row.kindId,
+      owner:
+        row.ownership === "CT_OWNED"
+          ? ("content_translation" as const)
+          : ("published_presentation" as const),
+      counts: row.status === "measured" ? row.counts : null,
+    }));
+    const anyMeasured = coverage.some((row) => row.counts != null);
+    const complete =
+      result.ok &&
+      anyMeasured &&
+      result.value.coverage.coverageMeasurement === "complete" &&
+      coverage.every((row) => row.counts != null && !row.counts.preflightBlocked);
+    if (!complete) {
+      issue({
+        type: "content_coverage_incomplete",
+        resource: "content",
+        reason: anyMeasured
+          ? "The civic readiness projection did not measure every kind in scope."
+          : "No civic content coverage could be measured.",
+        operation: "retry_diagnostics",
+        nextAction: "Review existing readiness diagnostics for unmeasured categories.",
+      });
+    }
+    if (!queue.ok)
+      issue({
+        type: "content_jobs_unavailable",
+        resource: "published_presentation",
+        reason: "Published Localized Presentation work could not be sampled for this locale.",
+        operation: "retry_diagnostics",
+        nextAction: "Check again or open the existing PLP queue diagnostics.",
+      });
+    for (const owner of ["content_translation", "published_presentation"] as const) {
+      const rows = coverage.filter((row) => row.owner === owner);
+      const queued =
+        owner === "published_presentation" && plpJobs && plpJobs.pending + plpJobs.running > 0;
+      const failed = owner === "published_presentation" && plpJobs && plpJobs.failed > 0;
+      if (
+        queued ||
+        rows.some((row) => (row.counts?.pending ?? 0) > 0 || (row.counts?.activeWork ?? 0) > 0)
+      )
+        issue({
+          type: "content_pending",
+          resource: owner,
+          reason: queued
+            ? "The locale's PLP job sample includes pending or running work."
+            : "The civic readiness projection reports pending work.",
+          operation: "wait_for_work",
+          nextAction: "Wait for existing work; a pending item is not a published result.",
+          requiresAdministrator: false,
+        });
+      if (failed || rows.some((row) => (row.counts?.failed ?? 0) > 0))
+        issue({
+          type: "content_failed",
+          resource: owner,
+          reason: failed
+            ? "The locale's PLP job sample includes failed work."
+            : "The civic readiness projection reports failed work.",
+          operation: "review_content_recovery",
+          nextAction: "Inspect the existing recovery diagnostics for this content owner.",
+          translationGeneration: "unknown",
+        });
+      if (
+        rows.some(
+          (row) => row.counts && row.counts.missing + row.counts.stale + row.counts.invalid > 0,
+        )
+      )
+        issue({
+          type: "content_coverage_gaps",
+          resource: owner,
+          reason: "Measured civic presentations are missing, stale, or invalid.",
+          operation: "review_content_recovery",
+          nextAction: "Review the affected categories and their owner-specific recovery rules.",
+          translationGeneration: "unknown",
+        });
+    }
+    return {
+      status: complete ? "measured" : anyMeasured ? "partial" : "unavailable",
+      coverage,
+      plpJobs,
+    };
+  }
+
+  const uncertain = new Set<LocalizationSynchronizationIssue["type"]>([
+    "source_unavailable",
+    "published_catalog_unavailable",
+    "activation_unavailable",
+    "unverified_translations",
+    "content_coverage_incomplete",
+    "content_jobs_unavailable",
+  ]);
+  return {
+    languageId: record.languageId,
+    locale,
+    englishName: record.englishName,
+    health: issues.some((entry) => !uncertain.has(entry.type))
+      ? "attention"
+      : issues.length
+        ? "undetermined"
+        : "up_to_date",
+    catalog: {
+      publication: canonicalEnglish
+        ? "canonical_source"
+        : !pack.ok
+          ? "unavailable"
+          : published
+            ? "published"
+            : "missing",
+      packaged: packaged.status,
+      publishedRevision: published?.revision ?? null,
+      publishedUpdatedAt: published?.updatedAt ?? null,
+      counts,
+    },
+    activation: {
+      status: canonicalEnglish
+        ? "not_applicable"
+        : !activationRead.ok
+          ? "unavailable"
+          : (job?.status ?? "not_recorded"),
+      updatedAt: job?.updatedAt ?? null,
+      lastRecordedContentWork: job
+        ? {
+            ct: { pending: job.domains.ct.pending, failed: job.domains.ct.failed },
+            plp: { pending: job.domains.plp.pending, failed: job.domains.plp.failed },
+          }
+        : null,
+    },
+    searchEnabled: record.searchEnabled === true,
+    content,
+    issues,
+  };
+}
+
+/** Admin-only observations; no seeding, status refresh, generation, or queue calls. */
+export async function planLocalizationSynchronization(
+  input: {
+    readonly actorUserId: string;
+    readonly contentLanguageId?: unknown;
+  },
+  deps: typeof readers = readers,
+): Promise<LocalizationSynchronizationPlan> {
+  const active = (await deps.listLanguages(input.actorUserId)).filter((record) => record.enabled);
+  if (
+    input.contentLanguageId !== undefined &&
+    (typeof input.contentLanguageId !== "string" || !input.contentLanguageId.trim())
+  ) {
+    throw new AdministrationValidationError(
+      "Select one active language to check content coverage.",
+    );
+  }
+  const selected =
+    input.contentLanguageId == null
+      ? active
+      : active.filter((record) => record.languageId === input.contentLanguageId);
+  if (input.contentLanguageId != null && selected.length === 0) {
+    throw new LanguageRegistryNotFoundError("Active language not found.");
+  }
+
+  const catalogInputs = deps.catalogInputs();
+  const { source, parity } = catalogInputs;
+  const contentFrozen = deps.isFrozen();
+  const languages: LocalizationLanguagePlan[] = [];
+  // Small parallel batches; overview never loads the civic corpus.
+  for (let index = 0; index < selected.length; index += 4) {
+    languages.push(
+      ...(await Promise.all(
+        selected.slice(index, index + 4).map((record) =>
+          planLanguage({
+            record,
+            catalogInputs,
+            contentFrozen,
+            deps,
+            measureContent: input.contentLanguageId != null,
+          }),
+        ),
+      )),
+    );
+  }
+  return {
+    checkedAt: new Date().toISOString(),
+    health:
+      parity?.ok === false || languages.some((language) => language.health === "attention")
+        ? "attention"
+        : languages.length === 0 || languages.some((language) => language.health === "undetermined")
+          ? "undetermined"
+          : "up_to_date",
+    source: { basis: source.basis, revision: source.revision, scope: "public_and_participant" },
+    parity: {
+      checkout: !parity ? "unavailable" : parity.ok ? "match" : "mismatch",
+      deployment: "unverified",
+    },
+    languages,
+  };
+}

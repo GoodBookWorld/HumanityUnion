@@ -17,6 +17,10 @@ FROM base AS build
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY apps/web ./apps/web
+# Only the shared comparator and packaged catalogs are needed from API at build time.
+COPY scripts/check-web-ui-catalog-parity.mjs ./scripts/
+COPY apps/api/src/modules/web-ui-message-packs/web-ui-catalog-parity.ts ./apps/api/src/modules/web-ui-message-packs/
+COPY apps/api/assets/packaged-web-ui-catalogs ./apps/api/assets/packaged-web-ui-catalogs
 COPY packages/types ./packages/types
 COPY packages/media-registry ./packages/media-registry
 COPY packages/geography ./packages/geography

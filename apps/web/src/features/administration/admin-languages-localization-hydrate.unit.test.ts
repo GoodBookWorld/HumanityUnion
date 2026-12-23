@@ -256,9 +256,9 @@ function activationView(input: {
 
 function hydrateEffectSource(): string {
   const start = sectionSource.indexOf(
-    "Always-visible Localization status: hydrate every language",
+    "Hydrate advanced activation diagnostics only for the selected language",
   );
-  const end = sectionSource.indexOf("}, [items]);", start);
+  const end = sectionSource.indexOf("}, [items, selectedLanguageId]);", start);
   assert.ok(start > 0 && end > start, "hydrate effect must exist");
   return sectionSource.slice(start, end);
 }
@@ -271,9 +271,11 @@ function pollEffectSource(): string {
 }
 
 describe("Step 15C.9 always-visible language localization status", () => {
-  it("1–3 every installed language hydrates Localization status without Activate", () => {
+  it("1–3 hydrates the selected language without activation or broad corpus checks", () => {
     const hydrate = hydrateEffectSource();
     assert.match(hydrate, /fetchAdminLanguageActivationStatus/);
+    assert.match(hydrate, /languageIds = \[selectedLanguageId\]/);
+    assert.match(hydrate, /observeOnly: true/);
     assert.doesNotMatch(hydrate, /activateAdminLanguageLocalization/);
     assert.doesNotMatch(hydrate, /fetchAdminLanguageLocalizationReadiness/);
     assert.match(hydrate, /nextActivationSlotAfterHydrate/);
@@ -432,7 +434,7 @@ describe("Step 15C.9 always-visible language localization status", () => {
     assert.doesNotMatch(hydrate, /activateAdminLanguageLocalization/);
     assert.doesNotMatch(hydrate, /handleActivateLocalization/);
     assert.match(sectionSource, /handleActivateLocalization/);
-    assert.match(sectionSource, /void handleActivateLocalization\(row\)/);
+    assert.match(sectionSource, /onActivate=\{\(\) => void handleActivateLocalization\(selectedRow\)\}/);
 
     const activateHandlerStart = sectionSource.indexOf("async function handleActivateLocalization");
     assert.ok(activateHandlerStart > 0);

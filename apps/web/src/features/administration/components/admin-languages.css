@@ -399,6 +399,27 @@
   font-size: 1rem;
 }
 
+.localization-center__languages {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.localization-center__language {
+  border: 1px solid var(--hu-color-border);
+  border-radius: 0.4rem;
+  padding: 0.55rem 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.localization-center__language > summary {
+  cursor: pointer;
+}
+
+.localization-center__list {
+  margin-block: 0.5rem;
+  padding-inline-start: 1.25rem;
+}
+
 .admin-languages__action-group {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));

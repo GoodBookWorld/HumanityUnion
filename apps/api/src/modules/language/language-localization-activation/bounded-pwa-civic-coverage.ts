@@ -113,6 +113,7 @@ export type BoundedPwaCivicCoverageDeps = {
     pipeline: Document[],
   ) => Promise<Document[]>;
   readonly classifyMediaEditorial?: typeof classifyMediaEditorialLocalizationForLocale;
+  readonly assessMediaCarousel?: typeof assessMediaCarouselPlpPresenceForLocale;
   /**
    * Injected live CT classifier for unit tests. Production uses
    * measureLiveActivationCtCoverage (discovery + preflight, read-only).
@@ -518,6 +519,7 @@ export async function measureBoundedPwaCivicCoverage(input: {
     return await measureBoundedPwaCivicCoverageConnected({
       locale,
       classifyMedia,
+      assessMediaCarousel: deps.assessMediaCarousel ?? assessMediaCarouselPlpPresenceForLocale,
       measureLiveCt,
     });
   } catch {
@@ -531,6 +533,7 @@ export async function measureBoundedPwaCivicCoverage(input: {
 async function measureBoundedPwaCivicCoverageConnected(input: {
   readonly locale: string;
   readonly classifyMedia: typeof classifyMediaEditorialLocalizationForLocale;
+  readonly assessMediaCarousel: typeof assessMediaCarouselPlpPresenceForLocale;
   readonly measureLiveCt: (input: {
     readonly locale: string;
   }) => Promise<LiveActivationCtCoverage>;
@@ -572,7 +575,7 @@ async function measureBoundedPwaCivicCoverageConnected(input: {
   }
 
   try {
-    const carousel = await assessMediaCarouselPlpPresenceForLocale({
+    const carousel = await input.assessMediaCarousel({
       locale,
       pageSize: 200,
     });

@@ -15,6 +15,9 @@ FROM base AS build
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY apps/api ./apps/api
+# The build gate needs the canonical WEB catalogs, not the WEB application.
+COPY scripts/check-web-ui-catalog-parity.mjs ./scripts/
+COPY apps/web/src/features/i18n/messages ./apps/web/src/features/i18n/messages
 COPY packages/types ./packages/types
 COPY docs/HUMANITY_UNION_INTELLIGENCE_POLICY.md ./docs/HUMANITY_UNION_INTELLIGENCE_POLICY.md
 RUN pnpm --filter @hu/api build

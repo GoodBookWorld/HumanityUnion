@@ -1,0 +1,141 @@
+import type { LanguageActivationJobStatus } from "./language-activation-job.js";
+
+export type LocalizationIssueType =
+  | "catalog_parity_mismatch"
+  | "source_unavailable"
+  | "packaged_catalog_unavailable"
+  | "published_catalog_missing"
+  | "published_catalog_unavailable"
+  | "missing_translations"
+  | "stale_translations"
+  | "unverified_translations"
+  | "invalid_translations"
+  | "prepared_unpublished"
+  | "activation_incomplete"
+  | "activation_unavailable"
+  | "content_frozen"
+  | "content_pending"
+  | "content_failed"
+  | "content_jobs_unavailable"
+  | "content_coverage_gaps"
+  | "content_coverage_incomplete";
+
+export type LocalizationRecommendedOperation =
+  | "synchronize_catalogs_and_deploy"
+  | "check_source"
+  | "check_packaged_catalog"
+  | "review_first_publication"
+  | "retry_diagnostics"
+  | "prepare_translations"
+  | "review_translation_evidence"
+  | "review_invalid_values"
+  | "publish_selected_keys"
+  | "review_activation"
+  | "review_content_configuration"
+  | "wait_for_work"
+  | "review_content_recovery";
+
+export interface LocalizationSynchronizationIssue {
+  readonly type: LocalizationIssueType;
+  readonly locale: string;
+  readonly resource:
+    "ui_catalog" | "activation" | "content_translation" | "published_presentation" | "content";
+  readonly reason: string;
+  readonly operation: LocalizationRecommendedOperation;
+  readonly nextAction: string;
+  /** Null when the issue is not a catalog-key count or cannot be measured. */
+  readonly keyCount: number | null;
+  readonly sampleKeys?: readonly string[];
+  readonly sourceRevision: string | null;
+  readonly publishedRevision: number | null;
+  /** Candidate for a future executor, not an authorization or executable plan. */
+  readonly futureAutomationEligible: boolean;
+  readonly translationGeneration: "not_required" | "may_be_required" | "unknown";
+  readonly requiresAdministrator: boolean;
+  readonly requiresDeployment: boolean;
+}
+
+export interface LocalizationCatalogCounts {
+  readonly required: number;
+  readonly current: number;
+  /** Includes prepared keys that are still missing from publication. */
+  readonly missing: number;
+  readonly stale: number;
+  readonly unverified: number;
+  readonly invalid: number;
+  readonly readyToPublish: number;
+}
+
+export interface LocalizationCoverageRow {
+  readonly kind: string;
+  readonly owner: "content_translation" | "published_presentation";
+  readonly counts: {
+    readonly current: number;
+    readonly pending: number;
+    readonly activeWork?: number;
+    readonly failed: number;
+    readonly missing: number;
+    readonly stale: number;
+    readonly invalid: number;
+    readonly preflightBlocked?: number;
+  } | null;
+}
+
+export interface LocalizationLanguagePlan {
+  readonly languageId: string;
+  readonly locale: string;
+  readonly englishName: string;
+  readonly health: "up_to_date" | "attention" | "undetermined";
+  readonly catalog: {
+    readonly publication: "canonical_source" | "published" | "missing" | "unavailable";
+    readonly packaged: "available" | "missing" | "unavailable";
+    readonly publishedRevision: number | null;
+    readonly publishedUpdatedAt: string | null;
+    readonly counts: LocalizationCatalogCounts | null;
+  };
+  readonly activation: {
+    readonly status:
+      LanguageActivationJobStatus | "not_recorded" | "unavailable" | "not_applicable";
+    readonly updatedAt: string | null;
+    readonly lastRecordedContentWork: {
+      readonly ct: { readonly pending: number; readonly failed: number };
+      readonly plp: { readonly pending: number; readonly failed: number };
+    } | null;
+  };
+  readonly searchEnabled: boolean;
+  readonly content: {
+    readonly status:
+      | "not_checked"
+      | "disabled"
+      | "frozen"
+      | "measured"
+      | "partial"
+      | "unavailable"
+      | "not_applicable";
+    readonly coverage: readonly LocalizationCoverageRow[];
+    /** A bounded PLP work sample, not the size of the queue. */
+    readonly plpJobs?: {
+      readonly sampled: number;
+      readonly pending: number;
+      readonly running: number;
+      readonly failed: number;
+    } | null;
+  };
+  readonly issues: readonly LocalizationSynchronizationIssue[];
+}
+
+export interface LocalizationSynchronizationPlan {
+  readonly checkedAt: string;
+  readonly health: LocalizationLanguagePlan["health"];
+  readonly source: {
+    readonly basis: "checkout_web_english" | "api_packaged_english" | "unavailable";
+    readonly revision: string | null;
+    readonly scope: "public_and_participant";
+  };
+  readonly parity: {
+    readonly checkout: "match" | "mismatch" | "unavailable";
+    /** A checkout comparison does not attest to separately deployed artifacts. */
+    readonly deployment: "unverified";
+  };
+  readonly languages: readonly LocalizationLanguagePlan[];
+}

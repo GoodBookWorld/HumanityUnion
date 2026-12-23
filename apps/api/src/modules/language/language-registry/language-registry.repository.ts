@@ -182,13 +182,18 @@ async function listAllRecordsInternal(): Promise<LanguageRegistryRecord[]> {
 export async function listLanguageRegistry(): Promise<LanguageRegistryRecord[]> {
   try {
     await ensureLanguageRegistrySeeded();
-    return sortLanguageRegistryRecords(await listAllRecordsInternal());
+    return await listPersistedLanguageRegistry();
   } catch (error) {
     if (error instanceof LanguageRegistryError) {
       throw error;
     }
     throw new LanguageRegistryPersistenceError("Failed to list language registry.", error);
   }
+}
+
+/** Diagnostics must observe an empty registry, not bootstrap it. */
+export async function listPersistedLanguageRegistry(): Promise<LanguageRegistryRecord[]> {
+  return sortLanguageRegistryRecords(await listAllRecordsInternal());
 }
 
 export async function getLanguageRegistryByLocale(

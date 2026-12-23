@@ -40,6 +40,7 @@ import {
   createLanguageRegistryRecord,
   isLanguageRegistryMemoryAdapterActive,
   listLanguageRegistry,
+  listPersistedLanguageRegistry,
   updateLanguageRegistryRecord,
 } from "./language-registry.repository.js";
 
@@ -347,6 +348,13 @@ export async function listAdminLanguages(input: {
   return {
     languages: records.map(toAdminLanguage),
   };
+}
+
+export async function listAdminPersistedLanguagesForDiagnostics(
+  actorUserId: string,
+): Promise<readonly LanguageRegistryRecord[]> {
+  await assertAdminActor(actorUserId);
+  return listPersistedLanguageRegistry();
 }
 
 export async function createAdminLanguage(input: {

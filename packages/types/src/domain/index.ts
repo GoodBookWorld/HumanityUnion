@@ -133,6 +133,15 @@ export type {
   PwaCivicCoverageScalars,
   PwaCivicReadinessStatus,
 } from "./language-localization-readiness.js";
+export type {
+  LocalizationCatalogCounts,
+  LocalizationCoverageRow,
+  LocalizationIssueType,
+  LocalizationLanguagePlan,
+  LocalizationRecommendedOperation,
+  LocalizationSynchronizationIssue,
+  LocalizationSynchronizationPlan,
+} from "./localization-synchronization-plan.js";
 export {
   LANGUAGE_ACTIVATION_CT_OWNED_KINDS,
   LANGUAGE_ACTIVATION_MANUAL_AUTHOR_PUBLIC_KINDS,

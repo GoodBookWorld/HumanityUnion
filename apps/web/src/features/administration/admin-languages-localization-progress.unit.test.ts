@@ -568,9 +568,9 @@ describe("Step 15C.5 localization live progress", () => {
     assert.match(section, /admin-languages-picker/);
     assert.match(section, /languagePickerLabel/);
     const loadStart = section.indexOf(
-      "Always-visible Localization status: hydrate every language",
+      "Hydrate advanced activation diagnostics only for the selected language",
     );
-    const loadEnd = section.indexOf("}, [items]);", loadStart);
+    const loadEnd = section.indexOf("}, [items, selectedLanguageId]);", loadStart);
     const load = section.slice(loadStart, loadEnd);
     assert.match(load, /fetchAdminLanguageActivationStatus/);
     assert.doesNotMatch(load, /activateAdminLanguageLocalization/);

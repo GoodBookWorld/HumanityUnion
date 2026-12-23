@@ -63,6 +63,23 @@ export async function runMediaHuOwnedLocalizationIntegrityCheck(): Promise<Media
     })),
   ];
 
+  const rows: MediaHuLocalizationIntegrityRow[] = [];
+  for (const locale of registryTargetLocales) {
+    rows.push(await observeMediaEditorialPresentation(locale));
+  }
+  return {
+    pack: "closure05",
+    operation: "media_hu_localization_integrity",
+    mode: "read-only",
+    PROVIDER_CALLS: 0,
+    WRITES_PERFORMED: 0,
+    registryTargetLocales,
+    rows,
+  };
+}
+
+/** Observe one already-authorized locale without looking up or seeding the registry. */
+export async function observeMediaEditorialPresentation(locale: string): Promise<MediaHuLocalizationIntegrityRow> {
   const tree = asMediaPlpPresentationNode(
     buildCanonicalEditorialPresentation({
       overview: CIVIC_MEDIA_OVERVIEW,
@@ -73,59 +90,32 @@ export async function runMediaHuOwnedLocalizationIntegrityCheck(): Promise<Media
   const entityType = MEDIA_PLP_ENTITY_TYPE.CIVIC_MEDIA_EDITORIAL;
   const entityId = mediaPlpEditorialEntityId(MEDIA_PLP_EDITORIAL_ENTITY_ID);
 
-  const rows: MediaHuLocalizationIntegrityRow[] = [];
-  for (const locale of registryTargetLocales) {
-    const snapshot = await findCurrentPublishedPresentation({
-      entityType,
-      entityId,
-      locale,
-    });
-    const usability = classifyUsableLocalizedPresentation({
-      locale,
-      liveCanonicalVersion,
-      liveLocalizationSchemaVersion:
-        snapshot?.identity.localizationSchemaVersion ??
-        "published-localized-presentation-v1",
-      canonicalPresentation: tree,
-      snapshot,
-    });
+  const snapshot = await findCurrentPublishedPresentation({ entityType, entityId, locale });
+  const usability = classifyUsableLocalizedPresentation({
+    locale,
+    liveCanonicalVersion,
+    liveLocalizationSchemaVersion:
+      snapshot?.identity.localizationSchemaVersion ?? "published-localized-presentation-v1",
+    canonicalPresentation: tree,
+    snapshot,
+  });
 
-    let status: MediaHuLocalizationIntegrityStatus;
-    if (!snapshot) {
-      status = "MISSING";
-    } else if (usability.allowPublishedLocalized) {
-      status = "CURRENT_PUBLISHED_COMPLETE";
-    } else if (
-      usability.contentIntegrityReasonCodes.includes("DETERMINISTIC_PLACEHOLDER")
-    ) {
-      status = "INVALID";
-    } else if (usability.rebuildRequired) {
-      status =
-        snapshot.contentIntegrity?.status === "FAILED" ||
-        snapshot.structuralIntegrity?.status === "FAILED"
-          ? "FAILED"
-          : "STALE";
-    } else {
-      status = "MISSING";
-    }
-
-    rows.push({
-      locale,
-      entityType,
-      entityId,
-      status,
-    });
+  let status: MediaHuLocalizationIntegrityStatus;
+  if (!snapshot) {
+    status = "MISSING";
+  } else if (usability.allowPublishedLocalized) {
+    status = "CURRENT_PUBLISHED_COMPLETE";
+  } else if (usability.contentIntegrityReasonCodes.includes("DETERMINISTIC_PLACEHOLDER")) {
+    status = "INVALID";
+  } else if (usability.rebuildRequired) {
+    status =
+      snapshot.contentIntegrity?.status === "FAILED" || snapshot.structuralIntegrity?.status === "FAILED"
+        ? "FAILED"
+        : "STALE";
+  } else {
+    status = "MISSING";
   }
-
-  return {
-    pack: "closure05",
-    operation: "media_hu_localization_integrity",
-    mode: "read-only",
-    PROVIDER_CALLS: 0,
-    WRITES_PERFORMED: 0,
-    registryTargetLocales,
-    rows,
-  };
+  return { locale, entityType, entityId, status };
 }
 
 /** Convenience: classify one locale without inventing locale-specific branches. */

@@ -27,6 +27,8 @@ export type AssessMediaCarouselPlpPresenceInput = {
   readonly pageSize?: number;
   readonly findPlp?: typeof findCurrentPublishedPresentation;
   readonly loadCanonical?: typeof loadMediaPlpLiveCanonicalSource;
+  /** Planner observations distinguish evidence failures from a known missing snapshot. */
+  readonly failOnReadError?: boolean;
   /** When set, only probe this entity type. */
   readonly entityType?: string;
 };
@@ -45,6 +47,7 @@ async function classifyCarouselSnapshot(input: {
   readonly locale: string;
   readonly findPlp: typeof findCurrentPublishedPresentation;
   readonly loadCanonical: typeof loadMediaPlpLiveCanonicalSource;
+  readonly failOnReadError?: boolean;
 }): Promise<PresenceClass> {
   const snapshot = await input
     .findPlp({
@@ -52,7 +55,10 @@ async function classifyCarouselSnapshot(input: {
       entityId: input.entityId,
       locale: input.locale,
     })
-    .catch(() => null);
+    .catch((error: unknown) => {
+      if (input.failOnReadError) throw error;
+      return null;
+    });
   if (!snapshot) {
     return "missing";
   }
@@ -62,7 +68,8 @@ async function classifyCarouselSnapshot(input: {
       entityType: input.entityType as MediaPlpEntityType,
       entityId: input.entityId,
     });
-  } catch {
+  } catch (error) {
+    if (input.failOnReadError) throw error;
     return "missing";
   }
   if (
@@ -153,6 +160,7 @@ export async function assessMediaCarouselPlpPresenceForLocale(
       locale,
       findPlp,
       loadCanonical,
+      failOnReadError: input.failOnReadError,
     });
     row[presence] += 1;
     byKindMap.set(kindId, row);

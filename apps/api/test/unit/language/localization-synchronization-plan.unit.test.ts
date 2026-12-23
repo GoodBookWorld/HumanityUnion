@@ -1,0 +1,517 @@
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+
+import {
+  emptyLanguageLocalizationCountBucket,
+  emptyPwaCivicCoverageScalars,
+  type LanguageActivationJobRecord,
+  type LanguageRegistryRecord,
+  type LocalizationSynchronizationPlan,
+  type WebUiMessagePackRecord,
+  type WebUiMessageTree,
+} from "@hu/types";
+import type { Request, Response } from "express";
+
+import {
+  AdministrationForbiddenError,
+  AdministrationUnauthorizedError,
+} from "../../../src/modules/administration/administration.errors.js";
+import { setAuthUserLookupOverrideForTests } from "../../../src/modules/auth/auth-active-account-gate.js";
+import { createAccessToken } from "../../../src/modules/auth/auth-tokens.js";
+import { listContentTranslationWarmMemoryPendingForTests } from "../../../src/modules/language/content-translation-warm-enqueue.js";
+import { emptyPendingDomains } from "../../../src/modules/language/language-localization-activation/language-activation-job.domains.js";
+import {
+  listLanguageActivationJobs,
+  resetLanguageActivationJobStoreForTests,
+  saveLanguageActivationJob,
+  setLanguageActivationJobForceMemoryForTests,
+} from "../../../src/modules/language/language-localization-activation/language-activation-job.repository.js";
+import adminLanguagesRouter from "../../../src/modules/language/language-registry/admin-languages.routes.js";
+import {
+  ensureLanguageRegistrySeeded,
+  listPersistedLanguageRegistry,
+  resetLanguageRegistryStoreForTests,
+  setLanguageRegistryForceMemoryForTests,
+  updateLanguageRegistryRecord,
+} from "../../../src/modules/language/language-registry/language-registry.repository.js";
+import { setLanguageRegistryAdminAssertOverrideForTests } from "../../../src/modules/language/language-registry/language-registry.service.js";
+import { planLocalizationSynchronization } from "../../../src/modules/language/localization-synchronization-plan.service.js";
+import { prepareCatalogSource } from "../../../src/modules/web-ui-message-packs/observe-web-ui-synchronization.js";
+import { fingerprintWebUiEnglishLeaf } from "../../../src/modules/web-ui-message-packs/web-ui-draft-builder.js";
+import {
+  listWebUiMessagePacks,
+  resetWebUiMessagePackStoreForTests,
+  setWebUiMessagePackForceMemoryForTests,
+  upsertWebUiMessagePack,
+} from "../../../src/modules/web-ui-message-packs/web-ui-message-pack.repository.js";
+
+const now = "2026-03-01T00:00:00Z";
+const registry: LanguageRegistryRecord = {
+  languageId: "test-ar",
+  locale: "ar",
+  languageCode: "ar",
+  englishName: "Arabic",
+  nativeName: "العربية",
+  textDirection: "rtl",
+  fallbackLocale: "en",
+  enabled: true,
+  uiTranslationStatus: "partial",
+  contentTranslationEnabled: true,
+  searchEnabled: true,
+  seoIndexingEnabled: false,
+  pwaPersistedReadingEnabled: false,
+  aliases: [],
+  providerMappings: {},
+  createdAt: now,
+  updatedAt: now,
+};
+const english = {
+  workspace: {
+    a: "Save",
+    b: "Added",
+    c: "Count {limit, number}",
+    d: "Changed",
+    e: "OK",
+    f: "Missing",
+  },
+};
+const source = prepareCatalogSource(english, "checkout_web_english");
+
+function pack(
+  messages: WebUiMessageTree,
+  sourceFingerprintsByPath?: WebUiMessagePackRecord["sourceFingerprintsByPath"],
+): WebUiMessagePackRecord {
+  return {
+    locale: "ar",
+    packId: "pack",
+    revision: 3,
+    status: "published",
+    messages,
+    sourceFingerprintsByPath,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+function activation(status: LanguageActivationJobRecord["status"]): LanguageActivationJobRecord {
+  return {
+    jobId: "activation",
+    locale: registry.locale,
+    languageId: registry.languageId,
+    generation: 1,
+    status,
+    domains: emptyPendingDomains(),
+    lastError: null,
+    diagnosticSummary: null,
+    createdAt: now,
+    updatedAt: now,
+    startedAt: null,
+    completedAt: null,
+    createdByParticipantId: null,
+    searchEnabledSnapshot: true,
+    seoIndexingEnabledSnapshot: false,
+  };
+}
+
+function coverage() {
+  const ct = { ...emptyLanguageLocalizationCountBucket(), current: 4, activeWork: 2, failed: 1 };
+  const plpMedia = { ...emptyLanguageLocalizationCountBucket(), current: 5, pending: 3 };
+  return {
+    locale: registry.locale,
+    ct,
+    plpMedia,
+    coverage: { ...emptyPwaCivicCoverageScalars(), coverageMeasurement: "complete" as const },
+    kindRows: [
+      {
+        kindId: "initiative",
+        status: "measured" as const,
+        counts: ct,
+        reason: null,
+        ownership: "CT_OWNED" as const,
+      },
+      {
+        kindId: "civic_media_editorial",
+        status: "measured" as const,
+        counts: plpMedia,
+        reason: null,
+        ownership: "PLP_OWNED" as const,
+      },
+    ],
+    PROVIDER_CALLS: 0 as const,
+    WRITES_PERFORMED: 0 as const,
+    usedFullCorpusHydrate: false as const,
+    readinessModel: "presentation_coverage" as const,
+  };
+}
+
+type Readers = NonNullable<Parameters<typeof planLocalizationSynchronization>[1]>;
+const testReaders = (overrides: Partial<Readers> = {}): Readers => ({
+  listLanguages: async () => [registry],
+  catalogInputs: () => ({
+    source,
+    parity: { ok: true, discrepancies: [] },
+    englishPackage: { status: "available", messages: english },
+  }),
+  packaged: () => ({
+    status: "available",
+    messages: {
+      workspace: {
+        a: "حفظ",
+        b: "جديد",
+        c: "العدد {limit, number}",
+        d: "تغيير",
+        e: "OK",
+      },
+    },
+  }),
+  published: async () =>
+    pack(
+      { workspace: { a: "حفظ", c: "العدد", d: "قديم", e: "OK" } },
+      {
+        "workspace.a": fingerprintWebUiEnglishLeaf("Save"),
+        "workspace.d": fingerprintWebUiEnglishLeaf("Old source"),
+      },
+    ),
+  activation: async () => null,
+  measureCoverage: async () => coverage(),
+  plpJobs: async () => ({ sampled: 0, pending: 0, running: 0, failed: 0 }),
+  isFrozen: () => false,
+  ...overrides,
+});
+
+describe("localization synchronization planner", () => {
+  it("reports evidence-backed currentness without overwriting manual wording or running coverage on overview", async () => {
+    const different = {
+      workspace: { a: "إبقاء", b: "أضيف", c: "{limit, number}", d: "تغير", e: "OK", f: "مفقود" },
+    };
+    const current = Object.fromEntries(source.leaves.map((leaf) => [leaf.key, leaf.fingerprint]));
+    const plan = await planLocalizationSynchronization(
+      { actorUserId: "admin" },
+      testReaders({
+        published: async () => pack(different, current),
+        listLanguages: async () => [
+          registry,
+          { ...registry, languageId: "off", locale: "de", enabled: false },
+        ],
+        measureCoverage: async () => assert.fail("Overview must not measure content"),
+      }),
+    );
+    assert.equal(plan.health, "up_to_date");
+    assert.equal(plan.parity.deployment, "unverified");
+    assert.equal(plan.languages.length, 1);
+    assert.equal(plan.languages[0]!.catalog.counts?.current, 6);
+    assert.deepEqual(plan.languages[0]!.issues, []);
+    assert.equal(plan.languages[0]!.content.status, "not_checked");
+  });
+
+  it("separates missing, selectable packaged additions, invalid, stale and unverified values", async () => {
+    const plan = await planLocalizationSynchronization({ actorUserId: "admin" }, testReaders());
+    const { catalog, issues } = plan.languages[0]!;
+    assert.deepEqual(catalog.counts, {
+      required: 6,
+      current: 1,
+      missing: 2,
+      stale: 1,
+      unverified: 1,
+      invalid: 1,
+      readyToPublish: 1,
+    });
+    const prepared = issues.find((issue) => issue.type === "prepared_unpublished");
+    assert.deepEqual(prepared?.sampleKeys, ["workspace.b"]);
+    assert.equal(prepared?.futureAutomationEligible, true);
+    assert.equal(prepared?.translationGeneration, "not_required");
+    assert.equal(prepared?.publishedRevision, 3);
+    assert.equal(prepared?.sourceRevision, plan.source.revision);
+    assert.deepEqual(issues.find((issue) => issue.type === "unverified_translations")?.sampleKeys, [
+      "workspace.e",
+    ]);
+    assert.deepEqual(issues.find((issue) => issue.type === "stale_translations")?.sampleKeys, [
+      "workspace.d",
+    ]);
+  });
+
+  it("does not offer unreviewed English copies, protected paths, or structurally incompatible insertions", async () => {
+    const legalPublic = { title: "Privacy" };
+    const selectedSource = prepareCatalogSource(
+      { ...english, legalPublic },
+      "checkout_web_english",
+    );
+    assert.ok(selectedSource.leaves.some((leaf) => leaf.key === "legalPublic.title"));
+    const plan = await planLocalizationSynchronization(
+      { actorUserId: "admin" },
+      testReaders({
+        catalogInputs: () => ({
+          source: selectedSource,
+          parity: { ok: true, discrepancies: [] },
+          englishPackage: { status: "available", messages: english },
+        }),
+        packaged: () => ({
+          status: "available",
+          messages: {
+            workspace: {
+              a: "Save",
+              c: "عدد",
+              d: "جديد",
+              f: "Missing",
+            },
+            legalPublic: { title: "الخصوصية" },
+          },
+        }),
+        published: async () => pack({ workspace: { d: "تصحيح" } }, { "workspace.d": "legacy" }),
+      }),
+    );
+    assert.equal(plan.languages[0]!.catalog.counts?.readyToPublish, 0);
+    assert.equal(plan.languages[0]!.catalog.counts?.unverified, 1);
+  });
+
+  it("requires a deployment for observed English package drift and blocks packaged insertion candidates", async () => {
+    const plan = await planLocalizationSynchronization(
+      { actorUserId: "admin" },
+      testReaders({
+        catalogInputs: () => ({
+          ...testReaders().catalogInputs(),
+          parity: {
+            ok: false,
+            discrepancies: [
+              { locale: "en", path: "workspace.b", kind: "missing-key", detail: "fixture" },
+            ],
+          },
+        }),
+      }),
+    );
+    assert.equal(plan.parity.checkout, "mismatch");
+    assert.equal(plan.languages[0]!.catalog.counts?.readyToPublish, 0);
+    const issue = plan.languages[0]!.issues.find((item) => item.type === "catalog_parity_mismatch");
+    assert.equal(issue?.operation, "synchronize_catalogs_and_deploy");
+    assert.equal(issue?.requiresDeployment, true);
+    assert.equal(issue?.keyCount, 1);
+  });
+
+  it("keeps failed publication reads, known missing packs and unavailable source distinct", async () => {
+    for (const fail of [true, false]) {
+      const plan = await planLocalizationSynchronization(
+        { actorUserId: "admin" },
+        testReaders({
+          published: async () => {
+            if (fail) throw new Error("backend failed");
+            return null;
+          },
+        }),
+      );
+      const row = plan.languages[0]!;
+      assert.equal(row.catalog.publication, fail ? "unavailable" : "missing");
+      assert.equal(row.catalog.counts, null);
+      assert.equal(
+        row.issues[0]?.type,
+        fail ? "published_catalog_unavailable" : "published_catalog_missing",
+      );
+    }
+    const plan = await planLocalizationSynchronization(
+      { actorUserId: "admin" },
+      testReaders({
+        catalogInputs: () => ({
+          source: prepareCatalogSource(null, "unavailable"),
+          parity: null,
+          englishPackage: { status: "missing", messages: null },
+        }),
+      }),
+    );
+    assert.equal(plan.languages[0]!.catalog.counts, null);
+    assert.ok(plan.languages[0]!.issues.some((issue) => issue.type === "source_unavailable"));
+  });
+
+  it("uses only one requested locale and separates persisted activation, pending/failed work, and current coverage", async () => {
+    const measured: string[] = [];
+    const plan = await planLocalizationSynchronization(
+      { actorUserId: "admin", contentLanguageId: registry.languageId },
+      testReaders({
+        listLanguages: async () => [registry, { ...registry, languageId: "test-de", locale: "de" }],
+        activation: async () => activation("waiting_for_data"),
+        measureCoverage: async ({ locale }) => {
+          measured.push(locale);
+          return coverage();
+        },
+        plpJobs: async () => ({ sampled: 4, pending: 1, running: 2, failed: 1 }),
+      }),
+    );
+    assert.deepEqual(measured, ["ar"]);
+    const row = plan.languages[0]!;
+    assert.equal(row.activation.status, "waiting_for_data");
+    assert.equal(row.content.status, "measured");
+    assert.equal(row.content.coverage[0]?.counts?.current, 4);
+    assert.equal(row.content.coverage[0]?.counts?.activeWork, 2);
+    assert.equal(row.content.coverage[1]?.counts?.pending, 3);
+    assert.equal(row.content.plpJobs?.running, 2);
+    assert.deepEqual(
+      row.issues.filter((issue) => issue.type === "content_failed").map((issue) => issue.resource),
+      ["content_translation", "published_presentation"],
+    );
+    assert.deepEqual(
+      row.issues
+        .filter((issue) => issue.type === "content_pending")
+        .map((issue) => issue.futureAutomationEligible),
+      [false, false],
+    );
+    assert.ok(row.issues.some((issue) => issue.type === "activation_incomplete"));
+  });
+
+  it("does not measure while frozen or turn an incomplete projection into zero coverage", async () => {
+    const query = { actorUserId: "admin", contentLanguageId: registry.languageId };
+    const frozen = await planLocalizationSynchronization(
+      query,
+      testReaders({
+        isFrozen: () => true,
+        measureCoverage: async () => assert.fail("Frozen content must not be measured"),
+      }),
+    );
+    assert.equal(frozen.languages[0]!.content.status, "frozen");
+    const unavailable = await planLocalizationSynchronization(
+      query,
+      testReaders({
+        measureCoverage: async () => {
+          throw new Error("measurement unavailable");
+        },
+        plpJobs: async () => {
+          throw new Error("queue unavailable");
+        },
+      }),
+    );
+    assert.deepEqual(unavailable.languages[0]!.content, {
+      status: "unavailable",
+      coverage: [],
+      plpJobs: null,
+    });
+    assert.ok(
+      unavailable.languages[0]!.issues.some((issue) => issue.type === "content_jobs_unavailable"),
+    );
+  });
+});
+
+function request(role?: "admin" | "member", query: Request["query"] = {}) {
+  const token =
+    role &&
+    createAccessToken({
+      sub: role,
+      memberId: `person-${role}`,
+      role,
+      displayName: role,
+      email: `${role}@example.test`,
+    });
+  return new Promise<{
+    status: number;
+    data: LocalizationSynchronizationPlan | null;
+    cacheControl?: string;
+  }>((resolve, reject) => {
+    const url = "/localization-synchronization-plan";
+    let status = 200;
+    let cacheControl: string | undefined;
+    const req = {
+      method: "GET",
+      path: url,
+      url,
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+      query,
+    } as Request;
+    const res = {
+      status(code: number) {
+        status = code;
+        return this;
+      },
+      set(_key: string, value: string) {
+        cacheControl = value;
+        return this;
+      },
+      json(body: { data: LocalizationSynchronizationPlan | null }) {
+        resolve({ status, data: body.data, cacheControl });
+        return this;
+      },
+    } as Response;
+    adminLanguagesRouter(req, res, (error?: unknown) =>
+      reject(error ?? new Error("Route not handled")),
+    );
+  });
+}
+
+describe("Admin synchronization plan route", () => {
+  beforeEach(() => {
+    // Safe HTTP methods only need the lifecycle guard to observe no deletion record.
+    setAuthUserLookupOverrideForTests(async () => null);
+  });
+
+  afterEach(() => {
+    setAuthUserLookupOverrideForTests(null);
+    resetLanguageRegistryStoreForTests();
+    resetLanguageActivationJobStoreForTests();
+    resetWebUiMessagePackStoreForTests();
+    setLanguageRegistryForceMemoryForTests(false);
+    setLanguageActivationJobForceMemoryForTests(false);
+    setWebUiMessagePackForceMemoryForTests(false);
+    setLanguageRegistryAdminAssertOverrideForTests(null);
+  });
+
+  it("enforces Administrator authorization, and observes an empty registry without seeding", async () => {
+    setLanguageRegistryForceMemoryForTests(true);
+    resetLanguageRegistryStoreForTests();
+    setLanguageRegistryAdminAssertOverrideForTests(async (actor) => {
+      if (actor === "member") throw new AdministrationForbiddenError();
+      if (actor !== "admin") throw new AdministrationUnauthorizedError();
+      return { userId: actor, participantId: "person-admin" };
+    });
+    assert.equal((await request()).status, 401);
+    assert.equal((await request("member", { contentLanguageId: ["bad", "query"] })).status, 403);
+    assert.equal((await request("admin", { contentLanguageId: ["bad", "query"] })).status, 400);
+    const response = await request("admin");
+    assert.equal(response.status, 200);
+    assert.equal(response.cacheControl, "private, no-store");
+    assert.deepEqual(response.data?.languages, []);
+    assert.deepEqual(await listPersistedLanguageRegistry(), []);
+  });
+
+  it("leaves persisted catalogs, activation, registry, and queues unchanged and makes no network or provider calls", async (t) => {
+    const previousFreeze = process.env.CONTENT_TRANSLATION_FROZEN;
+    process.env.CONTENT_TRANSLATION_FROZEN = "false";
+    t.after(() => {
+      if (previousFreeze == null) delete process.env.CONTENT_TRANSLATION_FROZEN;
+      else process.env.CONTENT_TRANSLATION_FROZEN = previousFreeze;
+    });
+    setLanguageRegistryForceMemoryForTests(true);
+    setLanguageActivationJobForceMemoryForTests(true);
+    setWebUiMessagePackForceMemoryForTests(true);
+    setLanguageRegistryAdminAssertOverrideForTests(async (actor) => ({
+      userId: actor,
+      participantId: "person-admin",
+    }));
+    await ensureLanguageRegistrySeeded();
+    const seed = (await listPersistedLanguageRegistry()).find((item) => item.locale === "ar");
+    assert.ok(seed);
+    await updateLanguageRegistryRecord(seed.languageId, {
+      enabled: true,
+      contentTranslationEnabled: true,
+    });
+    await saveLanguageActivationJob({
+      ...activation("waiting_for_data"),
+      languageId: seed.languageId,
+    });
+    await upsertWebUiMessagePack({
+      locale: "ar",
+      status: "published",
+      messages: { workspace: { messages: "الرسائل" } },
+    });
+    const snapshot = async () => ({
+      registry: await listPersistedLanguageRegistry(),
+      packs: await listWebUiMessagePacks(),
+      jobs: await listLanguageActivationJobs(),
+      outbox: listContentTranslationWarmMemoryPendingForTests(),
+    });
+    const before = structuredClone(await snapshot());
+    const network = t.mock.method(globalThis, "fetch", async () =>
+      assert.fail("No network calls from the planner"),
+    );
+    assert.equal((await request("admin")).status, 200);
+    const detail = await request("admin", { contentLanguageId: seed.languageId });
+    assert.equal(detail.status, 200);
+    assert.equal(detail.data?.languages[0]?.activation.status, "waiting_for_data");
+    assert.equal(network.mock.callCount(), 0);
+    assert.deepEqual(await snapshot(), before);
+  });
+});

@@ -106,13 +106,17 @@ async function listAllRecordsInternal(): Promise<TerminologyConcept[]> {
 export async function listTerminologyConcepts(): Promise<TerminologyConcept[]> {
   try {
     await ensureTerminologyGlossarySeeded();
-    return sortTerminologyConcepts(await listAllRecordsInternal());
+    return await listPersistedTerminologyConcepts();
   } catch (error) {
     if (error instanceof TerminologyGlossaryError) {
       throw error;
     }
     throw new TerminologyGlossaryPersistenceError("Failed to list terminology glossary.", error);
   }
+}
+
+export async function listPersistedTerminologyConcepts(): Promise<TerminologyConcept[]> {
+  return sortTerminologyConcepts(await listAllRecordsInternal());
 }
 
 export async function getTerminologyConceptById(

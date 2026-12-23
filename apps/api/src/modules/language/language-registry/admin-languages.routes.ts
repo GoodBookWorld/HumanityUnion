@@ -41,6 +41,7 @@ import {
   getAdminContentTranslationRecoveryOptions,
   updateAdminContentTranslations,
 } from "../admin-content-translation-recovery.js";
+import { planLocalizationSynchronization } from "../localization-synchronization-plan.service.js";
 
 const adminLanguagesRouter = Router();
 
@@ -100,6 +101,29 @@ adminLanguagesRouter.get(
       res.json(createSuccessResponse(result, "Admin languages loaded."));
     } catch (error) {
       handleError(res, error);
+    }
+  },
+);
+
+adminLanguagesRouter.get(
+  "/localization-synchronization-plan",
+  authenticationMiddleware,
+  requireAuthenticationMiddleware,
+  async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    try {
+      const plan = await planLocalizationSynchronization({
+        actorUserId: req.auth!.id,
+        contentLanguageId: req.query.contentLanguageId,
+      });
+      res.json(createSuccessResponse(plan, "Localization synchronization status checked."));
+    } catch (error) {
+      const status = resolveErrorStatus(error);
+      if (status >= 500) {
+        res.status(status).json(createFailureResponse("Could not check localization synchronization status."));
+      } else {
+        handleError(res, error);
+      }
     }
   },
 );
@@ -302,7 +326,7 @@ adminLanguagesRouter.get(
       const view = await getLanguageActivationAdminView({
         actorUserId: req.auth!.id,
         languageId: languageId ?? "",
-        refreshJob: true,
+        refreshJob: req.query.observeOnly !== "1",
       });
       outcome = {
         result: "ok",

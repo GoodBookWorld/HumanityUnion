@@ -155,6 +155,11 @@ function isModernTerminalAttempt(
  */
 export async function buildPublicLocalizationRetryPreflight(input: {
   readonly workItem: PublicLocalizationWorkItem;
+  /** Observed by diagnostics once per request, without bootstrapping either store. */
+  readonly persistedEvidence?: {
+    readonly localeEligible: boolean;
+    readonly concepts: Awaited<ReturnType<typeof loadPublishedTerminologyConcepts>>;
+  };
 }): Promise<PublicLocalizationRetryPreflight> {
   const item = input.workItem;
   const peek = await peekContentTranslationWarmOutboxFailure({
@@ -206,7 +211,7 @@ export async function buildPublicLocalizationRetryPreflight(input: {
     presentationValid = false;
   }
 
-  const localeEligible = await isLocaleEligible(item.targetLanguage);
+  const localeEligible = input.persistedEvidence?.localeEligible ?? await isLocaleEligible(item.targetLanguage);
   const redundant =
     sourceLanguage !== null && item.targetLanguage === sourceLanguage;
 
@@ -221,12 +226,8 @@ export async function buildPublicLocalizationRetryPreflight(input: {
       targetLanguage: item.targetLanguage,
     });
     if (row && row.freshness === "current" && row.stale !== true) {
-      let concepts: Awaited<ReturnType<typeof loadPublishedTerminologyConcepts>> = [];
-      try {
-        concepts = await loadPublishedTerminologyConcepts();
-      } catch {
-        concepts = [];
-      }
+      const concepts = input.persistedEvidence?.concepts ??
+        await loadPublishedTerminologyConcepts().catch(() => []);
       const validity = classifyContentTranslationForReconciliation({
         translation: row,
         liveSourceVersion,
@@ -286,7 +287,7 @@ export async function buildPublicLocalizationRetryPreflight(input: {
   const recordedInput = peek.failureMetadata?.localizationInputVersion ?? null;
   if (recordedInput && liveSourceVersion && sourceFields) {
     try {
-      const concepts = await loadPublishedTerminologyConcepts();
+      const concepts = input.persistedEvidence?.concepts ?? await loadPublishedTerminologyConcepts();
       liveLocalizationInputVersion = buildLocalizationInputVersionFromConcepts({
         sourceVersion: liveSourceVersion,
         targetLocale: item.targetLanguage,
