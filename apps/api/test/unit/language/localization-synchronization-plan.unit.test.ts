@@ -214,12 +214,14 @@ describe("localization synchronization planner", () => {
       stale: 1,
       unverified: 1,
       invalid: 1,
-      readyToPublish: 1,
+      packagedCandidates: 1,
+      readyToPublish: null,
     });
     const prepared = issues.find((issue) => issue.type === "prepared_unpublished");
     assert.deepEqual(prepared?.sampleKeys, ["workspace.b"]);
-    assert.equal(prepared?.futureAutomationEligible, true);
-    assert.equal(prepared?.translationGeneration, "not_required");
+    assert.equal(prepared?.futureAutomationEligible, false);
+    assert.equal(prepared?.requiresAdministrator, true);
+    assert.equal(prepared?.translationGeneration, "unknown");
     assert.equal(prepared?.publishedRevision, 3);
     assert.equal(prepared?.sourceRevision, plan.source.revision);
     assert.deepEqual(issues.find((issue) => issue.type === "unverified_translations")?.sampleKeys, [
@@ -318,6 +320,20 @@ describe("localization synchronization planner", () => {
     );
     assert.equal(plan.languages[0]!.catalog.counts, null);
     assert.ok(plan.languages[0]!.issues.some((issue) => issue.type === "source_unavailable"));
+  });
+
+  it("does not interpret a wrong-locale or malformed publication as missing translations", async () => {
+    for (const record of [
+      { ...pack({}), locale: "de" },
+      { ...pack({}), messages: null },
+    ]) {
+      const plan = await planLocalizationSynchronization(
+        { actorUserId: "admin" },
+        testReaders({ published: async () => record as WebUiMessagePackRecord }),
+      );
+      assert.equal(plan.languages[0]?.catalog.publication, "unavailable");
+      assert.equal(plan.languages[0]?.catalog.counts, null);
+    }
   });
 
   it("uses only one requested locale and separates persisted activation, pending/failed work, and current coverage", async () => {

@@ -110,10 +110,26 @@ async function planLanguage(input: {
   const { record, deps, catalogInputs, measureContent, contentFrozen } = input;
   const { locale } = record;
   const { source, parity, englishPackage } = catalogInputs;
-  const canonicalEnglish = normalizeLanguageRegistryLocaleKey(locale) === "en";
+  const localeKey = normalizeLanguageRegistryLocaleKey(locale);
+  const canonicalEnglish = localeKey === "en";
   const packaged = canonicalEnglish ? englishPackage : deps.packaged(locale);
   const [pack, activationRead] = await Promise.all([
-    observe(() => (canonicalEnglish ? Promise.resolve(null) : deps.published(locale))),
+    observe(async () => {
+      if (canonicalEnglish) return null;
+      const record = await deps.published(locale);
+      if (
+        record &&
+        (normalizeLanguageRegistryLocaleKey(record.locale) !== localeKey ||
+          !Number.isSafeInteger(record.revision) ||
+          record.revision < 1 ||
+          !record.messages ||
+          typeof record.messages !== "object" ||
+          Array.isArray(record.messages))
+      ) {
+        throw new Error("Unusable published catalog record.");
+      }
+      return record;
+    }),
     observe(() => (canonicalEnglish ? Promise.resolve(null) : deps.activation(locale))),
   ]);
   const published = pack.ok ? pack.value : null;
@@ -204,11 +220,12 @@ async function planLanguage(input: {
     counts = {
       required: source.leaves.length,
       current: groups.current.count,
-      missing: groups.missing.count + groups.readyToPublish.count,
+      missing: groups.missing.count + groups.packagedCandidates.count,
       stale: groups.stale.count,
       unverified: groups.unverified.count,
       invalid: groups.invalid.count,
-      readyToPublish: groups.readyToPublish.count,
+      packagedCandidates: groups.packagedCandidates.count,
+      readyToPublish: groups.packagedCandidates.count > 0 ? null : 0,
     };
     const leafIssues = {
       missing: {
@@ -243,14 +260,14 @@ async function planLanguage(input: {
         nextAction: "Review the existing value and correct its text or message structure.",
         translationGeneration: "may_be_required",
       },
-      readyToPublish: {
+      packagedCandidates: {
         type: "prepared_unpublished",
         reason:
-          "Missing published keys have nonblank, structurally valid packaged values eligible for selected preview.",
+          "Missing published keys have packaged candidates for selected preview, but preparation against the current source is not verified.",
         operation: "publish_selected_keys",
         nextAction:
-          "Use Preview selected translations for these keys, then apply only the approved values.",
-        futureAutomationEligible: true,
+          "Verify the candidate values against the current English source, then use Preview selected translations and apply only approved values.",
+        translationGeneration: "unknown",
       },
     } satisfies Record<string, IssueInput>;
     for (const key of Object.keys(leafIssues) as (keyof typeof leafIssues)[]) {
@@ -265,6 +282,7 @@ async function planLanguage(input: {
       stale: 0,
       unverified: 0,
       invalid: 0,
+      packagedCandidates: 0,
       readyToPublish: 0,
     };
   }

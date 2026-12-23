@@ -24,7 +24,8 @@ const language: LocalizationLanguagePlan = {
       stale: 1,
       unverified: 3,
       invalid: 0,
-      readyToPublish: 1,
+      packagedCandidates: 1,
+      readyToPublish: null,
     },
   },
   activation: {
@@ -46,8 +47,8 @@ const language: LocalizationLanguagePlan = {
       sampleKeys: ["workspace.messages"],
       sourceRevision: "source-a",
       publishedRevision: 7,
-      futureAutomationEligible: true,
-      translationGeneration: "not_required",
+      futureAutomationEligible: false,
+      translationGeneration: "unknown",
       requiresAdministrator: true,
       requiresDeployment: false,
     },
@@ -72,7 +73,8 @@ describe("Localization Center local rendering", () => {
       createElement(LocalizationCenterReport, { plan, onCheckContent: () => {} }),
     );
     assert.match(html, /<bdi>ar<\/bdi>/);
-    assert.match(html, /2 missing, 1 stale, 3 unverified, 1 ready to publish/);
+    assert.match(html, /2 missing, 1 stale, 3 unverified, 1 packaged for preview/);
+    assert.match(html, /Ready-to-publish count unavailable/);
     assert.match(html, /Deployed WEB\/API parity cannot be verified/);
     assert.match(html, /Revision 7/);
     assert.match(html, /Preview selected translations/);

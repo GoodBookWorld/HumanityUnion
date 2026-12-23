@@ -58,12 +58,14 @@ export interface LocalizationSynchronizationIssue {
 export interface LocalizationCatalogCounts {
   readonly required: number;
   readonly current: number;
-  /** Includes prepared keys that are still missing from publication. */
+  /** Includes keys with packaged candidates that are still missing from publication. */
   readonly missing: number;
   readonly stale: number;
   readonly unverified: number;
   readonly invalid: number;
-  readonly readyToPublish: number;
+  readonly packagedCandidates: number;
+  /** Null when the packaged candidates lack persisted preparation evidence. */
+  readonly readyToPublish: number | null;
 }
 
 export interface LocalizationCoverageRow {

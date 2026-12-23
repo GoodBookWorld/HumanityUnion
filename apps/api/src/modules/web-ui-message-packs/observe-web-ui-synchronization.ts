@@ -89,7 +89,7 @@ export function readCatalogInputs() {
 }
 
 type LeafClassification =
-  "current" | "stale" | "unverified" | "invalid" | "missing" | "readyToPublish";
+  "current" | "stale" | "unverified" | "invalid" | "missing" | "packagedCandidates";
 
 function missingBranchIsSafe(messages: WebUiMessageTree, key: string): boolean {
   const segments = key.split(".");
@@ -114,7 +114,7 @@ export function observeCatalogLeaves(input: {
     stale: { count: 0, sample: [] as string[] },
     unverified: { count: 0, sample: [] as string[] },
     invalid: { count: 0, sample: [] as string[] },
-    readyToPublish: { count: 0, sample: [] as string[] },
+    packagedCandidates: { count: 0, sample: [] as string[] },
   };
   for (const { key, english, fingerprint } of input.source.leaves) {
     const value = readWebUiMessagePath(input.published.messages, key);
@@ -130,7 +130,7 @@ export function observeCatalogLeaves(input: {
         prepared !== english &&
         selectedTranslationProtectionError(key, null, prepared, english) == null &&
         isWebUiLeafStructurallyReusable(english, prepared)
-          ? "readyToPublish"
+          ? "packagedCandidates"
           : "missing";
     } else if (typeof value !== "string" || !value.trim()) {
       group = "invalid";

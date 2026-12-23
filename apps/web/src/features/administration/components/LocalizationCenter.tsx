@@ -153,7 +153,7 @@ export function LocalizationCenterReport({
                   <span className="hu-caption">
                     {" "}
                     · {count.missing} missing, {count.stale} stale, {count.unverified} unverified,{" "}
-                    {count.readyToPublish} ready to publish
+                    {count.packagedCandidates} packaged for preview
                   </span>
                 ) : null}
               </summary>
@@ -167,9 +167,15 @@ export function LocalizationCenterReport({
                   : ""}{" "}
                 · Packaged catalog: {catalog.packaged}.
                 {count && catalog.publication !== "canonical_source"
-                  ? ` ${count.current} of ${count.required} keys have current source evidence; ${count.invalid} invalid. Ready-to-publish keys are included in missing.`
+                  ? ` ${count.current} of ${count.required} keys have current source evidence; ${count.invalid} invalid. Packaged candidates are included in missing.`
                   : ""}
               </p>
+              {count?.readyToPublish === null ? (
+                <p className="hu-caption">
+                  Ready-to-publish count unavailable: packaged values require review against the
+                  current source.
+                </p>
+              ) : null}
               {language.issues.length ? (
                 <ul className="localization-center__list">
                   {language.issues.map((issue) => (
@@ -252,11 +258,14 @@ export function LocalizationCenter() {
     setError(null);
     try {
       const report = await fetchLocalizationSynchronizationPlan(languageId);
-      if (plan && (
-        report.source.revision !== plan.source.revision ||
-        report.parity.checkout !== plan.parity.checkout
-      )) {
-        setError("The catalog source changed. Check synchronization status again before comparing content coverage.");
+      if (
+        plan &&
+        (report.source.revision !== plan.source.revision ||
+          report.parity.checkout !== plan.parity.checkout)
+      ) {
+        setError(
+          "The catalog source changed. Check synchronization status again before comparing content coverage.",
+        );
         return;
       }
       const language = report.languages.find((item) => item.languageId === languageId);
