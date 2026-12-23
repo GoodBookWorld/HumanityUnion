@@ -5,7 +5,7 @@
  * Packaged assets are adoption source material only — not a second runtime translation system.
  */
 
-import type { WebUiMessageTree } from "@hu/types";
+import type { WebUiMessagePackRecord, WebUiMessageTree } from "@hu/types";
 
 import { assessWebUiMessageTreeReadiness } from "../language/language-localization-activation/assess-web-ui-catalog-readiness.js";
 import {
@@ -14,8 +14,14 @@ import {
   loadPublicWebUiEnglishCorpus,
 } from "./web-ui-draft-builder.js";
 import { loadPackagedWebUiCatalog, resolvePackagedWebUiCatalog } from "./packaged-web-ui-catalog.js";
-import { upsertWebUiMessagePack } from "./web-ui-message-pack.repository.js";
+import { WebUiMessagePackRevisionConflictError } from "./web-ui-message-pack.errors.js";
+import {
+  compareAndSetWebUiMessagePack,
+  getWebUiMessagePackByLocale,
+} from "./web-ui-message-pack.repository.js";
 import { validateWebUiMessageTreeAgainstEnglish } from "./web-ui-message-pack.validate.js";
+
+type ObservedPack = Pick<WebUiMessagePackRecord, "revision" | "sourceFingerprintsByPath"> | null;
 
 export type AdoptPackagedWebUiCatalogDeps = {
   readonly loadPackagedWebUiCatalog?: (locale: string) => WebUiMessageTree | null;
@@ -30,6 +36,7 @@ export type AdoptPackagedWebUiCatalogResult =
       readonly participantDataReady: true;
     }
   | { readonly outcome: "absent" }
+  | { readonly outcome: "conflict" }
   | { readonly outcome: "rejected"; readonly reason: string };
 
 /**
@@ -39,12 +46,18 @@ export type AdoptPackagedWebUiCatalogResult =
 export async function tryAdoptPackagedWebUiCatalog(input: {
   readonly locale: string;
   readonly generation?: number;
+  /** Reuse the activation readiness read, including when there was no pack. */
+  readonly observedPack?: ObservedPack;
   readonly deps?: AdoptPackagedWebUiCatalogDeps;
 }): Promise<AdoptPackagedWebUiCatalogResult> {
   const locale = input.locale.trim();
   if (!locale) {
     return { outcome: "absent" };
   }
+  const observedPack =
+    input.observedPack === undefined
+      ? await getWebUiMessagePackByLocale(locale)
+      : input.observedPack;
 
   // Prefer injected loader (tests). Default path surfaces collision diagnostics.
   if (input.deps?.loadPackagedWebUiCatalog) {
@@ -55,6 +68,7 @@ export async function tryAdoptPackagedWebUiCatalog(input: {
     return adoptValidatedPackagedCatalog({
       locale,
       packaged,
+      observedPack,
       generation: input.generation,
       includePaths: input.deps.includePaths,
     });
@@ -74,6 +88,7 @@ export async function tryAdoptPackagedWebUiCatalog(input: {
   return adoptValidatedPackagedCatalog({
     locale,
     packaged,
+    observedPack,
     generation: input.generation,
     includePaths: input.deps?.includePaths,
   });
@@ -82,6 +97,7 @@ export async function tryAdoptPackagedWebUiCatalog(input: {
 async function adoptValidatedPackagedCatalog(input: {
   readonly locale: string;
   readonly packaged: WebUiMessageTree;
+  readonly observedPack: ObservedPack;
   readonly generation?: number;
   readonly includePaths?: readonly string[];
 }): Promise<AdoptPackagedWebUiCatalogResult> {
@@ -144,12 +160,21 @@ async function adoptValidatedPackagedCatalog(input: {
   }
 
   const generation = input.generation ?? 0;
-  await upsertWebUiMessagePack({
-    locale: input.locale,
-    messages: packaged,
-    status: "published",
-    sourceNote: `Language activation packaged catalog adoption; generation ${generation}; sourceHash=${sourceHash}`,
-  });
+  try {
+    await compareAndSetWebUiMessagePack({
+      locale: input.locale,
+      expectedRevision: input.observedPack?.revision ?? null,
+      expectedSourceFingerprintsByPath: input.observedPack?.sourceFingerprintsByPath ?? null,
+      messages: packaged,
+      status: "published",
+      sourceNote: `Language activation packaged catalog adoption; generation ${generation}; sourceHash=${sourceHash}`,
+    });
+  } catch (error) {
+    if (error instanceof WebUiMessagePackRevisionConflictError) {
+      return { outcome: "conflict" };
+    }
+    throw error;
+  }
 
   return {
     outcome: "adopted",

@@ -91,7 +91,7 @@ export function readCatalogInputs() {
 type LeafClassification =
   "current" | "stale" | "unverified" | "invalid" | "missing" | "packagedCandidates";
 
-function missingBranchIsSafe(messages: WebUiMessageTree, key: string): boolean {
+export function missingBranchIsSafe(messages: WebUiMessageTree, key: string): boolean {
   const segments = key.split(".");
   // A scalar in a parent branch is an existing value, not a clean insertion.
   for (let index = 1; index < segments.length; index += 1) {
@@ -107,6 +107,7 @@ export function observeCatalogLeaves(input: {
   readonly published: WebUiMessagePackRecord;
   readonly packaged: WebUiMessageTree | null;
   readonly canConsiderPackagedUpdates: boolean;
+  readonly verifiedInsertions?: ReadonlySet<string>;
 }) {
   const groups = {
     current: { count: 0, sample: [] as string[] },
@@ -115,21 +116,23 @@ export function observeCatalogLeaves(input: {
     unverified: { count: 0, sample: [] as string[] },
     invalid: { count: 0, sample: [] as string[] },
     packagedCandidates: { count: 0, sample: [] as string[] },
+    verifiedInsertions: { count: 0, sample: [] as string[] },
   };
   for (const { key, english, fingerprint } of input.source.leaves) {
     const value = readWebUiMessagePath(input.published.messages, key);
     const stored = input.published.sourceFingerprintsByPath?.[key];
-    let group: LeafClassification;
+    let group: LeafClassification | "verifiedInsertions";
     if (value === undefined && missingBranchIsSafe(input.published.messages, key)) {
       const prepared = input.canConsiderPackagedUpdates
         ? readWebUiMessagePath(input.packaged, key)
         : undefined;
-      group =
-        typeof prepared === "string" &&
-        prepared.trim() &&
-        prepared !== english &&
-        selectedTranslationProtectionError(key, null, prepared, english) == null &&
-        isWebUiLeafStructurallyReusable(english, prepared)
+      group = input.verifiedInsertions?.has(key)
+        ? "verifiedInsertions"
+        : typeof prepared === "string" &&
+            prepared.trim() &&
+            prepared !== english &&
+            selectedTranslationProtectionError(key, null, prepared, english) == null &&
+            isWebUiLeafStructurallyReusable(english, prepared)
           ? "packagedCandidates"
           : "missing";
     } else if (typeof value !== "string" || !value.trim()) {

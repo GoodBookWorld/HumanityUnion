@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import type { LocalizationLanguagePlan, LocalizationSynchronizationPlan } from "@hu/types";
+import type {
+  LocalizationLanguagePlan,
+  LocalizationPreparedPublicationPlan,
+  LocalizationPreparedPublicationResult,
+  LocalizationSynchronizationPlan,
+} from "@hu/types";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { publishAdminPreparedLocalization } from "./admin-languages-api";
 import { LocalizationCenter, LocalizationCenterReport } from "./components/LocalizationCenter";
 
 const language: LocalizationLanguagePlan = {
@@ -63,8 +69,19 @@ const plan: LocalizationSynchronizationPlan = {
   languages: [language],
 };
 
+const prepared: LocalizationPreparedPublicationPlan = {
+  evidenceRevision: "evidence-7",
+  eligibleCount: 1,
+  reviewCount: 2,
+  alreadyPublishedCount: 1,
+  totalKeyCount: 4,
+  blockers: [],
+  planToken: "opaque-token",
+  translationProviderCalls: 0,
+};
+
 describe("Localization Center local rendering", () => {
-  it("only offers diagnostic actions and renders evidence and the existing next action", () => {
+  it("without a prepared plan, keeps diagnostics and the existing next action", () => {
     const loading = renderToStaticMarkup(createElement(LocalizationCenter));
     assert.match(loading, /Localization Center/);
     assert.match(loading, /Checking synchronization status/);
@@ -73,8 +90,8 @@ describe("Localization Center local rendering", () => {
       createElement(LocalizationCenterReport, { plan, onCheckContent: () => {} }),
     );
     assert.match(html, /<bdi>ar<\/bdi>/);
-    assert.match(html, /2 missing, 1 stale, 3 unverified, 1 packaged for preview/);
-    assert.match(html, /Ready-to-publish count unavailable/);
+    assert.match(html, /2 missing, 1 stale, 3 unverified · Unverified packaged candidates: 1/);
+    assert.match(html, /Verified ready to publish: not available/);
     assert.match(html, /Deployed WEB\/API parity cannot be verified/);
     assert.match(html, /Revision 7/);
     assert.match(html, /Preview selected translations/);
@@ -82,6 +99,47 @@ describe("Localization Center local rendering", () => {
     assert.match(html, /Last activation snapshot, not current queue totals/);
     assert.match(html, /Check civic content coverage/);
     assert.doesNotMatch(html, /<button[^>]*>Publish|<button[^>]*>Activate/);
+  });
+
+  it("separates the pilot from general coverage and offers only the unblocked locale action", () => {
+    const pilot = {
+      ...language,
+      catalog: {
+        ...language.catalog,
+        counts: { ...language.catalog.counts!, readyToPublish: 1 },
+        preparedPublication: prepared,
+      },
+    };
+    const blocked = {
+      ...pilot,
+      languageId: "lang-fr",
+      locale: "fr",
+      englishName: "French",
+      catalog: {
+        ...pilot.catalog,
+        preparedPublication: {
+          ...prepared,
+          planToken: null,
+          blockers: ["A published catalog is required."],
+        },
+      },
+    };
+    const html = renderToStaticMarkup(
+      createElement(LocalizationCenterReport, {
+        plan: { ...plan, languages: [pilot, blocked] },
+        onCheckContent: () => {},
+        onPublishPrepared: () => {},
+      }),
+    );
+    assert.match(html, /Prepared publication pilot/);
+    assert.match(html, /verified preparation evidence for the current English source/);
+    assert.match(html, /2 missing, 1 stale, 3 unverified/);
+    assert.match(html, /Pilot batch \(4 keys\): 1 eligible to publish, 2 need review, 1 already published/);
+    assert.match(html, /Verified ready to publish: 1/);
+    assert.match(html, /Publication is blocked:.*A published catalog is required/);
+    assert.equal(html.match(/<button[^>]*>Publish prepared translations for/g)?.length, 1);
+    assert.match(html, /<button[^>]*>Publish prepared translations for Arabic/);
+    assert.doesNotMatch(html, /opaque-token|<button[^>]*>[^<]*(?:Preview|Synchronize all|Generate)/);
   });
 
   it("shows failed reads as unavailable without zero counts and renders content measurements independently", () => {
@@ -118,4 +176,26 @@ describe("Localization Center local rendering", () => {
     assert.match(html, /Published Localized Presentation · civic media editorial:.*not measured/);
     assert.doesNotMatch(html, /Last activation snapshot/);
   });
+});
+
+it("posts only the token to the selected language and returns the publication result", async (t) => {
+  const result: LocalizationPreparedPublicationResult = {
+    locale: "ar",
+    publishedKeyCount: 1,
+    previousRevision: 7,
+    publishedRevision: 8,
+    publishedAt: "2026-03-01T10:35:00Z",
+    reviewCount: 2,
+    translationProviderCalls: 0,
+  };
+  const fetch = t.mock.method(globalThis, "fetch", async (input: string, init?: RequestInit) => {
+    assert.equal(new URL(input).pathname,
+      "/api/v1/admin/languages/localization-synchronization-plan/language%2Far/publish-prepared");
+    assert.equal(init?.method, "POST");
+    assert.equal(new Headers(init?.headers).get("Content-Type"), "application/json");
+    assert.deepEqual(JSON.parse(String(init?.body)), { planToken: "opaque-token" });
+    return Response.json({ success: true, data: result });
+  });
+  assert.deepEqual(await publishAdminPreparedLocalization("language/ar", "opaque-token"), result);
+  assert.equal(fetch.mock.callCount(), 1);
 });

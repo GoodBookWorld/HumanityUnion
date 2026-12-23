@@ -21,12 +21,15 @@ import {
 import {
   ensureWebUiActivationCheckpoint,
 } from "../../../src/modules/web-ui-message-packs/web-ui-activation-preparation.js";
+import { tryAdoptPackagedWebUiCatalog } from "../../../src/modules/web-ui-message-packs/adopt-packaged-web-ui-catalog.js";
 import { loadPackagedWebUiCatalog } from "../../../src/modules/web-ui-message-packs/packaged-web-ui-catalog.js";
 import {
+  compareAndSetWebUiMessagePack,
   getPublishedWebUiMessagePackByLocale,
   resetWebUiMessagePackStoreForTests,
   setWebUiMessagePackForceMemoryForTests,
   upsertWebUiMessagePack,
+  writePublishedWebUiSourceFingerprints,
 } from "../../../src/modules/web-ui-message-packs/web-ui-message-pack.repository.js";
 import {
   resetWebUiActivationCheckpointStoreForTests,
@@ -241,6 +244,99 @@ describe("Step 15D.12.4 packaged WEB_UI catalog adoption", () => {
     assert.equal(providerCalls, 0);
     const published = await getPublishedWebUiMessagePackByLocale(locale);
     assert.equal(published, null);
+  });
+
+  it("uses a competing first publication that becomes ready during adoption preparation", async () => {
+    const locale = "zz-AdoptRace";
+    await registerLocale(locale);
+    const packaged = loadPackagedWebUiCatalog("uk");
+    const winningMessages = loadPackagedWebUiCatalog("ar");
+    assert.ok(packaged && winningMessages);
+    const writes: ReturnType<typeof compareAndSetWebUiMessagePack>[] = [];
+
+    const ensured = await ensureWebUiActivationCheckpoint({
+      job: stubJob(locale),
+      deps: {
+        loadPackagedWebUiCatalog: () => {
+          writes.push(compareAndSetWebUiMessagePack({
+            locale,
+            messages: winningMessages,
+            expectedRevision: null,
+            sourceNote: "competing first publication",
+          }));
+          return packaged;
+        },
+      },
+    });
+
+    const [winner] = await Promise.all(writes);
+    assert.ok(winner);
+    assert.equal(ensured.skipped, true);
+    assert.equal(ensured.adoptedFromPackaged, false);
+    assert.equal(ensured.checkpoint, null);
+    assert.deepEqual(await getPublishedWebUiMessagePackByLocale(locale), winner);
+  });
+
+  it("does not adopt over a fingerprint-only write at the observed revision", async () => {
+    const locale = "zz-AdoptStampRace";
+    const packaged = loadPackagedWebUiCatalog("uk");
+    assert.ok(packaged);
+    const observed = await upsertWebUiMessagePack({
+      locale,
+      messages: { common: { save: "Existing value" } },
+    });
+    const writes: ReturnType<typeof writePublishedWebUiSourceFingerprints>[] = [];
+
+    const result = await tryAdoptPackagedWebUiCatalog({
+      locale,
+      deps: {
+        loadPackagedWebUiCatalog: () => {
+          writes.push(writePublishedWebUiSourceFingerprints({
+            locale,
+            expected: observed,
+            sourceFingerprintsByPath: { "common.save": "competing fingerprint" },
+            updatedAt: "2026-09-25T12:00:00.000Z",
+          }));
+          return packaged;
+        },
+      },
+    });
+
+    const [winner] = await Promise.all(writes);
+    assert.equal(winner?.revision, observed.revision);
+    assert.equal(result.outcome, "conflict");
+    assert.deepEqual(await getPublishedWebUiMessagePackByLocale(locale), winner);
+  });
+
+  it("does not start provider preparation after losing adoption to a partial publication", async () => {
+    const locale = "zz-AdoptPartialRace";
+    await registerLocale(locale);
+    const packaged = loadPackagedWebUiCatalog("uk");
+    assert.ok(packaged);
+    const writes: ReturnType<typeof compareAndSetWebUiMessagePack>[] = [];
+    await assert.rejects(
+      ensureWebUiActivationCheckpoint({
+        job: stubJob(locale),
+        deps: {
+          loadPackagedWebUiCatalog: () => {
+            writes.push(compareAndSetWebUiMessagePack({
+              locale,
+              messages: { common: { save: "A concurrent manual value" } },
+              expectedRevision: null,
+            }));
+            return packaged;
+          },
+          translator: async () => {
+            providerCalls += 1;
+            throw new Error("provider must not be called");
+          },
+        },
+      }),
+      /publication changed while preparing packaged adoption/,
+    );
+    const [winner] = await Promise.all(writes);
+    assert.equal(providerCalls, 0);
+    assert.deepEqual(await getPublishedWebUiMessagePackByLocale(locale), winner);
   });
 
   it("4. structurally invalid packaged catalog → not published; provider path remains available", async () => {

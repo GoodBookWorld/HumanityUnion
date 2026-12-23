@@ -13,6 +13,7 @@ import {
   readCatalogInputs,
   readPackagedCatalog,
 } from "../web-ui-message-packs/observe-web-ui-synchronization.js";
+import { planPreparedWebUiPublication } from "../web-ui-message-packs/plan-prepared-web-ui-publication.js";
 import { getPublishedWebUiMessagePackByLocale } from "../web-ui-message-packs/web-ui-message-pack.repository.js";
 import { assessMediaCarouselPlpPresenceForLocale } from "./assess-media-carousel-plp-presence.js";
 import { measureBoundedPwaCivicCoverage } from "./language-localization-activation/bounded-pwa-civic-coverage.js";
@@ -134,6 +135,16 @@ async function planLanguage(input: {
   ]);
   const published = pack.ok ? pack.value : null;
   const job = activationRead.ok ? activationRead.value : null;
+  const prepared = canonicalEnglish
+    ? null
+    : planPreparedWebUiPublication({
+        languageId: record.languageId,
+        locale,
+        catalogs: catalogInputs,
+        packaged: packaged.messages,
+        published,
+        activation: activationRead.ok ? (job?.status ?? null) : "unavailable",
+      });
   const issues: LocalizationSynchronizationIssue[] = [];
   function issue(fields: IssueInput) {
     issues.push({
@@ -212,6 +223,7 @@ async function planLanguage(input: {
       source,
       published,
       packaged: packaged.messages,
+      verifiedInsertions: new Set(prepared?.insertions.map(({ path }) => path)),
       canConsiderPackagedUpdates:
         drift.length === 0 &&
         englishPackage.status === "available" &&
@@ -220,12 +232,16 @@ async function planLanguage(input: {
     counts = {
       required: source.leaves.length,
       current: groups.current.count,
-      missing: groups.missing.count + groups.packagedCandidates.count,
+      missing:
+        groups.missing.count + groups.packagedCandidates.count + groups.verifiedInsertions.count,
       stale: groups.stale.count,
       unverified: groups.unverified.count,
       invalid: groups.invalid.count,
       packagedCandidates: groups.packagedCandidates.count,
-      readyToPublish: groups.packagedCandidates.count > 0 ? null : 0,
+      readyToPublish:
+        groups.verifiedInsertions.count > 0 || groups.packagedCandidates.count === 0
+          ? groups.verifiedInsertions.count
+          : null,
     };
     const leafIssues = {
       missing: {
@@ -268,6 +284,14 @@ async function planLanguage(input: {
         nextAction:
           "Verify the candidate values against the current English source, then use Preview selected translations and apply only approved values.",
         translationGeneration: "unknown",
+      },
+      verifiedInsertions: {
+        type: "verified_prepared_unpublished",
+        reason: "Verified prepared translations from 03B are missing from the published catalog.",
+        operation: "publish_selected_keys",
+        nextAction: "Publish the prepared translations for this language in Localization Center.",
+        futureAutomationEligible: true,
+        translationGeneration: "not_required",
       },
     } satisfies Record<string, IssueInput>;
     for (const key of Object.keys(leafIssues) as (keyof typeof leafIssues)[]) {
@@ -444,6 +468,7 @@ async function planLanguage(input: {
       publishedRevision: published?.revision ?? null,
       publishedUpdatedAt: published?.updatedAt ?? null,
       counts,
+      ...(prepared ? { preparedPublication: prepared.plan } : {}),
     },
     activation: {
       status: canonicalEnglish

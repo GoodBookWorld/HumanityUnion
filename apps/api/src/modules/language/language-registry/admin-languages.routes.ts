@@ -16,6 +16,7 @@ import {
 import {
   authenticationMiddleware,
   requireAuthenticationMiddleware,
+  requireJwtAuthenticationMiddleware,
 } from "../../auth/auth.middleware.js";
 import {
   LanguageRegistryConflictError,
@@ -42,6 +43,11 @@ import {
   updateAdminContentTranslations,
 } from "../admin-content-translation-recovery.js";
 import { planLocalizationSynchronization } from "../localization-synchronization-plan.service.js";
+import {
+  WebUiMessagePackRevisionConflictError,
+  WebUiMessagePackValidationError,
+} from "../../web-ui-message-packs/web-ui-message-pack.errors.js";
+import { publishAdminPreparedWebUiTranslations } from "../../web-ui-message-packs/web-ui-message-pack.service.js";
 
 const adminLanguagesRouter = Router();
 
@@ -67,12 +73,14 @@ function resolveErrorStatus(error: unknown): number {
   }
   if (
     error instanceof LanguageRegistryConflictError ||
+    error instanceof WebUiMessagePackRevisionConflictError ||
     error instanceof AdminContentTranslationRecoveryBusyError
   ) {
     return 409;
   }
   if (
     error instanceof LanguageRegistryValidationError ||
+    error instanceof WebUiMessagePackValidationError ||
     error instanceof AdministrationValidationError ||
     error instanceof LanguageActivationJobValidationError
   ) {
@@ -121,6 +129,39 @@ adminLanguagesRouter.get(
       const status = resolveErrorStatus(error);
       if (status >= 500) {
         res.status(status).json(createFailureResponse("Could not check localization synchronization status."));
+      } else {
+        handleError(res, error);
+      }
+    }
+  },
+);
+
+adminLanguagesRouter.post(
+  "/localization-synchronization-plan/:languageId/publish-prepared",
+  requireJwtAuthenticationMiddleware,
+  async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    try {
+      const { languageId } = req.params;
+      if (typeof languageId !== "string" || !languageId.trim()) {
+        throw new AdministrationValidationError("Select one active language to publish.");
+      }
+      const result = await publishAdminPreparedWebUiTranslations({
+        actorUserId: req.auth!.id,
+        languageId,
+        body: req.body,
+      });
+      res.json(createSuccessResponse(result, "Prepared translations published."));
+    } catch (error) {
+      const status = resolveErrorStatus(error);
+      if (status >= 500) {
+        res
+          .status(status)
+          .json(
+            createFailureResponse(
+              "Publication could not be confirmed. Check synchronization status before retrying.",
+            ),
+          );
       } else {
         handleError(res, error);
       }

@@ -22,23 +22,31 @@ export function upsertWebUiMessagePackMemory(record: WebUiMessagePackRecord, loc
 
 /**
  * Compare-and-set for the in-memory adapter (parity with Mongo atomic update).
- * Returns false when the expected revision precondition fails (no write).
+ * Returns false when a precondition fails (no write).
  */
 export function compareAndSetWebUiMessagePackMemory(input: {
   readonly localeKey: string;
   readonly expectedRevision: number | null;
+  readonly expectedSourceFingerprintsByPath?: Readonly<Record<string, string>> | null;
   readonly next: WebUiMessagePackRecord;
 }): boolean {
   const existing = memoryByLocaleKey.get(input.localeKey) ?? null;
-  if (input.expectedRevision === null) {
-    if (existing) {
+  if ((existing?.revision ?? null) !== input.expectedRevision) {
+    return false;
+  }
+  const expected = input.expectedSourceFingerprintsByPath;
+  const current = existing?.sourceFingerprintsByPath ?? null;
+  if (expected !== undefined && expected !== current) {
+    if (
+      expected === null ||
+      current === null ||
+      Object.keys(current).length !== Object.keys(expected).length ||
+      !Object.entries(expected).every(
+        ([key, value]) => Object.hasOwn(current, key) && current[key] === value,
+      )
+    ) {
       return false;
     }
-    memoryByLocaleKey.set(input.localeKey, input.next);
-    return true;
-  }
-  if (!existing || existing.revision !== input.expectedRevision) {
-    return false;
   }
   memoryByLocaleKey.set(input.localeKey, input.next);
   return true;

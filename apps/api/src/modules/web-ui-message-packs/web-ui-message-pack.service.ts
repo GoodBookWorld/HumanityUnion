@@ -3,6 +3,7 @@
  */
 
 import type {
+  LocalizationPreparedPublicationResult,
   WebUiMessagePackAddMissingPreview,
   WebUiMessagePackAddMissingResult,
   WebUiMessagePackAdminListResponse,
@@ -21,8 +22,13 @@ import {
   AdministrationValidationError,
 } from "../administration/administration.errors.js";
 import { findAuthUserById } from "../auth/auth-user.repository.js";
-import { resolveLanguageRegistryLocale } from "../language/language-registry/language-registry.repository.js";
+import {
+  listPersistedLanguageRegistry,
+  resolveLanguageRegistryLocale,
+} from "../language/language-registry/language-registry.repository.js";
+import { LanguageRegistryNotFoundError } from "../language/language-registry/language-registry.errors.js";
 import { assessWebUiCatalogReadinessForLocale } from "../language/language-localization-activation/assess-web-ui-catalog-readiness.js";
+import { getLatestLanguageActivationJobByLocale } from "../language/language-localization-activation/language-activation-job.repository.js";
 import {
   countWebUiStringLeaves,
   mergeMissingPackagedWebUiMessages,
@@ -30,6 +36,8 @@ import {
 import { assistantLocalizationSourceFingerprint } from "./assistant-localization-scope.js";
 import { projectPublishedWebUiCatalog } from "./published-web-ui-catalog-export.js";
 import { loadPackagedWebUiCatalog } from "./packaged-web-ui-catalog.js";
+import { readCatalogInputs, readPackagedCatalog } from "./observe-web-ui-synchronization.js";
+import { planPreparedWebUiPublication } from "./plan-prepared-web-ui-publication.js";
 import {
   planSelectedPackagedWebUiUpdates,
   type SelectedPackagedReplacement,
@@ -650,35 +658,13 @@ export async function applyAdminUpdateSelectedWebUiFromPackaged(input: {
     );
   }
 
-  const plan = planSelectedPackagedWebUiUpdates({
-    paths: updates.map((update) => update.path),
-    published: published.messages,
+  const pack = await publishSelectedWebUiFromPackaged({
+    published,
     packaged,
-    replacements: updates,
-    locale,
-    sourceFingerprintsByPath: published.sourceFingerprintsByPath ?? {},
+    updates,
+    reviewLocale: locale,
     sourceReviews: parseSourceReviews(body.sourceReviews),
-  });
-  if (
-    plan.validationErrors.length > 0 ||
-    plan.entries.some((entry) => entry.errors.length > 0) ||
-    plan.messages == null
-  ) {
-    throw new WebUiMessagePackValidationError(selectedUpdateFailureMessage(plan));
-  }
-
-  const pack = await compareAndSetWebUiMessagePack({
-    locale: published.locale,
-    messages: plan.messages,
-    status: published.status,
-    sourceNote: published.sourceNote ?? null,
-    updatedByParticipantId: admin.participantId,
-    expectedRevision,
-    allowedChangedPaths: updates.map((update) => update.path),
-    sourceFingerprintsByPath: mergeSelectedSourceFingerprints({
-      existing: published.sourceFingerprintsByPath,
-      paths: updates.map((update) => update.path),
-    }),
+    admin,
   });
   const readiness = await assessWebUiCatalogReadinessForLocale({ locale: pack.locale });
   return {
@@ -687,6 +673,157 @@ export async function applyAdminUpdateSelectedWebUiFromPackaged(input: {
     updatedKeyCount: updates.length,
     paths: updates.map((update) => update.path),
     readiness,
+  };
+}
+
+async function publishSelectedWebUiFromPackaged(
+  input: {
+    readonly published: WebUiMessagePackRecord;
+    readonly packaged: WebUiMessageTree | null;
+    readonly updates: readonly SelectedPackagedReplacement[];
+    readonly reviewLocale?: string;
+    readonly sourceReviews?: readonly SelectedSourceReview[] | null;
+    readonly verifiedInsertions?: ReadonlyMap<string, string>;
+    readonly admin: AdminActor;
+  },
+  persist = compareAndSetWebUiMessagePack,
+): Promise<WebUiMessagePackRecord> {
+  const { published, packaged, updates, verifiedInsertions } = input;
+  const paths = updates.map((update) => update.path);
+  const plan = planSelectedPackagedWebUiUpdates({
+    paths,
+    published: published.messages,
+    packaged,
+    replacements: updates,
+    locale: input.reviewLocale ?? published.locale,
+    sourceFingerprintsByPath: published.sourceFingerprintsByPath ?? {},
+    sourceReviews: input.sourceReviews,
+  });
+  if (
+    plan.validationErrors.length > 0 ||
+    plan.entries.some((entry) => entry.errors.length > 0) ||
+    plan.messages == null
+  ) {
+    throw new WebUiMessagePackValidationError(selectedUpdateFailureMessage(plan));
+  }
+  if (
+    verifiedInsertions &&
+    plan.entries.some(
+      (entry) =>
+        entry.existingValue !== null ||
+        !entry.sourceFingerprint ||
+        entry.sourceFingerprint !== verifiedInsertions.get(entry.path),
+    )
+  ) {
+    throw new WebUiMessagePackValidationError(
+      "Prepared insertions no longer match the selected publication source. Check synchronization status again.",
+    );
+  }
+
+  return persist({
+    locale: published.locale,
+    messages: plan.messages,
+    status: published.status,
+    sourceNote: published.sourceNote ?? null,
+    updatedByParticipantId: input.admin.participantId,
+    expectedRevision: published.revision,
+    expectedSourceFingerprintsByPath: published.sourceFingerprintsByPath ?? null,
+    allowedChangedPaths: paths,
+    sourceFingerprintsByPath: verifiedInsertions
+      ? { ...published.sourceFingerprintsByPath, ...Object.fromEntries(verifiedInsertions) }
+      : mergeSelectedSourceFingerprints({ existing: published.sourceFingerprintsByPath, paths }),
+  });
+}
+
+const preparedPublicationDependencies = {
+  listLanguages: listPersistedLanguageRegistry,
+  catalogInputs: readCatalogInputs,
+  packaged: readPackagedCatalog,
+  published: getPublishedWebUiMessagePackByLocale,
+  activation: getLatestLanguageActivationJobByLocale,
+  persist: compareAndSetWebUiMessagePack,
+};
+
+/** Recompute the allowlisted plan and apply exactly one atomic selected update. */
+export async function publishAdminPreparedWebUiTranslations(
+  input: {
+    readonly actorUserId: string;
+    readonly languageId: string;
+    readonly body: unknown;
+  },
+  deps = preparedPublicationDependencies,
+): Promise<LocalizationPreparedPublicationResult> {
+  const admin = await assertAdminActor(input.actorUserId);
+  if (
+    !input.body ||
+    typeof input.body !== "object" ||
+    Object.keys(input.body).length !== 1 ||
+    !("planToken" in input.body) ||
+    typeof input.body.planToken !== "string" ||
+    !/^[a-f0-9]{64}$/.test(input.body.planToken)
+  ) {
+    throw new AdministrationValidationError("A valid synchronization plan token is required.");
+  }
+  const record = (await deps.listLanguages()).find(
+    (language) => language.languageId === input.languageId && language.enabled,
+  );
+  if (!record) throw new LanguageRegistryNotFoundError("Active language not found.");
+  const [published, job] = await Promise.all([
+    deps.published(record.locale),
+    deps.activation(record.locale),
+  ]);
+  const packaged = deps.packaged(record.locale).messages;
+  const current = planPreparedWebUiPublication({
+    languageId: record.languageId,
+    locale: record.locale,
+    catalogs: deps.catalogInputs(),
+    packaged,
+    published,
+    activation: job?.status ?? null,
+  });
+  if (!published || !current?.plan.planToken || current.plan.planToken !== input.body.planToken) {
+    throw new WebUiMessagePackRevisionConflictError(
+      "The prepared publication plan is no longer applicable. Check synchronization status again.",
+    );
+  }
+  const { insertions } = current;
+  const pack = await publishSelectedWebUiFromPackaged(
+    {
+      admin,
+      published,
+      packaged,
+      updates: insertions.map(({ path, value }) => ({
+        path,
+        existingValue: "",
+        proposedValue: value,
+      })),
+      verifiedInsertions: new Map(insertions.map(({ path, fingerprint }) => [path, fingerprint])),
+    },
+    deps.persist,
+  );
+  // Verify the exact post-image of the atomic write, not a later read that
+  // could already reflect another administrator's valid publication.
+  if (
+    pack.packId !== published.packId ||
+    pack.locale !== published.locale ||
+    pack.status !== "published" ||
+    pack.revision !== published.revision + 1 ||
+    insertions.some(
+      ({ path, value, fingerprint }) =>
+        readWebUiStringLeaf(pack.messages, path) !== value ||
+        pack.sourceFingerprintsByPath?.[path] !== fingerprint,
+    )
+  ) {
+    throw new Error("Could not verify the prepared publication post-image.");
+  }
+  return {
+    locale: pack.locale,
+    publishedKeyCount: insertions.length,
+    previousRevision: published.revision,
+    publishedRevision: pack.revision,
+    publishedAt: pack.updatedAt,
+    reviewCount: current.plan.reviewCount,
+    translationProviderCalls: 0,
   };
 }
 

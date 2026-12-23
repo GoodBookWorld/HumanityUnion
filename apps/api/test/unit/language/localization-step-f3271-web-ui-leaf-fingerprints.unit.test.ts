@@ -55,12 +55,17 @@ import { processWebUiActivationTick } from "../../../src/modules/web-ui-message-
 import type { WebUiActivationPreparationDeps } from "../../../src/modules/web-ui-message-packs/web-ui-activation-preparation.js";
 import { rebaseWebUiCheckpointForCatalogExpansion } from "../../../src/modules/web-ui-message-packs/web-ui-activation-preparation.js";
 import {
+  compareAndSetWebUiMessagePack,
   getPublishedWebUiMessagePackByLocale,
   resetWebUiMessagePackStoreForTests,
   setWebUiMessagePackForceMemoryForTests,
   upsertWebUiMessagePack,
+  writePublishedWebUiSourceFingerprints,
 } from "../../../src/modules/web-ui-message-packs/web-ui-message-pack.repository.js";
-import { WebUiMessagePackValidationError } from "../../../src/modules/web-ui-message-packs/web-ui-message-pack.errors.js";
+import {
+  WebUiMessagePackRevisionConflictError,
+  WebUiMessagePackValidationError,
+} from "../../../src/modules/web-ui-message-packs/web-ui-message-pack.errors.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const LOCALE = "eo";
@@ -382,6 +387,109 @@ describe("STEP F.3.27.1 WEB_UI leaf source fingerprints", () => {
     assert.equal(after?.updatedAt, before?.updatedAt);
     assert.deepEqual(after?.messages, before?.messages);
   });
+
+  it("does not stamp a replacement pack that appeared after the legacy hash check", async () => {
+    const locale = "ka";
+    const sourceHash = hashWebUiEnglishFlatMap(loadPublicWebUiEnglishCorpus().flat);
+    const original = await upsertWebUiMessagePack({
+      locale,
+      messages: tree({ [SAVE]: "შენახვა" }),
+      sourceNote: `sourceHash=${sourceHash}`,
+    });
+    const writes: ReturnType<typeof compareAndSetWebUiMessagePack>[] = [];
+    const result = await stampWebUiLeafSourceFingerprintsIfCatalogUnchanged(locale, () => {
+      writes.push(compareAndSetWebUiMessagePack({
+        locale,
+        messages: tree({ [SAVE]: "Competing translation" }),
+        expectedRevision: original.revision,
+        sourceNote: "competing publication",
+      }));
+      return "2026-09-30T00:00:00.000Z";
+    });
+    const [winner] = await Promise.all(writes);
+    assert.deepEqual(result, { wrote: false, reason: "conflict" });
+    assert.deepEqual(await getPublishedWebUiMessagePackByLocale(locale), winner);
+    assert.equal(winner?.sourceFingerprintsByPath, null);
+  });
+
+  for (const invariant of ["first publication", "replacement", "identical-values stamp"] as const) {
+    it(`activation ${invariant} preserves a competing catalog write during finalization`, async () => {
+      const job = jobRecord();
+      const now = job.createdAt;
+      const checkpointId = "webui-act-f3271-writer";
+      const { flat, requiredPaths } = loadPublicWebUiEnglishCorpus([SAVE]);
+      const [batch] = planWebUiDraftBatches(flat);
+      assert.ok(batch);
+      await upsertWebUiActivationCheckpoint({
+        checkpointId,
+        jobId: job.jobId,
+        locale: job.locale,
+        generation: job.generation,
+        sourceHash: hashWebUiEnglishFlatMap(flat),
+        terminologyMode: "live",
+        phase: "validating",
+        leafCount: 1,
+        batchCount: 1,
+        completedBatchCount: 1,
+        failedBatchCount: 0,
+        qualityBatchCount: 0,
+        qualityCompletedBatchCount: 0,
+        suspiciousPathCount: 0,
+        englishName: "Esperanto",
+        nativeName: "Esperanto",
+        textDirection: "ltr",
+        detail: "Validating public interface…",
+        createdAt: now,
+        updatedAt: now,
+      });
+      await upsertWebUiActivationBatch({
+        checkpointId,
+        batchId: batch.id,
+        phase: "primary",
+        namespace: batch.namespace,
+        keys: batch.keys,
+        values: { [SAVE]: "Activation value" },
+        status: "ok",
+        attempts: 0,
+        reason: null,
+        updatedAt: now,
+      });
+      const existing = invariant === "first publication" ? null : await upsertWebUiMessagePack({
+        locale: job.locale,
+        messages: tree({ [SAVE]: invariant === "replacement" ? "Old value" : "Activation value" }),
+      });
+      const writes: ReturnType<typeof writePublishedWebUiSourceFingerprints>[] = [];
+
+      await assert.rejects(processWebUiActivationTick({
+        job,
+        checkpointId,
+        deps: {
+          includePaths: requiredPaths,
+          now: () => {
+            if (writes.length === 0) {
+              const write = existing
+                ? writePublishedWebUiSourceFingerprints({
+                    locale: job.locale,
+                    expected: existing,
+                    sourceFingerprintsByPath: { [SAVE]: "competing fingerprint" },
+                    updatedAt: now,
+                  })
+                : compareAndSetWebUiMessagePack({
+                    locale: job.locale,
+                    expectedRevision: null,
+                    messages: tree({ [SAVE]: "Competing first publication" }),
+                  });
+              writes.push(write);
+            }
+            return now;
+          },
+        },
+      }), WebUiMessagePackRevisionConflictError);
+      const [winner] = await Promise.all(writes);
+      assert.ok(winner);
+      assert.deepEqual(await getPublishedWebUiMessagePackByLocale(job.locale), winner);
+    });
+  }
 
   it("K/L. packaged and bundled leaves are not proven current, including locales without a packaged catalog", () => {
     const englishFlat = { [SAVE]: "Save", [CANCEL]: "Cancel" };

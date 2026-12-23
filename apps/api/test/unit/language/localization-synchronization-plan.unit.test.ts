@@ -6,6 +6,7 @@ import {
   emptyPwaCivicCoverageScalars,
   type LanguageActivationJobRecord,
   type LanguageRegistryRecord,
+  type LocalizationPreparedPublicationResult,
   type LocalizationSynchronizationPlan,
   type WebUiMessagePackRecord,
   type WebUiMessageTree,
@@ -44,6 +45,7 @@ import {
   setWebUiMessagePackForceMemoryForTests,
   upsertWebUiMessagePack,
 } from "../../../src/modules/web-ui-message-packs/web-ui-message-pack.repository.js";
+import { setWebUiMessagePackAdminAssertOverrideForTests } from "../../../src/modules/web-ui-message-packs/web-ui-message-pack.service.js";
 
 const now = "2026-03-01T00:00:00Z";
 const registry: LanguageRegistryRecord = {
@@ -403,7 +405,11 @@ describe("localization synchronization planner", () => {
   });
 });
 
-function request(role?: "admin" | "member", query: Request["query"] = {}) {
+function request<T = LocalizationSynchronizationPlan>(
+  role?: "admin" | "member",
+  query: Request["query"] = {},
+  publication?: { readonly languageId: string; readonly body: unknown },
+) {
   const token =
     role &&
     createAccessToken({
@@ -415,18 +421,21 @@ function request(role?: "admin" | "member", query: Request["query"] = {}) {
     });
   return new Promise<{
     status: number;
-    data: LocalizationSynchronizationPlan | null;
+    data: T | null;
     cacheControl?: string;
   }>((resolve, reject) => {
-    const url = "/localization-synchronization-plan";
+    const url = publication
+      ? `/localization-synchronization-plan/${publication.languageId}/publish-prepared`
+      : "/localization-synchronization-plan";
     let status = 200;
     let cacheControl: string | undefined;
     const req = {
-      method: "GET",
+      method: publication ? "POST" : "GET",
       path: url,
       url,
       headers: token ? { authorization: `Bearer ${token}` } : {},
       query,
+      body: publication?.body,
     } as Request;
     const res = {
       status(code: number) {
@@ -437,7 +446,7 @@ function request(role?: "admin" | "member", query: Request["query"] = {}) {
         cacheControl = value;
         return this;
       },
-      json(body: { data: LocalizationSynchronizationPlan | null }) {
+      json(body: { data: T | null }) {
         resolve({ status, data: body.data, cacheControl });
         return this;
       },
@@ -463,6 +472,7 @@ describe("Admin synchronization plan route", () => {
     setLanguageActivationJobForceMemoryForTests(false);
     setWebUiMessagePackForceMemoryForTests(false);
     setLanguageRegistryAdminAssertOverrideForTests(null);
+    setWebUiMessagePackAdminAssertOverrideForTests(null);
   });
 
   it("enforces Administrator authorization, and observes an empty registry without seeding", async () => {
@@ -481,6 +491,55 @@ describe("Admin synchronization plan route", () => {
     assert.equal(response.cacheControl, "private, no-store");
     assert.deepEqual(response.data?.languages, []);
     assert.deepEqual(await listPersistedLanguageRegistry(), []);
+  });
+
+  it("authorizes the single-locale publication route and rejects replay", async () => {
+    setAuthUserLookupOverrideForTests(async (id) => ({
+      userId: id,
+      status: "active",
+      role: id === "admin" ? "admin" : "member",
+      memberId: `person-${id}`,
+      email: `${id}@example.test`,
+      displayName: id,
+      passwordHash: "",
+      emailVerificationStatus: "verified",
+      createdAt: now,
+      updatedAt: now,
+    }));
+    setLanguageRegistryForceMemoryForTests(true);
+    setLanguageActivationJobForceMemoryForTests(true);
+    setWebUiMessagePackForceMemoryForTests(true);
+    const authorize = async (id: string) => {
+      if (id !== "admin") throw new AdministrationForbiddenError();
+      return { userId: id, participantId: "person-admin" };
+    };
+    setLanguageRegistryAdminAssertOverrideForTests(authorize);
+    setWebUiMessagePackAdminAssertOverrideForTests(authorize);
+    await ensureLanguageRegistrySeeded();
+    const seed = (await listPersistedLanguageRegistry()).find((item) => item.locale === "ar");
+    assert.ok(seed);
+    await updateLanguageRegistryRecord(seed.languageId, { enabled: true });
+    await upsertWebUiMessagePack({
+      locale: "ar",
+      messages: { workspace: { messages: "الرسائل" } },
+    });
+    const plan = (await request("admin")).data?.languages.find(
+      (row) => row.languageId === seed.languageId,
+    )?.catalog.preparedPublication;
+    assert.ok(plan?.planToken, plan?.blockers.join("; "));
+    const publication = { languageId: seed.languageId, body: { planToken: plan.planToken } };
+    assert.equal((await request(undefined, {}, publication)).status, 401);
+    assert.equal((await request("member", {}, publication)).status, 403);
+    assert.equal((await request("admin", {}, { ...publication, body: {} })).status, 400);
+    const published = await request<LocalizationPreparedPublicationResult>(
+      "admin",
+      {},
+      publication,
+    );
+    assert.equal(published.status, 200);
+    assert.equal(published.cacheControl, "private, no-store");
+    assert.equal(published.data?.publishedKeyCount, 30);
+    assert.equal((await request("admin", {}, publication)).status, 409);
   });
 
   it("leaves persisted catalogs, activation, registry, and queues unchanged and makes no network or provider calls", async (t) => {

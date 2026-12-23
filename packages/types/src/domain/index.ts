@@ -138,6 +138,8 @@ export type {
   LocalizationCoverageRow,
   LocalizationIssueType,
   LocalizationLanguagePlan,
+  LocalizationPreparedPublicationPlan,
+  LocalizationPreparedPublicationResult,
   LocalizationRecommendedOperation,
   LocalizationSynchronizationIssue,
   LocalizationSynchronizationPlan,

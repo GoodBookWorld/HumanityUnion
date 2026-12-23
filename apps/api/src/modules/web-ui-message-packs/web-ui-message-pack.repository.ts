@@ -488,8 +488,8 @@ function isMongoDuplicateKeyError(error: unknown): boolean {
 }
 
 /**
- * Trusted internal upsert (activation / packaged adoption / tests).
- * Unconditional — not exposed through Admin HTTP.
+ * Unconditional internal upsert; not exposed through Admin HTTP.
+ * Production activation and packaged adoption use compare-and-set instead.
  */
 export async function upsertWebUiMessagePack(
   input: WebUiMessagePackUpsertInput,
@@ -550,6 +550,8 @@ export type CompareAndSetWebUiMessagePackInput = {
   readonly sourceFingerprintsByPath?: WebUiMessagePackUpsertInput["sourceFingerprintsByPath"];
   /** number = update at revision; null = create only. */
   readonly expectedRevision: WebUiMessagePackExpectedRevision;
+  /** Omit for revision-only CAS; null matches absent/null fingerprints, not an empty map. */
+  readonly expectedSourceFingerprintsByPath?: Readonly<Record<string, string>> | null;
   /**
    * Add missing translations only. Keeps full-tree validation for every other
    * caller. On update, existing string leaves must be unchanged and only new
@@ -564,8 +566,36 @@ export type CompareAndSetWebUiMessagePackInput = {
   readonly allowedChangedPaths?: readonly string[];
 };
 
+function expectedWebUiSourceFingerprintsFilter(
+  expected: Readonly<Record<string, string>> | null | undefined,
+): Document {
+  if (expected === undefined) {
+    return {};
+  }
+  const field = "$sourceFingerprintsByPath";
+  if (expected === null) {
+    return { $expr: { $eq: [{ $ifNull: [field, null] }, null] } };
+  }
+  // Compare exact map contents without depending on BSON field order or interpreting
+  // the dotted English paths as field references.
+  return {
+    $expr: {
+      $cond: [
+        { $eq: [{ $type: field }, "object"] },
+        {
+          $setEquals: [
+            { $objectToArray: field },
+            { $literal: Object.entries(expected).map(([k, v]) => ({ k, v })) },
+          ],
+        },
+        false,
+      ],
+    },
+  };
+}
+
 /**
- * Admin optimistic concurrency: atomic compare-and-set by localeKey + revision.
+ * Atomic compare-and-set by localeKey, revision, and optional fingerprint snapshot.
  * Never uses GET-then-PUT as the concurrency mechanism.
  */
 export async function compareAndSetWebUiMessagePack(
@@ -588,6 +618,12 @@ export async function compareAndSetWebUiMessagePack(
   ) {
     throw new WebUiMessagePackValidationError(
       "expectedRevision must be a positive integer or null.",
+    );
+  }
+
+  if (input.expectedRevision === null && input.expectedSourceFingerprintsByPath != null) {
+    throw new WebUiMessagePackValidationError(
+      "A create-only WEB_UI write cannot expect an existing source fingerprint map.",
     );
   }
 
@@ -723,6 +759,7 @@ export async function compareAndSetWebUiMessagePack(
     const ok = compareAndSetWebUiMessagePackMemory({
       localeKey,
       expectedRevision,
+      expectedSourceFingerprintsByPath: input.expectedSourceFingerprintsByPath,
       next: record,
     });
     if (!ok) {
@@ -746,7 +783,11 @@ export async function compareAndSetWebUiMessagePack(
   }
 
   const doc = await collection().findOneAndUpdate(
-    { localeKey, revision: expectedRevision },
+    {
+      localeKey,
+      revision: expectedRevision,
+      ...expectedWebUiSourceFingerprintsFilter(input.expectedSourceFingerprintsByPath),
+    },
     { $set: setFields },
     { returnDocument: "after" },
   );
@@ -760,39 +801,53 @@ export async function compareAndSetWebUiMessagePack(
 }
 
 /**
- * Persist leaf fingerprints on an existing published pack.
+ * Persist leaf fingerprints only on the observed published revision and fingerprint map.
  * Does not change messages, revision, or sourceNote, and does not validate again.
+ * Returns null on conflict or when no published pack exists.
  */
 export async function writePublishedWebUiSourceFingerprints(input: {
   readonly locale: string;
   readonly sourceFingerprintsByPath: Readonly<Record<string, string>>;
   readonly updatedAt: string;
+  /** Pass the pack the stamp was derived from; omitted callers observe the pack here. */
+  readonly expected?: Pick<WebUiMessagePackRecord, "revision" | "sourceFingerprintsByPath">;
 }): Promise<WebUiMessagePackRecord | null> {
-  const existing = await getPublishedWebUiMessagePackByLocale(input.locale);
-  if (!existing) {
+  const expected = input.expected ?? (await getPublishedWebUiMessagePackByLocale(input.locale));
+  if (!expected) {
     return null;
   }
-  const localeKey = normalizeLanguageRegistryLocaleKey(existing.locale);
-  const record: WebUiMessagePackRecord = {
-    ...existing,
+  const localeKey = normalizeLanguageRegistryLocaleKey(input.locale);
+  const expectedSourceFingerprintsByPath = expected.sourceFingerprintsByPath ?? null;
+  const setFields = {
     sourceFingerprintsByPath: input.sourceFingerprintsByPath,
     updatedAt: input.updatedAt,
   };
   if (shouldUseMemoryAdapter()) {
-    upsertWebUiMessagePackMemory(record, localeKey);
-    return record;
+    const existing = getWebUiMessagePackByLocaleMemory(localeKey);
+    if (existing?.status !== "published") {
+      return null;
+    }
+    const next = { ...existing, ...setFields };
+    const ok = compareAndSetWebUiMessagePackMemory({
+      localeKey,
+      expectedRevision: expected.revision,
+      expectedSourceFingerprintsByPath,
+      next,
+    });
+    return ok ? next : null;
   }
   await ensureMongoReady();
-  await collection().updateOne(
-    { localeKey },
+  const doc = await collection().findOneAndUpdate(
     {
-      $set: {
-        sourceFingerprintsByPath: input.sourceFingerprintsByPath,
-        updatedAt: input.updatedAt,
-      },
+      localeKey,
+      status: "published",
+      revision: expected.revision,
+      ...expectedWebUiSourceFingerprintsFilter(expectedSourceFingerprintsByPath),
     },
+    { $set: setFields },
+    { returnDocument: "after" },
   );
-  return record;
+  return doc ? fromWebUiMessagePackMongoDocument(doc) : null;
 }
 
 export async function requireWebUiMessagePackByLocale(

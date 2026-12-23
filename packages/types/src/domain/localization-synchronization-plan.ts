@@ -11,6 +11,7 @@ export type LocalizationIssueType =
   | "unverified_translations"
   | "invalid_translations"
   | "prepared_unpublished"
+  | "verified_prepared_unpublished"
   | "activation_incomplete"
   | "activation_unavailable"
   | "content_frozen"
@@ -64,8 +65,30 @@ export interface LocalizationCatalogCounts {
   readonly unverified: number;
   readonly invalid: number;
   readonly packagedCandidates: number;
-  /** Null when the packaged candidates lack persisted preparation evidence. */
+  /** Null when there are packaged candidates but no verified publication count. */
   readonly readyToPublish: number | null;
+}
+
+export interface LocalizationPreparedPublicationPlan {
+  readonly evidenceRevision: string;
+  readonly eligibleCount: number;
+  readonly reviewCount: number;
+  readonly alreadyPublishedCount: number;
+  readonly totalKeyCount: number;
+  readonly blockers: readonly string[];
+  /** Opaque snapshot identifier, not authorization. Null if not executable. */
+  readonly planToken: string | null;
+  readonly translationProviderCalls: 0;
+}
+
+export interface LocalizationPreparedPublicationResult {
+  readonly locale: string;
+  readonly publishedKeyCount: number;
+  readonly previousRevision: number;
+  readonly publishedRevision: number;
+  readonly publishedAt: string;
+  readonly reviewCount: number;
+  readonly translationProviderCalls: 0;
 }
 
 export interface LocalizationCoverageRow {
@@ -94,6 +117,7 @@ export interface LocalizationLanguagePlan {
     readonly publishedRevision: number | null;
     readonly publishedUpdatedAt: string | null;
     readonly counts: LocalizationCatalogCounts | null;
+    readonly preparedPublication?: LocalizationPreparedPublicationPlan;
   };
   readonly activation: {
     readonly status:

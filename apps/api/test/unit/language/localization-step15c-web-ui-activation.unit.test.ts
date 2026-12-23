@@ -440,7 +440,7 @@ describe("Step 15C — durable WEB_UI activation", () => {
     assert.equal(await getPublishedWebUiMessagePackByLocale("io"), null);
   });
 
-  it("9 — successful path publishes via upsertWebUiMessagePack", async () => {
+  it("9 — successful path publishes via compare-and-set", async () => {
     const record = await createEligibleLocale("yi");
     installDeps();
     await startAndProcessLanguageActivationJobForTests({

@@ -14,6 +14,7 @@ import type {
   WebUiActivationCheckpointRecord,
   WebUiActivationTransientFailure,
   WebUiLeafReuseSource,
+  WebUiMessagePackRecord,
   WebUiMessageTree,
   WebUiStructureFailureDiagnostic,
 } from "@hu/types";
@@ -83,9 +84,11 @@ import {
   upsertWebUiActivationBatch,
   upsertWebUiActivationCheckpoint,
 } from "./web-ui-activation-checkpoint.repository.js";
+import { WebUiMessagePackRevisionConflictError } from "./web-ui-message-pack.errors.js";
 import {
+  compareAndSetWebUiMessagePack,
   getPublishedWebUiMessagePackByLocale,
-  upsertWebUiMessagePack,
+  getWebUiMessagePackByLocale,
   writePublishedWebUiSourceFingerprints,
 } from "./web-ui-message-pack.repository.js";
 import {
@@ -661,21 +664,22 @@ async function resolveTranslator(
  * must publish into Mongo first (Step 15D.12.4).
  */
 export async function isPublicWebUiAlreadyReady(locale: string): Promise<boolean> {
-  const ordinary = await assessPublishedOrdinaryWebUiCatalogReadiness(locale);
+  const ordinary = assessPublishedOrdinaryWebUiCatalogReadiness(
+    await getWebUiMessagePackByLocale(locale),
+  );
   return ordinary.dataReady === true;
 }
 
 /**
  * Authoritative Activate Localization readiness: published Mongo pack only.
  */
-async function assessPublishedOrdinaryWebUiCatalogReadiness(locale: string): Promise<{
+function assessPublishedOrdinaryWebUiCatalogReadiness(pack: WebUiMessagePackRecord | null): {
   readonly dataReady: boolean;
   readonly missingKeyCount: number;
   readonly emptyKeyCount: number;
   readonly requiredKeyCount: number;
-}> {
-  const published = await getPublishedWebUiMessagePackByLocale(locale);
-  if (!published) {
+} {
+  if (pack?.status !== "published") {
     return {
       dataReady: false,
       missingKeyCount: 1,
@@ -684,11 +688,11 @@ async function assessPublishedOrdinaryWebUiCatalogReadiness(locale: string): Pro
     };
   }
   const publicReadiness = assessWebUiMessageTreeReadiness({
-    messages: published.messages,
+    messages: pack.messages,
     scope: "public",
   });
   const participantReadiness = assessWebUiMessageTreeReadiness({
-    messages: published.messages,
+    messages: pack.messages,
     scope: "participant",
   });
   return {
@@ -1273,6 +1277,8 @@ export async function evaluateFailedWebUiActivationResume(input: {
 export async function ensureWebUiActivationCheckpoint(input: {
   readonly job: LanguageActivationJobRecord;
   readonly deps?: WebUiActivationPreparationDeps;
+  /** Reuse the current tick's snapshot; null means that no pack was observed. */
+  readonly observedPack?: WebUiMessagePackRecord | null;
 }): Promise<{
   readonly checkpoint: WebUiActivationCheckpointRecord | null;
   readonly skipped: boolean;
@@ -1282,7 +1288,11 @@ export async function ensureWebUiActivationCheckpoint(input: {
 }> {
   const locale = input.job.locale;
   const deps = input.deps ?? {};
-  const readiness = await assessPublishedOrdinaryWebUiCatalogReadiness(locale);
+  const observedPack =
+    input.observedPack === undefined
+      ? await getWebUiMessagePackByLocale(locale)
+      : input.observedPack;
+  const readiness = assessPublishedOrdinaryWebUiCatalogReadiness(observedPack);
 
   if (readiness.dataReady) {
     return {
@@ -1305,21 +1315,24 @@ export async function ensureWebUiActivationCheckpoint(input: {
   const adopted = await tryAdoptPackagedWebUiCatalog({
     locale,
     generation: input.job.generation,
+    observedPack,
     deps: {
       loadPackagedWebUiCatalog: deps.loadPackagedWebUiCatalog,
       includePaths: deps.includePaths,
     },
   });
-  if (adopted.outcome === "adopted") {
-    const after = await assessPublishedOrdinaryWebUiCatalogReadiness(locale);
+  if (adopted.outcome === "adopted" || adopted.outcome === "conflict") {
+    const after = assessPublishedOrdinaryWebUiCatalogReadiness(
+      await getWebUiMessagePackByLocale(locale),
+    );
     // Production: require authoritative published READY. Test includePaths subsets
     // already passed assertComplete + tree readiness inside adopt.
-    if (after.dataReady || deps.includePaths != null) {
+    if (after.dataReady || (adopted.outcome === "adopted" && deps.includePaths != null)) {
       const { requiredPaths } = loadPublicWebUiEnglishCorpus(deps.includePaths);
       return {
         checkpoint: null,
         skipped: true,
-        adoptedFromPackaged: true,
+        adoptedFromPackaged: adopted.outcome === "adopted",
         webUi: webUiProgressFromCheckpoint({
           readinessDataReady: true,
           missingKeyCount: after.dataReady ? after.missingKeyCount : 0,
@@ -1332,7 +1345,12 @@ export async function ensureWebUiActivationCheckpoint(input: {
         }),
       };
     }
-    // Adopted publish did not satisfy authoritative READY — fall through to provider.
+    if (adopted.outcome === "conflict") {
+      throw new WebUiMessagePackRevisionConflictError(
+        `WEB_UI publication changed while preparing packaged adoption for ${locale}.`,
+      );
+    }
+    // The adopted pack did not satisfy authoritative READY — fall through to provider.
   }
 
   // Prefer existing checkpoint for this job when sourceHash still matches.
@@ -2171,6 +2189,7 @@ async function processQualityBatchTick(input: {
 async function finalizeValidateAndPublish(input: {
   readonly checkpoint: WebUiActivationCheckpointRecord;
   readonly deps: WebUiActivationPreparationDeps;
+  readonly observedPack: WebUiMessagePackRecord | null;
 }): Promise<WebUiActivationTickResult> {
   const deps = input.deps;
   let checkpoint: WebUiActivationCheckpointRecord = {
@@ -2216,8 +2235,8 @@ async function finalizeValidateAndPublish(input: {
   }
 
   // Skip unnecessary overwrite when an identical published pack already exists.
-  const existing = await getPublishedWebUiMessagePackByLocale(checkpoint.locale);
-  if (existing) {
+  const existing = input.observedPack;
+  if (existing?.status === "published") {
     const existingPaths = new Set(
       collectStringPaths(existing.messages as Record<string, unknown>),
     );
@@ -2240,11 +2259,17 @@ async function finalizeValidateAndPublish(input: {
         (path) => existingFingerprints[path] === desiredFingerprints[path],
       );
       if (!fingerprintsCurrent) {
-        await writePublishedWebUiSourceFingerprints({
+        const updated = await writePublishedWebUiSourceFingerprints({
           locale: checkpoint.locale,
+          expected: existing,
           sourceFingerprintsByPath: desiredFingerprints,
           updatedAt: nowIso(deps),
         });
+        if (!updated) {
+          throw new WebUiMessagePackRevisionConflictError(
+            `Published WEB_UI message pack changed while preparing source fingerprints for locale ${checkpoint.locale}.`,
+          );
+        }
       }
       checkpoint = {
         ...checkpoint,
@@ -2280,8 +2305,10 @@ async function finalizeValidateAndPublish(input: {
   };
   await upsertWebUiActivationCheckpoint(checkpoint);
 
-  await upsertWebUiMessagePack({
+  await compareAndSetWebUiMessagePack({
     locale: checkpoint.locale,
+    expectedRevision: existing?.revision ?? null,
+    expectedSourceFingerprintsByPath: existing?.sourceFingerprintsByPath ?? null,
     messages,
     status: "published",
     sourceNote: `Language activation generation ${checkpoint.generation}; live terminology; sourceHash=${checkpoint.sourceHash}`,
@@ -2478,23 +2505,10 @@ export async function processWebUiActivationTick(input: {
   readonly deps?: WebUiActivationPreparationDeps;
 }): Promise<WebUiActivationTickResult> {
   const deps = input.deps ?? {};
-  const readiness = await assessPublishedOrdinaryWebUiCatalogReadiness(input.job.locale);
+  const observedPack = await getWebUiMessagePackByLocale(input.job.locale);
+  const readiness = assessPublishedOrdinaryWebUiCatalogReadiness(observedPack);
   if (readiness.dataReady) {
-    return {
-      done: true,
-      needsAnotherTick: false,
-      published: false,
-      providerCalls: 0,
-      checkpoint: null,
-      webUi: webUiProgressFromCheckpoint({
-        readinessDataReady: true,
-        missingKeyCount: readiness.missingKeyCount,
-        emptyKeyCount: readiness.emptyKeyCount,
-        requiredKeyCount: readiness.requiredKeyCount,
-        effectiveSource: "remote",
-        checkpoint: null,
-      }),
-    };
+    return alreadyReadyWebUiTick(readiness);
   }
 
   const checkpointId =
@@ -2503,7 +2517,7 @@ export async function processWebUiActivationTick(input: {
     (await getWebUiActivationCheckpointByJobId(input.job.jobId))?.checkpointId ??
     null;
   if (!checkpointId) {
-    const ensured = await ensureWebUiActivationCheckpoint({ job: input.job, deps });
+    const ensured = await ensureWebUiActivationCheckpoint({ job: input.job, deps, observedPack });
     const ensuredCheckpoint = ensured.checkpoint;
     if (ensured.skipped || !ensuredCheckpoint) {
       return {
@@ -2727,7 +2741,41 @@ export async function processWebUiActivationTick(input: {
   if (checkpoint.phase === "quality") {
     return processQualityBatchTick({ checkpoint, deps });
   }
-  return finalizeValidateAndPublish({ checkpoint, deps });
+  try {
+    return await finalizeValidateAndPublish({ checkpoint, deps, observedPack });
+  } catch (error) {
+    if (error instanceof WebUiMessagePackRevisionConflictError) {
+      const current = assessPublishedOrdinaryWebUiCatalogReadiness(
+        await getWebUiMessagePackByLocale(checkpoint.locale),
+      );
+      if (current.dataReady) {
+        return alreadyReadyWebUiTick(current);
+      }
+    }
+    // Let activation report the conflict. Do not retry a stale prepared tree
+    // against a new pack simply because its revision can be read now.
+    throw error;
+  }
+}
+
+function alreadyReadyWebUiTick(
+  readiness: ReturnType<typeof assessPublishedOrdinaryWebUiCatalogReadiness>,
+): WebUiActivationTickResult {
+  return {
+    done: true,
+    needsAnotherTick: false,
+    published: false,
+    providerCalls: 0,
+    checkpoint: null,
+    webUi: webUiProgressFromCheckpoint({
+      readinessDataReady: true,
+      missingKeyCount: readiness.missingKeyCount,
+      emptyKeyCount: readiness.emptyKeyCount,
+      requiredKeyCount: readiness.requiredKeyCount,
+      effectiveSource: "remote",
+      checkpoint: null,
+    }),
+  };
 }
 
 async function readSharedProviderCooldown(

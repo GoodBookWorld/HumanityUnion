@@ -18,6 +18,7 @@ export default defineConfig({
     "**/rrp-03j-browser.playwright.e2e.ts",
     "**/public-choice-multiple-voting.playwright.e2e.ts",
     "**/ui-hygiene-02b.playwright.e2e.ts",
+    "**/localization-center.playwright.e2e.ts",
   ],
   timeout: 60_000,
   retries: 0,

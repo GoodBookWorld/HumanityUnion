@@ -22,7 +22,8 @@ export type WebUiLeafSourceStampReason =
   | "already_current"
   | "no_published_pack"
   | "hash_mismatch"
-  | "hash_absent";
+  | "hash_absent"
+  | "conflict";
 
 export type WebUiLeafSourceStampResult = {
   readonly wrote: boolean;
@@ -62,10 +63,11 @@ export async function stampWebUiLeafSourceFingerprintsIfCatalogUnchanged(
   if (requiredFingerprintsMatch(published.sourceFingerprintsByPath, desired)) {
     return { wrote: false, reason: "already_current" };
   }
-  await writePublishedWebUiSourceFingerprints({
+  const updated = await writePublishedWebUiSourceFingerprints({
     locale: published.locale,
+    expected: published,
     sourceFingerprintsByPath: desired,
     updatedAt: now(),
   });
-  return { wrote: true, reason: "stamped" };
+  return updated ? { wrote: true, reason: "stamped" } : { wrote: false, reason: "conflict" };
 }

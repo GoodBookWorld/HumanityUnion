@@ -1,9 +1,17 @@
 "use client";
 
-import type { LocalizationLanguagePlan, LocalizationSynchronizationPlan } from "@hu/types";
-import React, { useCallback, useEffect, useState } from "react";
+import type {
+  LocalizationLanguagePlan,
+  LocalizationPreparedPublicationPlan,
+  LocalizationPreparedPublicationResult,
+  LocalizationSynchronizationPlan,
+} from "@hu/types";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 
-import { fetchLocalizationSynchronizationPlan } from "../admin-languages-api";
+import {
+  fetchLocalizationSynchronizationPlan,
+  publishAdminPreparedLocalization,
+} from "../admin-languages-api";
 
 const healthLabel = {
   up_to_date: "Up to date in checked scope",
@@ -35,6 +43,66 @@ const coverageOwners = {
 
 function localDate(value: string) {
   return new Date(value).toLocaleString();
+}
+
+function publishableToken(prepared?: LocalizationPreparedPublicationPlan) {
+  return prepared && prepared.eligibleCount > 0 && prepared.blockers.length === 0
+    ? prepared.planToken
+    : null;
+}
+
+function PreparedPublication({
+  prepared,
+  englishName,
+  busy,
+  publishing,
+  onPublish,
+}: {
+  readonly prepared: LocalizationPreparedPublicationPlan;
+  readonly englishName: string;
+  readonly busy: boolean;
+  readonly publishing: boolean;
+  readonly onPublish?: () => void;
+}) {
+  return (
+    <>
+      <p className="hu-caption">
+        <strong>Prepared publication pilot.</strong> Only translations in this pilot batch with
+        verified preparation evidence for the current English source can be published here. This
+        only fills missing keys in the batch; it does not replace existing translations or
+        generate new ones.
+      </p>
+      <p className="hu-caption">
+        Pilot batch ({prepared.totalKeyCount} keys): {prepared.eligibleCount} eligible to
+        publish, {prepared.reviewCount} need review, {prepared.alreadyPublishedCount} already
+        published.
+      </p>
+      {prepared.blockers.length > 0 ? (
+        <>
+          <p className="hu-caption">Publication is blocked:</p>
+          <ul className="localization-center__list">
+            {prepared.blockers.map((blocker) => (
+              <li className="hu-caption" key={blocker}>
+                {blocker}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {onPublish ? (
+        <button
+          type="button"
+          className="hu-button hu-button--secondary"
+          disabled={busy}
+          onClick={onPublish}
+        >
+          {publishing
+            ? `Publishing for ${englishName}…`
+            : `Publish prepared translations for ${englishName}`}
+        </button>
+      ) : null}
+    </>
+  );
 }
 
 function ContentSummary({ language }: { readonly language: LocalizationLanguagePlan }) {
@@ -95,13 +163,21 @@ export function LocalizationCenterReport({
   checkedLanguages = {},
   checking = false,
   checkingContentId = null,
+  publishingId = null,
+  publicationNeedsRefresh = false,
+  publishedTokens,
   onCheckContent,
+  onPublishPrepared,
 }: {
   readonly plan: LocalizationSynchronizationPlan;
   readonly checkedLanguages?: Readonly<Record<string, LocalizationLanguagePlan>>;
   readonly checking?: boolean;
   readonly checkingContentId?: string | null;
+  readonly publishingId?: string | null;
+  readonly publicationNeedsRefresh?: boolean;
+  readonly publishedTokens?: ReadonlySet<string>;
   readonly onCheckContent: (languageId: string) => void;
+  readonly onPublishPrepared?: (languageId: string) => void;
 }) {
   const affected = plan.languages.map(
     (language) => checkedLanguages[language.languageId] ?? language,
@@ -113,6 +189,7 @@ export function LocalizationCenterReport({
       : affected.length === 0 || affected.some((language) => language.health === "undetermined")
         ? "undetermined"
         : "up_to_date";
+  const busy = checking || checkingContentId != null || publishingId != null;
   return (
     <>
       <p role="status" className="hu-caption">
@@ -144,6 +221,8 @@ export function LocalizationCenterReport({
         {affected.map((language) => {
           const { catalog, languageId } = language;
           const count = catalog.counts;
+          const prepared = catalog.preparedPublication;
+          const token = publishableToken(prepared);
           return (
             <details key={languageId} className="localization-center__language">
               <summary>
@@ -152,8 +231,8 @@ export function LocalizationCenterReport({
                 {count && catalog.publication !== "canonical_source" ? (
                   <span className="hu-caption">
                     {" "}
-                    · {count.missing} missing, {count.stale} stale, {count.unverified} unverified,{" "}
-                    {count.packagedCandidates} packaged for preview
+                    · {count.missing} missing, {count.stale} stale, {count.unverified} unverified ·
+                    Unverified packaged candidates: {count.packagedCandidates}
                   </span>
                 ) : null}
               </summary>
@@ -167,14 +246,26 @@ export function LocalizationCenterReport({
                   : ""}{" "}
                 · Packaged catalog: {catalog.packaged}.
                 {count && catalog.publication !== "canonical_source"
-                  ? ` ${count.current} of ${count.required} keys have current source evidence; ${count.invalid} invalid. Packaged candidates are included in missing.`
+                  ? ` ${count.current} of ${count.required} keys have current source evidence; ${count.invalid} invalid.`
                   : ""}
               </p>
-              {count?.readyToPublish === null ? (
+              {count && catalog.publication !== "canonical_source" ? (
                 <p className="hu-caption">
-                  Ready-to-publish count unavailable: packaged values require review against the
-                  current source.
+                  Verified ready to publish: {count.readyToPublish ?? "not available"}.
                 </p>
+              ) : null}
+              {prepared ? (
+                <PreparedPublication
+                  prepared={prepared}
+                  englishName={language.englishName}
+                  busy={busy || publicationNeedsRefresh}
+                  publishing={publishingId === languageId}
+                  onPublish={
+                    token && !publishedTokens?.has(token) && onPublishPrepared
+                      ? () => onPublishPrepared(languageId)
+                      : undefined
+                  }
+                />
               ) : null}
               {language.issues.length ? (
                 <ul className="localization-center__list">
@@ -209,7 +300,7 @@ export function LocalizationCenterReport({
                 <button
                   type="button"
                   className="hu-button hu-button--secondary"
-                  disabled={checking || checkingContentId != null}
+                  disabled={busy}
                   onClick={() => onCheckContent(languageId)}
                 >
                   {checkingContentId === languageId
@@ -232,30 +323,48 @@ export function LocalizationCenter() {
   const [checkedLanguages, setCheckedLanguages] = useState<
     Record<string, LocalizationLanguagePlan>
   >({});
-  const [error, setError] = useState<string | null>(null);
+  const [contentError, setContentError] = useState<string | null>(null);
+  const [reportWarning, setReportWarning] = useState<string | null>(null);
+  const [publishingId, setPublishingId] = useState<string | null>(null);
+  const [publication, setPublication] = useState<LocalizationPreparedPublicationResult | null>(null);
+  const [publishedTokens, setPublishedTokens] = useState<ReadonlySet<string>>(() => new Set());
+  // State disables controls after rendering; this also guards clicks before that render.
+  const requestInFlight = useRef(false);
+
+  const refreshReport = useCallback(async () => {
+    setPlan(await fetchLocalizationSynchronizationPlan());
+    setCheckedLanguages({});
+    setReportWarning(null);
+  }, []);
 
   const check = useCallback(async () => {
+    if (requestInFlight.current) return;
+    requestInFlight.current = true;
     setChecking(true);
-    setError(null);
+    setContentError(null);
     try {
-      setPlan(await fetchLocalizationSynchronizationPlan());
-      setCheckedLanguages({});
+      await refreshReport();
     } catch {
-      setError(
-        "Could not check synchronization status. Try again. Previous results, if shown, have not been refreshed.",
+      setReportWarning(
+        (previous) =>
+          previous ??
+          "Could not check synchronization status. Previous results, if shown, may be out of date. Try again before publishing.",
       );
     } finally {
+      requestInFlight.current = false;
       setChecking(false);
     }
-  }, []);
+  }, [refreshReport]);
 
   useEffect(() => {
     void check();
   }, [check]);
 
   async function checkContent(languageId: string) {
+    if (requestInFlight.current) return;
+    requestInFlight.current = true;
     setCheckingContentId(languageId);
-    setError(null);
+    setContentError(null);
     try {
       const report = await fetchLocalizationSynchronizationPlan(languageId);
       if (
@@ -263,8 +372,10 @@ export function LocalizationCenter() {
         (report.source.revision !== plan.source.revision ||
           report.parity.checkout !== plan.parity.checkout)
       ) {
-        setError(
-          "The catalog source changed. Check synchronization status again before comparing content coverage.",
+        setReportWarning(
+          (previous) =>
+            previous ??
+            "The catalog source changed. Check synchronization status again before comparing content coverage.",
         );
         return;
       }
@@ -275,9 +386,41 @@ export function LocalizationCenter() {
         [languageId]: language,
       }));
     } catch {
-      setError("Could not check civic content coverage for this language. Try again.");
+      setContentError("Could not check civic content coverage for this language. Try again.");
     } finally {
+      requestInFlight.current = false;
       setCheckingContentId(null);
+    }
+  }
+
+  async function publishPrepared(languageId: string) {
+    if (requestInFlight.current || reportWarning) return;
+    const language =
+      checkedLanguages[languageId] ?? plan?.languages.find((item) => item.languageId === languageId);
+    const token = publishableToken(language?.catalog.preparedPublication);
+    if (!token || publishedTokens.has(token)) return;
+
+    requestInFlight.current = true;
+    setPublishingId(languageId);
+    setContentError(null);
+    try {
+      const result = await publishAdminPreparedLocalization(languageId, token);
+      setPublication(result);
+      setPublishedTokens((previous) => new Set(previous).add(token));
+      try {
+        await refreshReport();
+      } catch {
+        setReportWarning(
+          "Publication succeeded, but the report could not be refreshed. The displayed counts may be out of date. Check synchronization status again before publishing.",
+        );
+      }
+    } catch {
+      setReportWarning(
+        "Could not confirm publication. Check synchronization status before trying to publish again.",
+      );
+    } finally {
+      requestInFlight.current = false;
+      setPublishingId(null);
     }
   }
 
@@ -287,21 +430,37 @@ export function LocalizationCenter() {
         Localization Center
       </h2>
       <p className="hu-caption">
-        Read-only checks. No translations, publications, or background jobs are started here.
+        Checks are read-only. Eligible prepared translations can be published for one language at
+        a time. This does not generate translations or start background jobs.
       </p>
       <div>
         <button
           type="button"
           className="hu-button hu-button--secondary"
-          disabled={checking || checkingContentId != null}
+          disabled={checking || checkingContentId != null || publishingId != null}
           onClick={() => void check()}
         >
           {checking ? "Checking synchronization status…" : "Check synchronization status"}
         </button>
       </div>
-      {error ? (
+      {reportWarning ? (
         <p role="alert" className="hu-caption">
-          {error}
+          {reportWarning}
+        </p>
+      ) : null}
+      {contentError ? (
+        <p role="alert" className="hu-caption">
+          {contentError}
+        </p>
+      ) : null}
+      {publication ? (
+        <p role="status" className="hu-caption">
+          Published {publication.publishedKeyCount} prepared{" "}
+          {publication.publishedKeyCount === 1 ? "translation" : "translations"} for{" "}
+          <bdi>{publication.locale}</bdi> · Revision {publication.previousRevision} →{" "}
+          {publication.publishedRevision} · {localDate(publication.publishedAt)}.{" "}
+          {publication.reviewCount} pilot keys still need review.{" "}
+          {publication.translationProviderCalls} translation provider calls.
         </p>
       ) : null}
       {plan ? (
@@ -310,7 +469,11 @@ export function LocalizationCenter() {
           checkedLanguages={checkedLanguages}
           checking={checking}
           checkingContentId={checkingContentId}
+          publishingId={publishingId}
+          publicationNeedsRefresh={reportWarning != null}
+          publishedTokens={publishedTokens}
           onCheckContent={(languageId) => void checkContent(languageId)}
+          onPublishPrepared={(languageId) => void publishPrepared(languageId)}
         />
       ) : null}
     </section>

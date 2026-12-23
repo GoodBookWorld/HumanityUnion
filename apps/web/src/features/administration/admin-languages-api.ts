@@ -6,6 +6,7 @@ import type {
   LanguageTextDirection,
   LanguageUiTranslationStatus,
   LanguageWebUiReadinessSlice,
+  LocalizationPreparedPublicationResult,
   LocalizationSynchronizationPlan,
   WebUiMessagePackAddMissingPreview,
   WebUiMessagePackAddMissingResult,
@@ -20,6 +21,8 @@ import { ApiRequestError, apiRequest } from "../../lib/api-client";
 import { invalidatePublicLanguagesClientCache } from "../language/public-languages-api";
 
 const ADMIN_LANGUAGES_PATH = "/api/v1/admin/languages";
+const LOCALIZATION_SYNCHRONIZATION_PLAN_PATH =
+  `${ADMIN_LANGUAGES_PATH}/localization-synchronization-plan`;
 
 export interface AdminLanguageCreateInput {
   readonly locale: string;
@@ -59,7 +62,21 @@ export function fetchLocalizationSynchronizationPlan(
 ): Promise<LocalizationSynchronizationPlan> {
   const query = contentLanguageId == null ? "" : `?${new URLSearchParams({ contentLanguageId })}`;
   return apiRequest<LocalizationSynchronizationPlan>(
-    `${ADMIN_LANGUAGES_PATH}/localization-synchronization-plan${query}`,
+    `${LOCALIZATION_SYNCHRONIZATION_PLAN_PATH}${query}`,
+  );
+}
+
+export function publishAdminPreparedLocalization(
+  languageId: string,
+  planToken: string,
+): Promise<LocalizationPreparedPublicationResult> {
+  return apiRequest<LocalizationPreparedPublicationResult>(
+    `${LOCALIZATION_SYNCHRONIZATION_PLAN_PATH}/${encodeURIComponent(languageId)}/publish-prepared`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ planToken }),
+    },
   );
 }
 
