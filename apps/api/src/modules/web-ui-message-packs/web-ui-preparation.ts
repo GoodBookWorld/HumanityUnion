@@ -69,9 +69,11 @@ function safePolicy(policy: WebUiPreparationProviderPolicy) {
   return Boolean(policy.model.trim() && policy.priceBasis.trim()) &&
     Boolean(policy.inputAccountingVersion.trim()) && Number.isSafeInteger(policy.priceExpiresAt) &&
     (policy.countRequestsPerAttempt === 0 || policy.countRequestsPerAttempt === 1) &&
-    [policy.inputTokenLimit, policy.outputTokenLimit, policy.maxAttemptCostMicros].every(
+    [policy.inputTokenLimit, policy.outputTokenLimit].every(
       (n) => Number.isSafeInteger(n) && n > 0,
     ) &&
+    Number.isSafeInteger(policy.maxAttemptCostMicros) && policy.maxAttemptCostMicros >= 0 &&
+    (policy.maxAttemptCostMicros > 0 || policy.estimatedAttemptCostMicros === 0) &&
     Number.isSafeInteger(policy.thinkingTokenLimit) && policy.thinkingTokenLimit >= 0 &&
     policy.thinkingTokenLimit <= policy.outputTokenLimit &&
     (policy.estimatedAttemptCostMicros === null ||

@@ -56,20 +56,23 @@ export interface WebUiPreparationProvider {
 }
 
 const INPUT_TOKEN_LIMIT = 8_000;
-const GENERATED_TOKEN_LIMIT = 2_048;
+export const WEB_UI_PREPARATION_GEMINI_MODEL = "gemini-3.5-flash-lite";
+export const WEB_UI_PREPARATION_GENERATED_TOKEN_LIMIT = 2_048;
 // USD micros per million tokens; countTokens is unbilled per the billing FAQ.
 const INPUT_PRICE = 300_000;
 const GENERATED_PRICE = 2_500_000;
 const GEMINI_POLICY = {
-  model: "gemini-3.5-flash-lite",
+  model: WEB_UI_PREPARATION_GEMINI_MODEL,
   inputTokenLimit: INPUT_TOKEN_LIMIT,
-  outputTokenLimit: GENERATED_TOKEN_LIMIT,
-  thinkingTokenLimit: GENERATED_TOKEN_LIMIT,
+  outputTokenLimit: WEB_UI_PREPARATION_GENERATED_TOKEN_LIMIT,
+  thinkingTokenLimit: WEB_UI_PREPARATION_GENERATED_TOKEN_LIMIT,
   priceBasis: "Gemini Developer API standard paid text, checked 2026-12-24: USD 0.30/1M input, USD 2.50/1M generated including thinking; countTokens unbilled",
   // Internal re-verification deadline, not a Google pricing commitment.
   priceExpiresAt: Date.parse("2027-01-01T00:00:00Z"),
   countRequestsPerAttempt: 1 as const,
-  maxAttemptCostMicros: Math.ceil((INPUT_TOKEN_LIMIT * INPUT_PRICE + GENERATED_TOKEN_LIMIT * GENERATED_PRICE) / 1_000_000),
+  maxAttemptCostMicros: Math.ceil(
+    (INPUT_TOKEN_LIMIT * INPUT_PRICE + WEB_UI_PREPARATION_GENERATED_TOKEN_LIMIT * GENERATED_PRICE) / 1_000_000,
+  ),
   estimatedAttemptCostMicros: null,
 } as const;
 
@@ -83,7 +86,7 @@ interface GeminiUncountedInputBound {
   readonly upperBound: (input: { readonly model: string; readonly serializedBody: string }) => number | null;
 }
 
-async function dispatchOnce<T>(beforeDispatch: DispatchGuard, send: () => Promise<T>): Promise<T> {
+export async function dispatchWebUiGeminiOnce<T>(beforeDispatch: DispatchGuard, send: () => Promise<T>): Promise<T> {
   let dispatched = false;
   const admitted = () => runLocalizationProviderRequest(async () => {
     await beforeDispatch();
@@ -99,6 +102,35 @@ async function dispatchOnce<T>(beforeDispatch: DispatchGuard, send: () => Promis
     await waitForLocalizationProviderPacingWindow(error.nextAllowedAt);
     return admitted();
   }
+}
+
+export function serializeWebUiGeminiRequest(
+  request: TranslationProviderRequest, schema: "native" | "prompt-only",
+): string {
+  if (request.safetyCleared !== true) {
+    throw new TranslationProviderError("safety_rejected", "WEB_UI request is not safety-cleared");
+  }
+  if (
+    request.sourceLanguage !== "en" || !request.targetLanguage.trim() ||
+    request.targetLanguage.trim().toLowerCase() === "en" ||
+    request.contentType !== "structured_json" || !request.text.trim() ||
+    !request.responseSchema || typeof request.responseSchema !== "object" ||
+    Array.isArray(request.responseSchema)
+  ) {
+    throw new TranslationProviderError("bad_request", "Expected a structured WEB_UI translation request");
+  }
+  return JSON.stringify({
+    model: `models/${WEB_UI_PREPARATION_GEMINI_MODEL}`,
+    ...buildGeminiTranslationContents(request, "English", request.targetLanguage),
+    serviceTier: "standard",
+    generationConfig: {
+      candidateCount: 1,
+      responseMimeType: "application/json",
+      ...(schema === "native" && { responseSchema: request.responseSchema }),
+      maxOutputTokens: WEB_UI_PREPARATION_GENERATED_TOKEN_LIMIT,
+      thinkingConfig: { thinkingLevel: "MINIMAL" },
+    },
+  });
 }
 
 export function createWebUiGeminiPreparationProvider(input: {
@@ -126,30 +158,7 @@ export function createWebUiGeminiPreparationProvider(input: {
 
   const boundUncountedInput = uncountedInput.upperBound;
   function prepare(request: TranslationProviderRequest): WebUiPreparedProviderRequest {
-    if (request.safetyCleared !== true) {
-      throw new TranslationProviderError("safety_rejected", "WEB_UI request is not safety-cleared");
-    }
-    if (
-      request.sourceLanguage !== "en" || !request.targetLanguage.trim() ||
-      request.targetLanguage.trim().toLowerCase() === "en" ||
-      request.contentType !== "structured_json" || !request.text.trim() ||
-      !request.responseSchema || typeof request.responseSchema !== "object" ||
-      Array.isArray(request.responseSchema)
-    ) {
-      throw new TranslationProviderError("bad_request", "Expected a structured WEB_UI translation request");
-    }
-    const serializedBody = JSON.stringify({
-      model: `models/${policy.model}`,
-      ...buildGeminiTranslationContents(request, "English", request.targetLanguage),
-      serviceTier: "standard",
-      generationConfig: {
-        candidateCount: 1,
-        responseMimeType: "application/json",
-        responseSchema: request.responseSchema,
-        maxOutputTokens: policy.outputTokenLimit,
-        thinkingConfig: { thinkingLevel: "MINIMAL" },
-      },
-    });
+    const serializedBody = serializeWebUiGeminiRequest(request, "native");
     const uncountedTokenUpperBound = boundUncountedInput({ model: policy.model, serializedBody });
     if (uncountedTokenUpperBound === null || !Number.isSafeInteger(uncountedTokenUpperBound) || uncountedTokenUpperBound < 0) {
       throw new TranslationProviderError("not_configured", "WEB_UI uncounted input token bound unavailable");
@@ -165,7 +174,7 @@ export function createWebUiGeminiPreparationProvider(input: {
       async countInput(beforeDispatch) {
         if (countStarted) throw new Error("WEB_UI token count already attempted");
         countStarted = true;
-        countedTokens = await dispatchOnce(beforeDispatch, () => provider.countPreparedRequest(serializedBody));
+        countedTokens = await dispatchWebUiGeminiOnce(beforeDispatch, () => provider.countPreparedRequest(serializedBody));
         return { countedTokens, uncountedTokenUpperBound };
       },
       async generate(beforeDispatch) {
@@ -175,7 +184,7 @@ export function createWebUiGeminiPreparationProvider(input: {
         }
         generationStarted = true;
         const tokenBound = countedTokens + uncountedTokenUpperBound;
-        const response = await dispatchOnce(beforeDispatch, () => provider.translatePreparedRequest(serializedBody));
+        const response = await dispatchWebUiGeminiOnce(beforeDispatch, () => provider.translatePreparedRequest(serializedBody));
         const usage = response.usage;
         if (usage && (
           (usage.inputTokens !== null && usage.inputTokens > tokenBound) ||
