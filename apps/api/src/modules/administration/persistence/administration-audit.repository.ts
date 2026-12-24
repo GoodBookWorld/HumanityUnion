@@ -1,4 +1,5 @@
 import type { AdministrationAuditRecord } from "@hu/types";
+import type { ClientSession } from "mongodb";
 
 import { MONGO_COLLECTIONS } from "../../../infrastructure/mongodb/mongo-collections.js";
 import { isMongoConfigured } from "../../../infrastructure/mongodb/mongo-config.js";
@@ -46,13 +47,15 @@ function fromDoc(doc: AdministrationAuditMongoDocument): AdministrationAuditReco
 /** Append-only insert. Updates and deletes are rejected. */
 export async function appendAdministrationAuditRecord(
   record: AdministrationAuditRecord,
+  session?: ClientSession,
 ): Promise<AdministrationAuditRecord> {
   await ensureReady();
   if (shouldUseMemoryAdapter()) {
+    if (session) throw new Error("An audit transaction requires MongoDB persistence.");
     memoryAudits.push({ ...record });
     return { ...record };
   }
-  await collection().insertOne({ ...record });
+  await collection().insertOne({ ...record }, { session });
   return { ...record };
 }
 

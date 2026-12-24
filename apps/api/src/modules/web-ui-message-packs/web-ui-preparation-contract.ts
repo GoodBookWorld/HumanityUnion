@@ -52,6 +52,7 @@ export type WebUiPreparationRun = {
   readonly model: string;
   readonly priceBasis: string;
   readonly priceExpiresAt?: number;
+  readonly priceRevision?: string;
   readonly inputAccountingVersion?: string;
   readonly costMode?: "estimated-allowance";
   readonly maxCountRequests?: number;

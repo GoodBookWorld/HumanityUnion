@@ -32,6 +32,7 @@ import {
   planLocalizationSynchronization,
 } from "../language/localization-synchronization-plan.service.js";
 import { executeWebUiPreparation } from "./web-ui-preparation.js";
+import { readWebUiGeminiPricingSettings, saveWebUiGeminiPricingSettings } from "./web-ui-gemini-pricing.js";
 import { assessWebUiCatalogReadinessForLocale } from "../language/language-localization-activation/assess-web-ui-catalog-readiness.js";
 import { getLatestLanguageActivationJobByLocale } from "../language/language-localization-activation/language-activation-job.repository.js";
 import {
@@ -792,6 +793,16 @@ const translationReviewApprovalDependencies = {
   readPlan: planLocalizationSynchronization,
   recordApproval: recordTranslationReviewApproval,
 };
+
+export async function getAdminWebUiGeminiPricing(actorUserId: string) {
+  await assertAdminActor(actorUserId);
+  return readWebUiGeminiPricingSettings();
+}
+
+export async function updateAdminWebUiGeminiPricing(actorUserId: string, body: unknown) {
+  const admin = await assertAdminActor(actorUserId);
+  return saveWebUiGeminiPricingSettings(admin.participantId, body);
+}
 
 export async function prepareAdminWebUiTranslationsWithGemini(input: {
   readonly actorUserId: string;

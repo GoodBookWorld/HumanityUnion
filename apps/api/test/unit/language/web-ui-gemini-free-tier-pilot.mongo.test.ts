@@ -26,7 +26,7 @@ afterEach(() => {
   resetThinGeminiProviderStateForTests();
 });
 
-test("the local CLI defaults to preview and rejects app credentials, production and untrusted Mongo options", () => {
+test("the local CLI defaults to preview and rejects app credentials, production and untrusted Mongo options", async () => {
   assert.equal(readFreeTierPilotOptions([], {}), null);
   assert.throws(() => readFreeTierPilotOptions(["--run"], {}), /confirming/);
   assert.throws(() => readFreeTierPilotOptions([confirm], { GEMINI_API_KEY: key }), /separate Free Tier key/);
@@ -35,7 +35,7 @@ test("the local CLI defaults to preview and rejects app credentials, production 
   assert.throws(() => readFreeTierPilotOptions([confirm], { ...env, NODE_ENV: "production" }), /local only/);
   assert.throws(() => readFreeTierPilotOptions([confirm], { ...env, HU_GEMINI_FREE_PILOT_MONGO_PORT: "27017" }), /dedicated/);
   assert.throws(() => readFreeTierPilotOptions([confirm], { ...env, HU_GEMINI_FREE_PILOT_MONGO_PORT: "host:27028" }), /dedicated/);
-  assert.equal(getWebUiPreparationProvider(), null);
+  assert.equal(await getWebUiPreparationProvider({}), null);
 });
 
 test("the isolated schema-free run prepares three unsigned drafts in four sequential generations", async (t) => {

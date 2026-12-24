@@ -1,4 +1,5 @@
 import type { AdministrationAuditRecord } from "@hu/types";
+import type { ClientSession } from "mongodb";
 
 import { CATALOGUE_EVENTS } from "../../infrastructure/events/catalogue-events.js";
 import { createDomainEvent } from "../../infrastructure/events/event-envelope.js";
@@ -7,6 +8,7 @@ import { enqueueDomainEvent } from "../../infrastructure/outbox/outbox.repositor
 /** Outbox integration — no second Admin event bus. */
 export async function emitAdministrationAuditRecorded(
   record: AdministrationAuditRecord,
+  session?: ClientSession,
 ): Promise<void> {
   await enqueueDomainEvent(
     createDomainEvent({
@@ -24,5 +26,6 @@ export async function emitAdministrationAuditRecorded(
         // Deliberately omit reason/summaries from event payload breadth — audit store is source of truth.
       },
     }),
+    { session },
   );
 }

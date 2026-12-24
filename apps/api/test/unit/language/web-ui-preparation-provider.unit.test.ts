@@ -96,9 +96,19 @@ const estimatedEnv = {
   GEMINI_API_KEY: config.geminiApiKey,
   WEB_UI_GEMINI_PREPARATION_MODE: "estimated-allowance",
 };
+const readFixturePricing: NonNullable<Parameters<typeof getWebUiPreparationProvider>[1]> = async () => ({
+  revision: "fixture-revision",
+  status: "current",
+  policy: {
+    model: config.geminiModel, inputMicrosPerMillion: 300_000, generatedMicrosPerMillion: 2_500_000,
+    sourceUrl: "https://ai.google.dev/gemini-api/docs/pricing",
+    verifiedOn: "2026-12-24", verifyBy: "2099-01-01",
+  },
+});
 
-test("live preparation requires the explicit estimated mode, approved model and a configured credential", (t) => {
+test("live preparation requires the explicit estimated mode, approved model, credential and current pricing", async (t) => {
   const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("unexpected fetch"); });
+  const pricing = t.mock.fn(readFixturePricing);
   for (const overrides of [
     { WEB_UI_GEMINI_PREPARATION_MODE: undefined },
     { WEB_UI_GEMINI_PREPARATION_MODE: "strict" },
@@ -107,9 +117,15 @@ test("live preparation requires the explicit estimated mode, approved model and 
     { TRANSLATION_GEMINI_MODEL: "gemini-flash-latest" },
     { GEMINI_API_KEY: " " },
   ]) {
-    assert.equal(getWebUiPreparationProvider({ ...estimatedEnv, ...overrides }), null);
+    assert.equal(await getWebUiPreparationProvider({ ...estimatedEnv, ...overrides }, pricing), null);
   }
-  assert.equal(getWebUiPreparationProvider(estimatedEnv)?.policy.costMode, "estimated-allowance");
+  assert.equal(pricing.mock.callCount(), 0);
+  assert.equal((await getWebUiPreparationProvider(estimatedEnv, pricing))?.policy.costMode, "estimated-allowance");
+  for (const status of ["expired", "missing", "invalid"] as const) {
+    assert.equal(await getWebUiPreparationProvider(estimatedEnv, async () => ({
+      ...await readFixturePricing(), status,
+    })), null);
+  }
   assert.equal(createWebUiGeminiPreparationProvider({ config }), null);
   assert.equal(createWebUiGeminiPreparationProvider({
     config: { ...config, geminiModel: "gemini-flash-latest" },
@@ -126,7 +142,7 @@ test("estimated mode counts the exact schema-free request once, with a threshold
   let totalTokens = 8_000;
   const fetch = t.mock.method(globalThis, "fetch", async (url: string, _init?: RequestInit) =>
     isCount(url) ? Response.json({ totalTokens }) : response({ promptTokenCount: 8_000, candidatesTokenCount: 10 }));
-  const provider = getWebUiPreparationProvider(estimatedEnv)!;
+  const provider = (await getWebUiPreparationProvider(estimatedEnv, readFixturePricing))!;
   const mutable = structuredClone(request) as TranslationProviderRequest & { text: string };
   const prepared = provider.prepare(mutable);
   assert.deepEqual(await prepared.countInput!(guard), { countedTokens: 8_000, uncountedTokenUpperBound: null });

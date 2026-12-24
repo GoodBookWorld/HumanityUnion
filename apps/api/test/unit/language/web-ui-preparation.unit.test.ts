@@ -36,7 +36,7 @@ const english = {
 };
 const arabicPlural = "{count, plural, one {نتيجة واحدة} other {# نتائج}}";
 
-type Provider = NonNullable<ReturnType<WebUiPreparationDependencies["provider"]>>;
+type Provider = NonNullable<Awaited<ReturnType<WebUiPreparationDependencies["provider"]>>>;
 const policy: Provider["policy"] = {
   model: "fixture-gemini",
   priceBasis: "fixed fixture pricing",
@@ -324,7 +324,12 @@ test("estimated consent prepares three keys sequentially with recovery and prese
   const [, spanishAttempt, recovery] = ledger.active.attempts;
   assert.deepEqual(recovery?.items, [ledger.outputs[1]!.key]);
   assert.ok(spanishAttempt?.items.includes(recovery!.items[0]!));
-  assert.deepEqual(reportWebUiPreparation(initial.scope!, ledger, deps.provider(), deps.now())?.offer, undefined);
+  assert.deepEqual(reportWebUiPreparation(initial.scope!, ledger, await deps.provider(), deps.now())?.offer, undefined);
+  const unavailable = await inspectWebUiPreparation({
+    ...deps, provider: async () => { throw new Error("Pricing store unavailable"); },
+  });
+  assert.equal(unavailable.provider, null);
+  assert.deepEqual(unavailable.ledger?.outputs, ledger.outputs);
   await assert.rejects(() => executeWebUiPreparation({ ...request, approvedBy: "replay" }, deps), WebUiMessagePackRevisionConflictError);
 
   const review = completed.plan.reviewBatches;
@@ -388,7 +393,7 @@ test("rejects a structurally invalid response without offering another send for 
   assert.ok(ledger?.active);
   assert.deepEqual(ledger.outputs, []);
   assert.deepEqual(ledger.active.attempts.map(({ status }) => status), ["responded"]);
-  assert.equal(reportWebUiPreparation(arabic, ledger, deps.provider(), deps.now())?.offer, undefined);
+  assert.equal(reportWebUiPreparation(arabic, ledger, await deps.provider(), deps.now())?.offer, undefined);
 });
 
 test("budget and approval expiry reject locally before acquiring a run or attempting transport", async (t) => {
@@ -409,6 +414,10 @@ test("budget and approval expiry reject locally before acquiring a run or attemp
   const { ledger, provider } = await inspectWebUiPreparation(overBudget);
   assert.equal(reportWebUiPreparation(scope, ledger, provider, deps.now())?.offer, undefined);
   await assert.rejects(() => executeWebUiPreparation(request, overBudget), WebUiMessagePackRevisionConflictError);
+  const higherEstimatedPricing = localProvider({ policy: {
+    ...estimatedPolicy, maxAttemptCostMicros: 12_501, priceRevision: "new-higher-rates",
+  }, translate });
+  assert.equal(reportWebUiPreparation(scope, ledger, higherEstimatedPricing, deps.now())?.offer, undefined);
   const newPricing: WebUiPreparationDependencies = {
     ...deps, provider: () => localProvider({ policy: { ...policy, priceBasis: "new rates", maxAttemptCostMicros: 10_001 }, translate }),
   };
@@ -430,23 +439,31 @@ test("budget and approval expiry reject locally before acquiring a run or attemp
 });
 
 test("estimated count evidence is durable; oversize, changed pricing or expiry prevents generation", async (t) => {
-  for (const reason of ["oversize", "price change", "price expiry", "mode disabled"] as const) {
-    const countPolicy = { ...estimatedPolicy, priceExpiresAt: start + 1_000 };
+  for (const reason of ["oversize", "pricing revision", "price expiry", "mode disabled"] as const) {
+    const countPolicy = { ...estimatedPolicy, priceExpiresAt: start + 1_000, priceRevision: "first" };
     let activePolicy: Provider["policy"] | null = countPolicy;
     const translate = t.mock.fn(async () => assert.fail("Unexpected generation"));
     const count = t.mock.fn(async () => {
-      if (reason === "price change") activePolicy = { ...countPolicy, priceBasis: "new rates" };
+      if (reason === "pricing revision") activePolicy = { ...countPolicy, priceRevision: "second" };
       if (reason === "price expiry") setNow(countPolicy.priceExpiresAt);
       if (reason === "mode disabled") activePolicy = null;
       return { countedTokens: reason === "oversize" ? 8_001 : 8_000, uncountedTokenUpperBound: null };
     });
     const { deps, setNow } = memory(localProvider({ policy: countPolicy, translate, count }));
-    deps.provider = () => activePolicy && localProvider({ policy: activePolicy, translate, count });
+    deps.provider = async () => activePolicy && localProvider({ policy: activePolicy, translate, count });
     const { scope } = await bilingualFixture(deps).inspect();
     assert.ok(scope);
     const single = { ...scope, batches: scope.batches.slice(0, 1) };
     const offer = await offerFor(single, deps);
     assert.equal(Date.parse(offer.expiresAt), countPolicy.priceExpiresAt);
+    if (reason === "pricing revision") {
+      activePolicy = { ...countPolicy, priceRevision: "new revision with identical prices" };
+      await assert.rejects(() => executeWebUiPreparation({
+        token: offer.token, acceptEstimatedAllowance: true, approvedBy: "test-admin", readScope: async () => single,
+      }, deps), WebUiMessagePackRevisionConflictError);
+      assert.equal(await deps.read(), null);
+      activePolicy = countPolicy;
+    }
     assert.deepEqual(await executeWebUiPreparation({
       token: offer.token, acceptEstimatedAllowance: true, approvedBy: "test-admin", readScope: async () => single,
     }, deps), { status: "failed" });
@@ -455,7 +472,7 @@ test("estimated count evidence is durable; oversize, changed pricing or expiry p
     assert.deepEqual(ledger.active.attempts[0].count, {
       countedTokens: reason === "oversize" ? 8_001 : 8_000, uncountedTokenUpperBound: null,
     });
-    assert.equal(reportWebUiPreparation(single, ledger, deps.provider(), deps.now())?.result?.attempts, 0);
+    assert.equal(reportWebUiPreparation(single, ledger, await deps.provider(), deps.now())?.result?.attempts, 0);
     assert.equal(translate.mock.callCount(), 0);
     assert.equal(count.mock.callCount(), 1);
   }
@@ -475,7 +492,7 @@ test("uncertain estimated generation after a successful count is not resent and 
   assert.ok(ledger?.active);
   assert.equal(ledger.active.attempts[0]?.status, "reserved");
   assert.equal(ledger.active.attempts[0]?.count?.countedTokens, 250);
-  assert.deepEqual(reportWebUiPreparation(single, ledger, deps.provider(), deps.now()), {
+  assert.deepEqual(reportWebUiPreparation(single, ledger, await deps.provider(), deps.now()), {
     status: "uncertain",
     result: {
       completed: 0, attempts: 1, countRequestsReserved: 1, costMode: "estimated-allowance",
@@ -536,10 +553,10 @@ test("an interrupted durable reservation is quarantined; a fresh run only offers
   assert.ok(recovered?.active);
   assert.equal(recovered.active.status, "running");
   assert.deepEqual(recovered.active.attempts.map(({ status }) => status), ["reserved"]);
-  assert.equal(reportWebUiPreparation(scope, recovered, deps.provider(), deps.now())?.offer, undefined);
+  assert.equal(reportWebUiPreparation(scope, recovered, await deps.provider(), deps.now())?.offer, undefined);
 
   setNow(recovered.active.leaseUntil);
-  const expired = reportWebUiPreparation(scope, recovered, deps.provider(), deps.now());
+  const expired = reportWebUiPreparation(scope, recovered, await deps.provider(), deps.now());
   assert.equal(expired?.status, "uncertain");
   assert.deepEqual(expired.result, {
     completed: 0, attempts: 1, reservedMicros: 10_000, actualCostMicros: null, reportedUsage: null,

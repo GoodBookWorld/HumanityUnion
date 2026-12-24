@@ -69,6 +69,7 @@ export const ADMINISTRATION_AUDIT_ACTIONS: readonly AdministrationAuditAction[] 
   "language_registry.update",
   "language_registry.enable",
   "language_registry.disable",
+  "localization.gemini_pricing.update",
   "terminology_glossary.update",
   "brand_localization.create",
   "brand_localization.update",
@@ -148,6 +149,7 @@ export function deriveAdminAuditCategory(action: AdministrationAuditAction): Adm
   }
   if (
     action.startsWith("language_registry.") ||
+    action === "localization.gemini_pricing.update" ||
     action.startsWith("terminology_glossary.") ||
     action.startsWith("brand_localization.") ||
     action.startsWith("legal_localization.")
@@ -214,6 +216,8 @@ export function resolveAdminAuditTargetHref(
       return "/admin/country-people";
     case "platform_social_account":
       return "/admin/platform";
+    case "localization_gemini_pricing":
+      return "/admin/languages";
     default:
       return null;
   }
@@ -250,6 +254,8 @@ export function formatAdminAuditTargetLabel(targetType: string, targetId: string
       return `Language ${shortId}`;
     case "terminology_glossary":
       return `Glossary ${shortId}`;
+    case "localization_gemini_pricing":
+      return "Localization Gemini pricing";
     case "brand_localization":
       return `Brand localization ${shortId}`;
     case "legal_localization":

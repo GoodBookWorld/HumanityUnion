@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { ClientSession } from "mongodb";
 
 import type {
   AdministrationAuditAppendInput,
@@ -50,6 +51,7 @@ function sanitizeSummary(value: string | undefined, field: string): string | und
  */
 export async function record(
   input: AdministrationAuditAppendInput,
+  session?: ClientSession,
 ): Promise<AdministrationAuditRecord> {
   if (!input.actorParticipantId?.trim()) {
     throw new AdministrationValidationError("actorParticipantId is required.");
@@ -72,10 +74,14 @@ export async function record(
     correlationId: input.correlationId?.trim() || undefined,
   };
 
-  const saved = await appendAdministrationAuditRecord(recordDoc);
-  await emitAdministrationAuditRecorded(saved).catch(() => {
-    /* never block privileged domain workflows on outbox */
-  });
+  const saved = await appendAdministrationAuditRecord(recordDoc, session);
+  if (session) {
+    await emitAdministrationAuditRecorded(saved, session);
+  } else {
+    await emitAdministrationAuditRecorded(saved).catch(() => {
+      /* never block non-transactional domain workflows on outbox */
+    });
+  }
   return saved;
 }
 

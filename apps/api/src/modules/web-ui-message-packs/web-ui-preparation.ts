@@ -41,19 +41,31 @@ export type WebUiPreparationScope = {
   readonly batches: readonly WebUiPreparationBatch[];
 };
 
-const production = {
+export type WebUiPreparationDependencies = {
+  provider: () => WebUiPreparationProvider | null | Promise<WebUiPreparationProvider | null>;
+  read: typeof readWebUiPreparationLedger;
+  cas: typeof compareAndSetWebUiPreparationLedger;
+  now: () => number;
+};
+
+const production: WebUiPreparationDependencies = {
   provider: getWebUiPreparationProvider,
   read: readWebUiPreparationLedger,
   cas: compareAndSetWebUiPreparationLedger,
   now: Date.now,
 };
-export type WebUiPreparationDependencies = typeof production;
-
 export async function inspectWebUiPreparation(deps = production) {
+  let ledger: WebUiPreparationLedger;
   try {
-    return { ledger: await deps.read() ?? EMPTY, provider: deps.provider() };
+    ledger = await deps.read() ?? EMPTY;
   } catch {
     return { ledger: null, provider: null };
+  }
+  try {
+    return { ledger, provider: await deps.provider() };
+  } catch {
+    // Pricing outages must not hide previously validated drafts or run evidence.
+    return { ledger, provider: null };
   }
 }
 
@@ -63,6 +75,7 @@ function policyTuple(policy: WebUiPreparationProviderPolicy) {
     policy.priceBasis, policy.priceExpiresAt, policy.inputAccountingVersion, policy.countRequestsPerAttempt,
     policy.maxAttemptCostMicros, policy.estimatedAttemptCostMicros,
     ...(policy.costMode ? [policy.costMode] : []),
+    ...(policy.priceRevision ? [policy.priceRevision] : []),
   ];
 }
 
@@ -219,7 +232,7 @@ export async function executeWebUiPreparation(input: {
   readonly approvedBy: string;
   readonly readScope: () => Promise<WebUiPreparationScope | null>;
 }, deps = production): Promise<{ status: WebUiPreparationRun["status"] }> {
-  const provider = deps.provider();
+  const provider = await deps.provider();
   if (!provider) throw conflict();
   const [scope, stored] = await Promise.all([input.readScope(), deps.read()]);
   const ledger = stored ?? EMPTY;
@@ -235,6 +248,7 @@ export async function executeWebUiPreparation(input: {
     id: randomUUID(), approvedBy: input.approvedBy, approvedAt: now, expiresAt,
     leaseUntil: now + EXECUTION_LEASE_MS, catalogIdentity: scope.catalogIdentity,
     model: policy.model, priceBasis: policy.priceBasis, priceExpiresAt: policy.priceExpiresAt,
+    ...(policy.priceRevision && { priceRevision: policy.priceRevision }),
     ...(policy.costMode && { costMode: policy.costMode }),
     inputAccountingVersion: policy.inputAccountingVersion, maxCountRequests: offer.maxCountRequests ?? 0,
     inputTokenLimit: policy.inputTokenLimit,
@@ -256,8 +270,8 @@ export async function executeWebUiPreparation(input: {
   }
   await save(run);
 
-  function assertCurrentPolicy() {
-    const currentProvider = deps.provider();
+  async function assertCurrentPolicy() {
+    const currentProvider = await deps.provider();
     if (!currentProvider || JSON.stringify(policyTuple(currentProvider.policy)) !== approvedPolicy ||
         expired(run, deps.now())) throw conflict();
     return currentProvider;
@@ -284,7 +298,7 @@ export async function executeWebUiPreparation(input: {
           }
           const reserved = () => run.attempts.reduce((sum, attempt) => sum + attempt.reservedMicros, 0);
           await checkScope();
-          const currentProvider = assertCurrentPolicy();
+          const currentProvider = await assertCurrentPolicy();
           if (batchAttempts >= 2 || run.attempts.length >= run.maxAttempts ||
               reserved() + policy.maxAttemptCostMicros > run.maxCostMicros ||
               (policy.countRequestsPerAttempt && run.attempts.filter(({ count }) => count !== undefined).length >=
@@ -300,7 +314,7 @@ export async function executeWebUiPreparation(input: {
           // Recovery can request an omitted subset, but cannot count and send
           // the same exact body again in estimated mode.
           if (estimated && run.attempts.some(({ requestDigest }) => requestDigest === prepared.digest)) throw conflict();
-          assertCurrentPolicy();
+          await assertCurrentPolicy();
           const index = run.attempts.length;
           await save({ ...run, attempts: [...run.attempts, {
             items: keys.map((key) => sourceKey(byPath.get(key)!)),
@@ -311,7 +325,7 @@ export async function executeWebUiPreparation(input: {
           batchAttempts++;
           async function beforeDispatch(status: "counting" | "reserved") {
             await checkScope();
-            assertCurrentPolicy();
+            await assertCurrentPolicy();
             if (run.attempts[index]?.status !== status || run.attempts[index]?.requestDigest !== prepared.digest ||
                 reserved() > run.maxCostMicros) throw conflict();
           }
@@ -329,7 +343,7 @@ export async function executeWebUiPreparation(input: {
             });
             if (countedTokens > policy.inputTokenLimit - (uncountedTokenUpperBound ?? 0)) throw conflict();
             await checkScope();
-            assertCurrentPolicy();
+            await assertCurrentPolicy();
             // Record the paid dispatch right before handing off to the governor.
             await save({
               ...run, attempts: run.attempts.map((attempt, i) => i === index ? {

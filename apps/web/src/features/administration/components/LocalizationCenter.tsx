@@ -21,6 +21,7 @@ import {
   type LocalizationRun,
 } from "../localization-synchronization-run";
 import { LocalizationGeminiPreparationPanel } from "./LocalizationGeminiPreparationPanel";
+import { LocalizationGeminiPricingSettings } from "./LocalizationGeminiPricingSettings";
 import {
   LocalizationTranslationReview,
   reviewApprovalToken,
@@ -982,6 +983,15 @@ export function LocalizationCenter() {
           onPublishPrepared={(languageId) => void synchronize(languageId)}
         />
       ) : null}
+      <LocalizationGeminiPricingSettings
+        busy={busy}
+        onSaved={() => {
+          setPlan((previous) => previous?.geminiPreparation?.offer
+            ? { ...previous, geminiPreparation: { ...previous.geminiPreparation, offer: undefined } }
+            : previous);
+          void check();
+        }}
+      />
     </section>
   );
 }

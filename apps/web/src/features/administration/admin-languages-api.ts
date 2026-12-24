@@ -6,6 +6,8 @@ import type {
   LanguageTextDirection,
   LanguageUiTranslationStatus,
   LanguageWebUiReadinessSlice,
+  LocalizationGeminiPricingSettings,
+  LocalizationGeminiPricingUpdate,
   LocalizationPreparedPublicationResult,
   LocalizationSynchronizationPlan,
   WebUiMessagePackAddMissingPreview,
@@ -23,6 +25,7 @@ import { invalidatePublicLanguagesClientCache } from "../language/public-languag
 const ADMIN_LANGUAGES_PATH = "/api/v1/admin/languages";
 const LOCALIZATION_SYNCHRONIZATION_PLAN_PATH =
   `${ADMIN_LANGUAGES_PATH}/localization-synchronization-plan`;
+const GEMINI_PRICING_SETTINGS_PATH = `${ADMIN_LANGUAGES_PATH}/localization-settings/gemini-pricing`;
 
 export interface AdminLanguageCreateInput {
   readonly locale: string;
@@ -55,6 +58,23 @@ export interface AdminLanguagePatchInput {
 
 export async function fetchAdminLanguages(): Promise<LanguageRegistryAdminListResponse> {
   return apiRequest<LanguageRegistryAdminListResponse>(ADMIN_LANGUAGES_PATH);
+}
+
+export function fetchAdminGeminiPricing(): Promise<LocalizationGeminiPricingSettings> {
+  return apiRequest<LocalizationGeminiPricingSettings>(GEMINI_PRICING_SETTINGS_PATH, {
+    signal: AbortSignal.timeout(15_000),
+  });
+}
+
+export function updateAdminGeminiPricing(
+  input: LocalizationGeminiPricingUpdate,
+): Promise<LocalizationGeminiPricingSettings> {
+  return apiRequest<LocalizationGeminiPricingSettings>(GEMINI_PRICING_SETTINGS_PATH, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+    signal: AbortSignal.timeout(15_000),
+  });
 }
 
 export function fetchLocalizationSynchronizationPlan(

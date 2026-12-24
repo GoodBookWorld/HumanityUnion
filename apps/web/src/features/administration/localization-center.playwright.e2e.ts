@@ -24,6 +24,7 @@ test.use({
 });
 
 const path = "/api/v1/admin/languages/localization-synchronization-plan";
+const pricingPath = "/api/v1/admin/languages/localization-settings/gemini-pricing";
 const date = "2026-03-01T10:00:00Z";
 const blocker = "Packaged catalog does not match WEB.";
 const unconfirmed = "Publication could not be confirmed. Check the latest status before retrying.";
@@ -156,7 +157,7 @@ async function mockApi(
     const headers = {
       "access-control-allow-origin": webUrl!.origin,
       "access-control-allow-credentials": "true",
-      "access-control-allow-methods": "GET, POST, OPTIONS",
+      "access-control-allow-methods": "GET, POST, PUT, OPTIONS",
       "access-control-allow-headers": "content-type",
     };
     const reply = (data: unknown, status = 200) =>
@@ -168,7 +169,9 @@ async function mockApi(
     if (method === "GET" && url.pathname === "/api/v1/admin/languages") {
       return reply({ languages: [] });
     }
-    if (url.pathname !== path && !url.pathname.startsWith(`${path}/`)) return reply(null, 404);
+    if (url.pathname !== path && !url.pathname.startsWith(`${path}/`) && url.pathname !== pricingPath) {
+      return reply(null, 404);
+    }
 
     const call: ApiCall = { method, path: url.pathname + url.search };
     if (request.postData() !== null) call.body = request.postDataJSON();
@@ -189,6 +192,54 @@ async function openCenter(page: Page) {
 function detailToggle(center: Locator, text: RegExp) {
   return center.locator("summary").filter({ hasText: text });
 }
+
+test("keeps Gemini pricing in advanced settings and refreshes the offer only after verified pricing is saved", async ({ page }) => {
+  const report = { ...plan(language("es", "Spanish")), geminiPreparation: geminiOffer("old-pricing") };
+  const pricing = {
+    status: "current", revision: "fixture-revision",
+    policy: {
+      model: "gemini-3.5-flash-lite", inputMicrosPerMillion: 300_000, generatedMicrosPerMillion: 2_500_000,
+      sourceUrl: "https://ai.google.dev/gemini-api/docs/pricing", verifiedOn: "2026-12-24", verifyBy: "2027-01-01",
+    },
+  };
+  const { model, ...oldFields } = pricing.policy;
+  const nextFields = { ...oldFields, inputMicrosPerMillion: 350_000, verifiedOn: "2027-01-01", verifyBy: "2027-02-01" };
+  const newReport = { ...report, geminiPreparation: geminiOffer("fresh-pricing") };
+  const steps = [
+    { call: checkPlan, response: report },
+    { call: { method: "GET", path: pricingPath }, response: pricing },
+    {
+      call: { method: "PUT", path: pricingPath, body: {
+        ...nextFields, revision: pricing.revision, confirmedVerification: true,
+      } },
+      response: { ...pricing, revision: "next-revision", policy: { model, ...nextFields } },
+    },
+    { call: checkPlan, response: newReport },
+  ];
+  const calls = await mockApi(page, steps);
+  const center = await openCenter(page);
+  const advanced = detailToggle(center, /^Advanced localization settings$/);
+  const settings = advanced.locator("..");
+  await expect(settings).toHaveJSProperty("open", false);
+  const offerConsent = center.getByRole("checkbox", { name: /I consent to send the English source UI text/ });
+  await offerConsent.check();
+  expect(calls).toEqual([checkPlan]);
+  await advanced.click();
+  await settings.getByRole("button", { name: "Load Gemini pricing" }).click();
+  const input = settings.getByLabel("Input (USD per million tokens)");
+  await expect(input).toHaveValue("0.3");
+  await input.fill("0.35");
+  await settings.getByLabel("Pricing verified on (UTC)").fill(nextFields.verifiedOn);
+  await settings.getByLabel("Next verification deadline (00:00 UTC)").fill(nextFields.verifyBy);
+  const save = settings.getByRole("button", { name: "Save Gemini pricing" });
+  await expect(save).toBeDisabled();
+  await settings.getByRole("checkbox", { name: /I checked the official Gemini source/ }).check();
+  await save.click();
+  await expect(settings.getByRole("status")).toContainText("Pricing saved");
+  await expect.poll(() => [...calls]).toEqual(steps.map(({ call }) => call));
+  await expect(offerConsent).not.toBeChecked();
+  await expect(center.getByRole("button", { name: "Prepare with Gemini" })).toBeDisabled();
+});
 
 test("synchronizes eligible languages sequentially, reports partial failure, and retries from the refreshed plan", async ({ page }) => {
   const arabic = language("ar", "Arabic", { planToken: "ar-initial", unverified: 2 });

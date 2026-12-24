@@ -1,3 +1,5 @@
+import type { LocalizationGeminiPricingPolicy } from "@hu/types";
+
 import {
   isLocalizationProviderPacingDeferredError,
   runLocalizationProviderRequest,
@@ -14,6 +16,13 @@ import type {
 } from "../language/translation-provider.js";
 import { translationReviewDigest } from "./plan-translation-review.js";
 import type { WebUiPreparationCount } from "./web-ui-preparation-contract.js";
+import {
+  readWebUiGeminiPricingSettings,
+  WEB_UI_GEMINI_PRICING_BASELINE,
+  WEB_UI_PREPARATION_GEMINI_MODEL,
+} from "./web-ui-gemini-pricing.js";
+
+export { WEB_UI_PREPARATION_GEMINI_MODEL };
 
 export interface WebUiPreparationProviderPolicy {
   readonly model: string;
@@ -22,6 +31,7 @@ export interface WebUiPreparationProviderPolicy {
   readonly thinkingTokenLimit: number;
   readonly priceBasis: string;
   readonly priceExpiresAt: number;
+  readonly priceRevision?: string;
   readonly inputAccountingVersion: string;
   readonly countRequestsPerAttempt: 0 | 1;
   readonly maxAttemptCostMicros: number;
@@ -53,25 +63,28 @@ export interface WebUiPreparationProvider {
 }
 
 const INPUT_TOKEN_LIMIT = 8_000;
-export const WEB_UI_PREPARATION_GEMINI_MODEL = "gemini-3.5-flash-lite";
 export const WEB_UI_PREPARATION_GENERATED_TOKEN_LIMIT = 2_048;
-// USD micros per million tokens; countTokens is unbilled per the billing FAQ.
-const INPUT_PRICE = 300_000;
-const GENERATED_PRICE = 2_500_000;
 const GEMINI_POLICY = {
   model: WEB_UI_PREPARATION_GEMINI_MODEL,
   inputTokenLimit: INPUT_TOKEN_LIMIT,
   outputTokenLimit: WEB_UI_PREPARATION_GENERATED_TOKEN_LIMIT,
   thinkingTokenLimit: WEB_UI_PREPARATION_GENERATED_TOKEN_LIMIT,
-  priceBasis: "Gemini Developer API standard paid text, checked 2026-12-24: USD 0.30/1M input, USD 2.50/1M generated including thinking; countTokens unbilled",
-  // Internal re-verification deadline, not a Google pricing commitment.
-  priceExpiresAt: Date.parse("2027-01-01T00:00:00Z"),
   countRequestsPerAttempt: 1 as const,
-  maxAttemptCostMicros: Math.ceil(
-    (INPUT_TOKEN_LIMIT * INPUT_PRICE + WEB_UI_PREPARATION_GENERATED_TOKEN_LIMIT * GENERATED_PRICE) / 1_000_000,
-  ),
   estimatedAttemptCostMicros: null,
 } as const;
+
+function pricePolicy(policy: LocalizationGeminiPricingPolicy, revision?: string) {
+  const { inputMicrosPerMillion, generatedMicrosPerMillion, verifiedOn, verifyBy, sourceUrl } = policy;
+  const modeledNumerator = BigInt(INPUT_TOKEN_LIMIT) * BigInt(inputMicrosPerMillion) +
+    BigInt(WEB_UI_PREPARATION_GENERATED_TOKEN_LIMIT) * BigInt(generatedMicrosPerMillion);
+  const usd = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 6, useGrouping: false });
+  return {
+    ...(revision && { priceRevision: revision }),
+    priceExpiresAt: Date.parse(verifyBy),
+    priceBasis: `Gemini Developer API standard paid text, checked ${verifiedOn}: USD ${usd.format(inputMicrosPerMillion / 1_000_000)}/1M input, USD ${usd.format(generatedMicrosPerMillion / 1_000_000)}/1M generated including thinking; countTokens unbilled${revision ? `. Source: ${sourceUrl}` : ""}`,
+    maxAttemptCostMicros: Number((modeledNumerator + 999_999n) / 1_000_000n),
+  };
+}
 
 /**
  * A versioned, independently verified bound on everything countTokens can omit
@@ -139,17 +152,19 @@ export function createWebUiGeminiPreparationProvider(input: {
   const { config, uncountedInput } = input;
   if (!uncountedInput?.version.trim()) return null;
   return createCountedGeminiProvider(config, {
+    ...pricePolicy(WEB_UI_GEMINI_PRICING_BASELINE),
     inputAccountingVersion: uncountedInput.version,
   }, uncountedInput.upperBound);
 }
 
 function createCountedGeminiProvider(
   config: GeminiPreparationConfig,
-  accounting: Pick<WebUiPreparationProviderPolicy, "inputAccountingVersion" | "costMode">,
+  terms: Pick<WebUiPreparationProviderPolicy,
+    "inputAccountingVersion" | "costMode" | "priceBasis" | "priceExpiresAt" | "priceRevision" | "maxAttemptCostMicros">,
   boundUncountedInput?: GeminiUncountedInputBound["upperBound"],
 ): WebUiPreparationProvider | null {
   const policy: WebUiPreparationProviderPolicy = Object.freeze({
-    ...GEMINI_POLICY, ...accounting,
+    ...GEMINI_POLICY, ...terms,
   });
   const apiKey = config.geminiApiKey?.trim();
   if (config.provider !== "gemini" || config.geminiModel !== policy.model || !apiKey) return null;
@@ -205,16 +220,22 @@ function createCountedGeminiProvider(
   return { policy, prepare };
 }
 
-export function getWebUiPreparationProvider(env = process.env): WebUiPreparationProvider | null {
+export async function getWebUiPreparationProvider(
+  env = process.env,
+  readPricing = readWebUiGeminiPricingSettings,
+): Promise<WebUiPreparationProvider | null> {
   // Strict live mode still requires an independently verified complete-input bound.
   if (env.WEB_UI_GEMINI_PREPARATION_MODE !== "estimated-allowance") return null;
   if (env.TRANSLATION_PROVIDER !== "gemini" ||
-      env.TRANSLATION_GEMINI_MODEL !== WEB_UI_PREPARATION_GEMINI_MODEL) return null;
+      env.TRANSLATION_GEMINI_MODEL !== WEB_UI_PREPARATION_GEMINI_MODEL || !env.GEMINI_API_KEY?.trim()) return null;
+  const { status, policy, revision } = await readPricing();
+  if (status !== "current" || !revision) return null;
   return createCountedGeminiProvider({
     provider: "gemini",
     geminiModel: env.TRANSLATION_GEMINI_MODEL,
     geminiApiKey: env.GEMINI_API_KEY ?? null,
   }, {
+    ...pricePolicy(policy, revision),
     inputAccountingVersion: "gemini-prompt-only-counted-input-v1",
     costMode: "estimated-allowance",
   });

@@ -190,6 +190,29 @@ export interface LocalizationGeminiPreparation {
   };
 }
 
+export interface LocalizationGeminiPricingPolicy {
+  readonly model: string;
+  readonly inputMicrosPerMillion: number;
+  /** Includes visible output and thinking tokens. */
+  readonly generatedMicrosPerMillion: number;
+  readonly sourceUrl: string;
+  readonly verifiedOn: string;
+  /** Calendar date when the policy expires, at 00:00 UTC. */
+  readonly verifyBy: string;
+}
+
+export interface LocalizationGeminiPricingSettings {
+  readonly revision: string | null;
+  readonly status: "current" | "expired" | "missing" | "invalid";
+  /** Previously verified values are shown as defaults when no valid policy is stored. */
+  readonly policy: LocalizationGeminiPricingPolicy;
+}
+
+export interface LocalizationGeminiPricingUpdate extends Omit<LocalizationGeminiPricingPolicy, "model"> {
+  readonly revision: string | null;
+  readonly confirmedVerification: true;
+}
+
 export interface LocalizationCoverageRow {
   readonly kind: string;
   readonly owner: "content_translation" | "published_presentation";

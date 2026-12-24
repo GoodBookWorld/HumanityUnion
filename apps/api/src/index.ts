@@ -18,6 +18,10 @@ async function start(): Promise<void> {
     if (status !== "ready") {
       console.warn(`WEB_UI runtime discovery baseline is ${status}; discovery remains disabled.`);
     }
+    const { seedWebUiGeminiPricingBaseline } = await import("./modules/web-ui-message-packs/web-ui-gemini-pricing.js");
+    await seedWebUiGeminiPricingBaseline().catch(() => {
+      console.warn("WEB_UI Gemini pricing baseline could not be initialized. Missing pricing disables preparation.");
+    });
   }
   const { materializeCanonicalInitialInitiativeRevisions } = await import(
     "./modules/initiative-version-revision/materialize-canonical-initial-revisions.js"

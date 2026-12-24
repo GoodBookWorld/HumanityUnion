@@ -160,6 +160,7 @@ export const MONGO_COLLECTIONS = {
   webUiDiscoveryBaseline: "web_ui_discovery_baseline",
   /** Singleton WEB_UI preparation ledger for runs, leases, reservations, and prepared outputs. */
   webUiPreparationLedger: "web_ui_preparation_ledger",
+  webUiGeminiPricingPolicy: "web_ui_gemini_pricing_policy",
   /** Immutable WEB_UI translation review receipts, keyed by evidence digest. */
   webUiTranslationReviewApprovals: "web_ui_translation_review_approvals",
   /** Durable Admin language localization activation jobs (one active generation per locale). */

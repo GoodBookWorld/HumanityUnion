@@ -49,8 +49,10 @@ import {
 } from "../../web-ui-message-packs/web-ui-message-pack.errors.js";
 import {
   approveAdminTranslationReview,
+  getAdminWebUiGeminiPricing,
   prepareAdminWebUiTranslationsWithGemini,
   publishAdminPreparedWebUiTranslations,
+  updateAdminWebUiGeminiPricing,
 } from "../../web-ui-message-packs/web-ui-message-pack.service.js";
 
 const adminLanguagesRouter = Router();
@@ -113,6 +115,40 @@ adminLanguagesRouter.get(
       res.json(createSuccessResponse(result, "Admin languages loaded."));
     } catch (error) {
       handleError(res, error);
+    }
+  },
+);
+
+adminLanguagesRouter.get(
+  "/localization-settings/gemini-pricing",
+  requireJwtAuthenticationMiddleware,
+  async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    try {
+      res.json(createSuccessResponse(await getAdminWebUiGeminiPricing(req.auth!.id)));
+    } catch (error) {
+      if (resolveErrorStatus(error) >= 500) {
+        res.status(503).json(createFailureResponse("Could not load Gemini pricing settings."));
+      } else {
+        handleError(res, error);
+      }
+    }
+  },
+);
+
+adminLanguagesRouter.put(
+  "/localization-settings/gemini-pricing",
+  requireJwtAuthenticationMiddleware,
+  async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    try {
+      res.json(createSuccessResponse(await updateAdminWebUiGeminiPricing(req.auth!.id, req.body)));
+    } catch (error) {
+      if (resolveErrorStatus(error) >= 500) {
+        res.status(503).json(createFailureResponse("Could not confirm the pricing update. Reload the settings."));
+      } else {
+        handleError(res, error);
+      }
     }
   },
 );
