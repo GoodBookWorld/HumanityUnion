@@ -6065,7 +6065,7 @@
       "help": "Defina o seu idioma preferido para a plataforma {siteName}. Os idiomas de escrita são separados e não alteram a forma como o site é apresentado.",
       "interfaceLanguage": "Idioma da Interface",
       "noReadingLanguage": "Nenhum idioma de leitura guardado",
-      "preferredReadingHelp": "Selecione o idioma em que prefere ler a plataforma. Para a melhor experiência, corresponda-o ao idioma de tradução do seu navegador.",
+      "preferredReadingHelp": "Selecione o seu idioma de leitura preferido. Esta escolha define o idioma da interface. Quando disponíveis, as traduções dos conteúdos também podem ser apresentadas nesse idioma. O conteúdo original dos participantes é preservado.",
       "preferredReadingLanguage": "Idioma de Leitura Preferido",
       "savedReadingHelp": "O idioma de leitura salvo {code} não está no catálogo de idiomas ativado atual. Ele permanece persistido até que você escolha um idioma disponível.",
       "savedUnavailable": "{code} (salvo — temporariamente indisponível no catálogo)",

@@ -25,16 +25,15 @@ describe("Preferences responsive overflow", () => {
     assert.match(css, /max-width:\s*min\(28rem,\s*100%\)/);
   });
 
-  it("Preferred Reading help text states that authored content stays original (7E.9D)", () => {
+  it("Preferred Reading help distinguishes translated display from original content", () => {
     const en = JSON.parse(
       readFileSync(
         path.join(webSrc, "i18n/messages/en.json"),
         "utf8",
       ),
     ) as { preferences: { language: { preferredReadingHelp: string } } };
-    assert.equal(
-      en.preferences.language.preferredReadingHelp,
-      "Select the language for the platform interface. Content written by participants stays in its original language; your browser can translate it if needed.",
-    );
+    const help = en.preferences.language.preferredReadingHelp;
+    assert.match(help, /when available, content translations may also be shown/i);
+    assert.match(help, /original participant content is preserved/i);
   });
 });

@@ -1386,63 +1386,178 @@
       ]
     },
     {
-      "id": "reading-language-copy",
-      "title": "Updated reading-language guidance",
-      "reviewNote": "These proposed translations follow the current English. The application can show saved localized comments to eligible readers, so the English original-language claim is not universal. Decide whether to correct English before approving this group.",
+      "id": "reading-language-source-correction",
+      "title": "Preferred reading language and discussion guidance (Arabic, Spanish, Portuguese)",
+      "reviewNote": "The reading preference also sets the interface language. Eligible Web and installed sessions may show available translations; the original participant text is preserved. The Spanish and Portuguese discussion notices already say this and are unchanged.",
       "entries": [
         {
           "locale": "ar",
           "path": "initiativeExperience.collaboration.discussion.originalLanguageNote",
           "operation": "replace",
-          "source": "Comments are shown in the language they were written in. Your browser can translate them if needed.",
-          "previousSource": "Comments may appear in your reading language when a translation is available. The original is always preserved.",
+          "source": "Comments may be displayed in your preferred reading language when a translation is available. The original text is always preserved.",
+          "previousSource": "Comments are shown in the language they were written in. Your browser can translate them if needed.",
           "expectedTarget": "قد تظهر التعليقات بلغة القراءة الخاصة بك عند توفر الترجمة. النص الأصلي محفوط دائماً.",
-          "target": "تُعرض التعليقات باللغة التي كُتبت بها، ويمكن لمتصفحك ترجمتها عند الحاجة."
+          "target": "قد تُعرض التعليقات بلغة القراءة المفضّلة لديك عند توفّر ترجمة. ويُحفظ النص الأصلي دائمًا."
         },
         {
           "locale": "ar",
           "path": "preferences.language.preferredReadingHelp",
           "operation": "replace",
-          "source": "Select the language for the platform interface. Content written by participants stays in its original language; your browser can translate it if needed.",
-          "previousSource": "Select the language you prefer to read the platform in. For the best experience, match it with your browser’s translation language.",
+          "source": "Choose your preferred reading language. This sets the interface language. When available, content translations may also be shown in that language. Original participant content is preserved.",
+          "previousSource": "Select the language for the platform interface. Content written by participants stays in its original language; your browser can translate it if needed.",
           "expectedTarget": "حدد اللغة التي تفضل قراءة المنصة بها. للحصول على أفضل تجربة، طابقها مع لغة ترجمة متصفحك.",
-          "target": "اختر لغة واجهة المنصة. يبقى المحتوى الذي يكتبه المشاركون بلغته الأصلية، ويمكن لمتصفحك ترجمته عند الحاجة."
+          "target": "اختر لغة القراءة المفضّلة لديك. يحدّد هذا الاختيار لغة الواجهة. وقد تُعرض ترجمات المحتوى بهذه اللغة عند توفّرها. ويُحفظ المحتوى الأصلي للمشاركين."
         },
         {
           "locale": "es",
           "path": "initiativeExperience.collaboration.discussion.originalLanguageNote",
-          "operation": "replace",
-          "source": "Comments are shown in the language they were written in. Your browser can translate them if needed.",
-          "previousSource": "Comments may appear in your reading language when a translation is available. The original is always preserved.",
+          "operation": "confirm",
+          "source": "Comments may be displayed in your preferred reading language when a translation is available. The original text is always preserved.",
+          "previousSource": "Comments are shown in the language they were written in. Your browser can translate them if needed.",
           "expectedTarget": "Los comentarios pueden aparecer en tu idioma de lectura cuando hay una traducción disponible. El original se conserva siempre.",
-          "target": "Los comentarios se muestran en el idioma en que se escribieron. Tu navegador puede traducirlos si lo necesitas."
+          "target": "Los comentarios pueden aparecer en tu idioma de lectura cuando hay una traducción disponible. El original se conserva siempre."
         },
         {
           "locale": "es",
           "path": "preferences.language.preferredReadingHelp",
           "operation": "replace",
-          "source": "Select the language for the platform interface. Content written by participants stays in its original language; your browser can translate it if needed.",
-          "previousSource": "Select the language you prefer to read the platform in. For the best experience, match it with your browser’s translation language.",
+          "source": "Choose your preferred reading language. This sets the interface language. When available, content translations may also be shown in that language. Original participant content is preserved.",
+          "previousSource": "Select the language for the platform interface. Content written by participants stays in its original language; your browser can translate it if needed.",
           "expectedTarget": "Seleccione el idioma en el que prefiere leer la plataforma. Para obtener la mejor experiencia, haga que coincida con el idioma de traducción de su navegador.",
-          "target": "Seleccione el idioma de la interfaz de la plataforma. El contenido que escriben los participantes se mantiene en su idioma original; su navegador puede traducirlo si lo necesita."
+          "target": "Seleccione su idioma de lectura preferido. Esta opción establece el idioma de la interfaz. Si hay traducciones del contenido disponibles, también pueden mostrarse en ese idioma. El contenido original de los participantes se conserva."
         },
         {
           "locale": "pt",
           "path": "initiativeExperience.collaboration.discussion.originalLanguageNote",
-          "operation": "replace",
-          "source": "Comments are shown in the language they were written in. Your browser can translate them if needed.",
-          "previousSource": "Comments may appear in your reading language when a translation is available. The original is always preserved.",
+          "operation": "confirm",
+          "source": "Comments may be displayed in your preferred reading language when a translation is available. The original text is always preserved.",
+          "previousSource": "Comments are shown in the language they were written in. Your browser can translate them if needed.",
           "expectedTarget": "Os comentários podem aparecer no seu idioma de leitura quando houver uma tradução disponível. O original é sempre preservado.",
-          "target": "Os comentários são apresentados no idioma em que foram escritos. O seu navegador pode traduzi-los, se necessário."
+          "target": "Os comentários podem aparecer no seu idioma de leitura quando houver uma tradução disponível. O original é sempre preservado."
         },
         {
           "locale": "pt",
           "path": "preferences.language.preferredReadingHelp",
           "operation": "replace",
-          "source": "Select the language for the platform interface. Content written by participants stays in its original language; your browser can translate it if needed.",
-          "previousSource": "Select the language you prefer to read the platform in. For the best experience, match it with your browser’s translation language.",
+          "source": "Choose your preferred reading language. This sets the interface language. When available, content translations may also be shown in that language. Original participant content is preserved.",
+          "previousSource": "Select the language for the platform interface. Content written by participants stays in its original language; your browser can translate it if needed.",
           "expectedTarget": "Selecione o idioma em que prefere ler a plataforma. Para a melhor experiência, corresponda-o ao idioma de tradução do seu navegador.",
-          "target": "Selecione o idioma da interface da plataforma. O conteúdo escrito pelos participantes mantém-se no idioma original; o seu navegador pode traduzi-lo, se necessário."
+          "target": "Selecione o seu idioma de leitura preferido. Esta escolha define o idioma da interface. Quando disponíveis, as traduções dos conteúdos também podem ser apresentadas nesse idioma. O conteúdo original dos participantes é preservado."
+        }
+      ]
+    },
+    {
+      "id": "reading-language-source-correction-followup",
+      "title": "Preferred reading language and discussion guidance (six additional locales)",
+      "reviewNote": "German, French, Hebrew, Georgian, Ukrainian, and Traditional Chinese were reporting in-progress activation at capture. This group stays separate so it does not block review of the other locales. The existing German, French, Hebrew, and Georgian discussion notices are unchanged.",
+      "entries": [
+        {
+          "locale": "de",
+          "path": "initiativeExperience.collaboration.discussion.originalLanguageNote",
+          "operation": "confirm",
+          "source": "Comments may be displayed in your preferred reading language when a translation is available. The original text is always preserved.",
+          "previousSource": "Comments are shown in the language they were written in. Your browser can translate them if needed.",
+          "expectedTarget": "Kommentare werden möglicherweise in Ihrer Lesesprache angezeigt, wenn eine Übersetzung verfügbar ist. Das Original bleibt stets erhalten.",
+          "target": "Kommentare werden möglicherweise in Ihrer Lesesprache angezeigt, wenn eine Übersetzung verfügbar ist. Das Original bleibt stets erhalten."
+        },
+        {
+          "locale": "de",
+          "path": "preferences.language.preferredReadingHelp",
+          "operation": "replace",
+          "source": "Choose your preferred reading language. This sets the interface language. When available, content translations may also be shown in that language. Original participant content is preserved.",
+          "previousSource": "Select the language for the platform interface. Content written by participants stays in its original language; your browser can translate it if needed.",
+          "expectedTarget": "Wählen Sie die Sprache aus, in der Sie die Plattform am liebsten lesen möchten. Für die beste Erfahrung stimmen Sie diese mit der Übersetzungssprache Ihres Browsers ab.",
+          "target": "Wählen Sie Ihre bevorzugte Lesesprache. Damit legen Sie die Sprache der Benutzeroberfläche fest. Wenn Übersetzungen von Inhalten verfügbar sind, können diese ebenfalls in dieser Sprache angezeigt werden. Die Originalinhalte der Teilnehmenden bleiben erhalten."
+        },
+        {
+          "locale": "fr",
+          "path": "initiativeExperience.collaboration.discussion.originalLanguageNote",
+          "operation": "confirm",
+          "source": "Comments may be displayed in your preferred reading language when a translation is available. The original text is always preserved.",
+          "previousSource": "Comments are shown in the language they were written in. Your browser can translate them if needed.",
+          "expectedTarget": "Les commentaires peuvent apparaître dans votre langue de lecture lorsqu'une traduction est disponible. L'original est toujours préservé.",
+          "target": "Les commentaires peuvent apparaître dans votre langue de lecture lorsqu'une traduction est disponible. L'original est toujours préservé."
+        },
+        {
+          "locale": "fr",
+          "path": "preferences.language.preferredReadingHelp",
+          "operation": "replace",
+          "source": "Choose your preferred reading language. This sets the interface language. When available, content translations may also be shown in that language. Original participant content is preserved.",
+          "previousSource": "Select the language for the platform interface. Content written by participants stays in its original language; your browser can translate it if needed.",
+          "expectedTarget": "Sélectionnez votre langue de lecture préférée pour la plateforme. Pour une expérience optimale, associez-la à la langue de traduction de votre navigateur.",
+          "target": "Sélectionnez votre langue de lecture préférée. Ce choix définit la langue de l'interface. Si des traductions du contenu sont disponibles, elles peuvent aussi s'afficher dans cette langue. Le contenu original des participants est conservé."
+        },
+        {
+          "locale": "he",
+          "path": "initiativeExperience.collaboration.discussion.originalLanguageNote",
+          "operation": "confirm",
+          "source": "Comments may be displayed in your preferred reading language when a translation is available. The original text is always preserved.",
+          "previousSource": "Comments are shown in the language they were written in. Your browser can translate them if needed.",
+          "expectedTarget": "תגובות עשויות להופיע בשפת הקריאה שלך כאשר תרגום זמין. הגרסה המקורית נשמרת תמיד.",
+          "target": "תגובות עשויות להופיע בשפת הקריאה שלך כאשר תרגום זמין. הגרסה המקורית נשמרת תמיד."
+        },
+        {
+          "locale": "he",
+          "path": "preferences.language.preferredReadingHelp",
+          "operation": "replace",
+          "source": "Choose your preferred reading language. This sets the interface language. When available, content translations may also be shown in that language. Original participant content is preserved.",
+          "previousSource": "Select the language for the platform interface. Content written by participants stays in its original language; your browser can translate it if needed.",
+          "expectedTarget": "בחר את השפת המועדפת עליך לקריאת הפלטפורמה. לקבלת החוויה הטובה ביותר, התאם אותה לשפת התרגום של הדפדפן שלך.",
+          "target": "בחר את שפת הקריאה המועדפת עליך. בחירה זו קובעת את שפת הממשק. כאשר יש תרגומים זמינים לתוכן, ניתן להציג אותם גם בשפה זו. התוכן המקורי של המשתתפים נשמר."
+        },
+        {
+          "locale": "ka",
+          "path": "initiativeExperience.collaboration.discussion.originalLanguageNote",
+          "operation": "confirm",
+          "source": "Comments may be displayed in your preferred reading language when a translation is available. The original text is always preserved.",
+          "previousSource": "Comments are shown in the language they were written in. Your browser can translate them if needed.",
+          "expectedTarget": "თარგმანის არსებობის შემთხვევაში კომენტარები შესაძლოა გამოჩნდეს თქვენს საკითხავ ენაზე. ორიგინალი ყოველთვის შენარჩუნებულია.",
+          "target": "თარგმანის არსებობის შემთხვევაში კომენტარები შესაძლოა გამოჩნდეს თქვენს საკითხავ ენაზე. ორიგინალი ყოველთვის შენარჩუნებულია."
+        },
+        {
+          "locale": "ka",
+          "path": "preferences.language.preferredReadingHelp",
+          "operation": "replace",
+          "source": "Choose your preferred reading language. This sets the interface language. When available, content translations may also be shown in that language. Original participant content is preserved.",
+          "previousSource": "Select the language for the platform interface. Content written by participants stays in its original language; your browser can translate it if needed.",
+          "expectedTarget": "აირჩიეთ ენა, რომლითაც გირჩევნიათ პლატფორმის წაკითხვა. საუკეთესო გამოცდილებისთვის, შეუსაბამეთ ის თქვენი ბრაუზერის თარგმნის ენას.",
+          "target": "აირჩიეთ სასურველი საკითხავი ენა. ეს არჩევანი განსაზღვრავს ინტერფეისის ენას. თუ შინაარსის თარგმანი ხელმისაწვდომია, ის შესაძლოა ამ ენაზეც გამოჩნდეს. მონაწილეთა მიერ შექმნილი შინაარსის ორიგინალი ინახება."
+        },
+        {
+          "locale": "uk",
+          "path": "initiativeExperience.collaboration.discussion.originalLanguageNote",
+          "operation": "replace",
+          "source": "Comments may be displayed in your preferred reading language when a translation is available. The original text is always preserved.",
+          "previousSource": "Comments are shown in the language they were written in. Your browser can translate them if needed.",
+          "expectedTarget": "Коментарі показано мовою, якою їх написано. За потреби їх може перекласти ваш браузер.",
+          "target": "Якщо переклад доступний, коментарі можуть відображатися бажаною мовою читання. Оригінальний текст завжди зберігається."
+        },
+        {
+          "locale": "uk",
+          "path": "preferences.language.preferredReadingHelp",
+          "operation": "replace",
+          "source": "Choose your preferred reading language. This sets the interface language. When available, content translations may also be shown in that language. Original participant content is preserved.",
+          "previousSource": "Select the language for the platform interface. Content written by participants stays in its original language; your browser can translate it if needed.",
+          "expectedTarget": "Оберіть мову інтерфейсу платформи. Матеріали учасників залишаються мовою оригіналу; за потреби їх може перекласти ваш браузер.",
+          "target": "Оберіть бажану мову читання. Вона визначає мову інтерфейсу. Якщо переклади матеріалів доступні, їх також може бути показано цією мовою. Оригінальні матеріали учасників зберігаються."
+        },
+        {
+          "locale": "zh-Hant",
+          "path": "initiativeExperience.collaboration.discussion.originalLanguageNote",
+          "operation": "replace",
+          "source": "Comments may be displayed in your preferred reading language when a translation is available. The original text is always preserved.",
+          "previousSource": "Comments are shown in the language they were written in. Your browser can translate them if needed.",
+          "expectedTarget": "留言會以撰寫時的語言顯示。如有需要，可使用瀏覽器翻譯。",
+          "target": "如有可用的譯文，留言可能會以您偏好的閱讀語言顯示。原文一律保留。"
+        },
+        {
+          "locale": "zh-Hant",
+          "path": "preferences.language.preferredReadingHelp",
+          "operation": "replace",
+          "source": "Choose your preferred reading language. This sets the interface language. When available, content translations may also be shown in that language. Original participant content is preserved.",
+          "previousSource": "Select the language for the platform interface. Content written by participants stays in its original language; your browser can translate it if needed.",
+          "expectedTarget": "選擇平台介面的語言。參與者撰寫的內容會保留原始語言；如有需要，可使用瀏覽器翻譯。",
+          "target": "選擇偏好的閱讀語言。這會設定介面語言。若有可用的內容譯文，也可能以此語言顯示。參與者撰寫的原文會保留。"
         }
       ]
     }

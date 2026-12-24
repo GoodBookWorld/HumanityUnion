@@ -1,6 +1,6 @@
 /**
- * HU-LC-05C.4C.7E.9D — authored content stays original; the interface is
- * still localized. Translate Draft is hidden while CT is frozen.
+ * The authored original is preserved even when a persisted translation is
+ * displayed. Translate Draft is hidden while CT is frozen.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -69,8 +69,8 @@ describe("HU-LC-05C.4C.7E.9D — Content Translation freeze (WEB)", () => {
     }
   });
 
-  it("catalog guidance no longer promises translation of authored content", async () => {
-    for (const locale of ["en", "uk", "ar", "zh-Hant"]) {
+  it("catalog guidance distinguishes available translations from preserved originals", () => {
+    for (const locale of ["ar", "de", "en", "es", "fr", "he", "ka", "pt", "uk", "zh-Hant"]) {
       const catalog = JSON.parse(readWeb(`features/i18n/messages/${locale}.json`)) as {
         preferences: { language: { preferredReadingHelp: string } };
         initiativeExperience: { collaboration: { discussion: { originalLanguageNote: string } } };
@@ -82,11 +82,12 @@ describe("HU-LC-05C.4C.7E.9D — Content Translation freeze (WEB)", () => {
       preferences: { language: { preferredReadingHelp: string } };
       initiativeExperience: { collaboration: { discussion: { originalLanguageNote: string } } };
     };
-    assert.match(en.preferences.language.preferredReadingHelp, /stays in its original language/);
-    assert.doesNotMatch(
-      en.initiativeExperience.collaboration.discussion.originalLanguageNote,
-      /reading language when a translation is available/,
-    );
+    const help = en.preferences.language.preferredReadingHelp;
+    const note = en.initiativeExperience.collaboration.discussion.originalLanguageNote;
+    assert.match(help, /when available, content translations may also be shown/i);
+    assert.match(help, /original participant content is preserved/i);
+    assert.match(note, /may be displayed.*when a translation is available/i);
+    assert.match(note, /original text is always preserved/i);
   });
 
   it("Admin can activate interface localization without content translation", () => {

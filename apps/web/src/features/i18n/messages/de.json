@@ -6065,7 +6065,7 @@
       "help": "Legen Sie Ihre bevorzugte Sprache für {siteName} fest. Schreibsprachen sind separat und ändern nicht die Darstellung der Website.",
       "interfaceLanguage": "Benutzeroberflächensprache",
       "noReadingLanguage": "Keine Lesesprache gespeichert",
-      "preferredReadingHelp": "Wählen Sie die Sprache aus, in der Sie die Plattform am liebsten lesen möchten. Für die beste Erfahrung stimmen Sie diese mit der Übersetzungssprache Ihres Browsers ab.",
+      "preferredReadingHelp": "Wählen Sie Ihre bevorzugte Lesesprache. Damit legen Sie die Sprache der Benutzeroberfläche fest. Wenn Übersetzungen von Inhalten verfügbar sind, können diese ebenfalls in dieser Sprache angezeigt werden. Die Originalinhalte der Teilnehmenden bleiben erhalten.",
       "preferredReadingLanguage": "Bevorzugte Lesesprache",
       "savedReadingHelp": "Die gespeicherte Lesesprache {code} ist nicht im aktuell aktivierten Sprachkatalog enthalten. Sie bleibt gespeichert, bis Sie eine verfügbare Sprache auswählen.",
       "savedUnavailable": "{code} (gespeichert – im Katalog vorübergehend nicht verfügbar)",

@@ -1,6 +1,6 @@
 # HU-LOCALIZATION-AUTO-05C: translation candidate review
 
-This is a read-only owner review. The [candidate data](../apps/api/assets/web-ui-translation-review-candidates.json) contains 153 unchanged-text confirmations and six proposed replacements for `ar`, `es`, and `pt`. Here, `confirm` means the proposed target is identical to the captured target; it does not record an owner decision. No catalog, publication state, or source fingerprint was changed.
+This is an unsigned owner review. The [candidate manifest](../apps/api/assets/web-ui-translation-review-candidates.json) contains 153 brand-slot confirmations and 18 reading-language candidates across nine locales (six confirmations and twelve replacements). `confirm` means the proposed target is identical to the captured published target. Neither a candidate nor this report records an owner decision. No Production catalog or source fingerprint was changed.
 
 ## Evidence and scope
 
@@ -10,7 +10,7 @@ This is a read-only owner review. The [candidate data](../apps/api/assets/web-ui
 
 ## Brand-only batch: 51 paths × 3 locales
 
-Use the complete [`brand-site-name` batch](../apps/api/assets/web-ui-translation-review-candidates.json) as the consolidated review list. In every one of its 153 entries, the proposed target is unchanged from the capture, matches the locale's API-packaged string, and already contains the required `{siteName}` argument. The text was reviewed in context for the source delta: the English change introduces no new instruction, claim, or disclaimer. This is not a request to rewrite existing localized copy.
+Use the complete [`brand-site-name` batch](../apps/api/assets/web-ui-translation-review-candidates.json) as the consolidated review list. In every one of its 153 entries, the proposed target is unchanged from the capture, matches the locale's API-packaged string, and already contains the required `{siteName}` argument. The text was reviewed in context for the source delta: the English change introduces no new instruction, claim, or disclaimer. Approval would confirm freshness for the literal-name-to-placeholder change only, not certify overall linguistic quality. The existing batch, including all 153 entries, is unchanged.
 
 - **Arabic (`ar`):** Most constructs qualify the name with `منصة` (“platform”), or use it as the second part of a phrase such as `تطبيق {siteName}` (“{siteName} app”) and `مساعد {siteName}` (“{siteName} Assistant”). Bare mentions in install instructions do not require inflecting the brand. `اتحاد الإنسانية` fits these forms. A Latin fallback such as `Humanity Union` still merits visual review in RTL, especially next to punctuation and inside emphasis. `غرض` (“item”) in badge notifications is generic but the shipped/delivered entries describe the item rather than the request.
 - **Spanish (`es`):** Forms such as `de la {siteName}`, `en la {siteName}`, and `La {siteName}` work when the inserted name is a feminine proper noun supplied without its own article (for example, `Unión de la Humanidad`). The English fallback `Humanity Union` can sound awkward with an explicit `la`, and an article-bearing configured brand could duplicate the article. The catalog mixes `tú` and `usted` across surfaces. The shipped and delivered badge notifications also describe the *solicitud* (request) as shipped/delivered rather than the physical item; `initiativeExperience.author.archive.document.disclaimer` says “official record” without an explicit equivalent of “governmental.” These are existing wording issues, not changes caused by `{siteName}`.
@@ -18,49 +18,30 @@ Use the complete [`brand-site-name` batch](../apps/api/assets/web-ui-translation
 
 Consumer checks included auth, Preferences, publication controls, PWA install/search, public initiative and archive surfaces, the membership FAQ, and dynamic badge notifications. The volunteer page passes both `siteName` and the `<platform>` rich-text renderer to its three affected strings. All three locales retain the tag, but move which words it emphasizes compared with English. The order and placement are grammatical in the localized sentences; the result need not emphasize the exact same phrase. The resolved brand is supplied independently of the message catalog, so the capture does not establish which name users currently see or how it wraps on screen.
 
-## Reading-language batch: two paths × three locales
+## Reading-language source correction: two paths × nine locales
 
-“Captured live” below means the exact message in the 05B snapshot. The proposed Arabic values are exact copies from the current packaged Arabic catalog; the Spanish and Portuguese values are new review proposals.
+The previous six proposals assumed comments always display in their original language. They are superseded by `reading-language-source-correction` and `reading-language-source-correction-followup`. The manifest contains the former English, corrected English, exact published target, and proposed target for all 18 scoped operations.
 
-### `preferences.language.preferredReadingHelp`
+**`preferences.language.preferredReadingHelp`**: “Choose your preferred reading language. This sets the interface language. When available, content translations may also be shown in that language. Original participant content is preserved.”
 
-Current English (all three locales): “Select the language for the platform interface. Content written by participants stays in its original language; your browser can translate it if needed.”
+The signed-in [`PreferencesWorkspace`](../apps/web/src/features/preferences/components/PreferencesWorkspace.tsx) uses a single control. Saving writes `readingLanguages[0]` and `interfaceLanguage` together. The former takes precedence for presentation; the latter is an aligned fallback, not an independent choice in this flow. Available translations may be shown on eligible surfaces, not generated on demand by the setting. The interface catalog is separate from participant content.
 
-- **Arabic (`ar`)**
-  - Captured live: حدد اللغة التي تفضل قراءة المنصة بها. للحصول على أفضل تجربة، طابقها مع لغة ترجمة متصفحك.
-  - Proposed: اختر لغة واجهة المنصة. يبقى المحتوى الذي يكتبه المشاركون بلغته الأصلية، ويمكن لمتصفحك ترجمته عند الحاجة.
-  - Reason: Clarifies that the setting selects the interface language, replaces the advice to match the browser's translation language, and distinguishes participant content from optional browser translation.
-- **Spanish (`es`)**
-  - Captured live: Seleccione el idioma en el que prefiere leer la plataforma. Para obtener la mejor experiencia, haga que coincida con el idioma de traducción de su navegador.
-  - Proposed: Seleccione el idioma de la interfaz de la plataforma. El contenido que escriben los participantes se mantiene en su idioma original; su navegador puede traducirlo si lo necesita.
-  - Reason: Keeps the Preferences `usted` register while naming the interface explicitly and making browser translation optional, without asking users to match settings.
-- **Portuguese (`pt`)**
-  - Captured live: Selecione o idioma em que prefere ler a plataforma. Para a melhor experiência, corresponda-o ao idioma de tradução do seu navegador.
-  - Proposed: Selecione o idioma da interface da plataforma. O conteúdo escrito pelos participantes mantém-se no idioma original; o seu navegador pode traduzi-lo, se necessário.
-  - Reason: Uses the existing European Portuguese address and phrasing and separates the interface choice from the viewing of participant content.
+**`initiativeExperience.collaboration.discussion.originalLanguageNote`**: “Comments may be displayed in your preferred reading language when a translation is available. The original text is always preserved.”
 
-Active consumer: the signed-in [`/preferences` page](../apps/web/src/app/preferences/page.tsx) mounts [`PreferencesWorkspace`](../apps/web/src/features/preferences/components/PreferencesWorkspace.tsx). The help paragraph is the `aria-describedby` target of the Preferred Reading Language selector. The selection writes both `readingLanguages[0]` and `interfaceLanguage`; the saved choice is also applied to the interface locale. The current English accurately describes the interface effect but does not describe the preference's role in persisted content reading.
+[`PublicDiscussionPanel`](../apps/web/src/features/public-initiative-experience/components/PublicDiscussionPanel.tsx) renders the note above nonempty filtered comment lists. The comment body uses [`ordinary-reading ownership`](../apps/web/src/features/language/ordinary-reading-ownership.ts) and [`useHuPersistedOrdinaryFields`](../apps/web/src/features/language/use-hu-persisted-ordinary-fields.ts) in both ordinary Web and installed PWA. An eligible reader can see a complete, current persisted translation. Otherwise the canonical body is shown. Display does not replace the authored original.
 
-### `initiativeExperience.collaboration.discussion.originalLanguageNote`
+### Exact published evidence and disposition
 
-Current English (all three locales): “Comments are shown in the language they were written in. Your browser can translate them if needed.”
+The read-only Admin export returned both scoped values for every locale. Revisions at capture: `ar` 22, `de` 23, `es` 22, `fr` 23, `he` 22, `ka` 21, `pt` 23, `uk` 28, `zh-Hant` 22. These revisions identify the observed packs, not semantic approval. Candidate eligibility is checked again against current source and published wording.
 
-- **Arabic (`ar`)**
-  - Captured live: قد تظهر التعليقات بلغة القراءة الخاصة بك عند توفر الترجمة. النص الأصلي محفوط دائماً.
-  - Proposed: تُعرض التعليقات باللغة التي كُتبت بها، ويمكن لمتصفحك ترجمتها عند الحاجة.
-  - Reason: Uses the exact packaged Arabic phrasing for the current English. It describes original-language display and explicitly names browser translation; it also removes the old sentence containing the typo `محفوط`.
-- **Spanish (`es`)**
-  - Captured live: Los comentarios pueden aparecer en tu idioma de lectura cuando hay una traducción disponible. El original se conserva siempre.
-  - Proposed: Los comentarios se muestran en el idioma en que se escribieron. Tu navegador puede traducirlos si lo necesitas.
-  - Reason: Retains the discussion note's `tú` register, distinguishes actual display from merely retaining the original, and identifies the browser as the optional translator.
-- **Portuguese (`pt`)**
-  - Captured live: Os comentários podem aparecer no seu idioma de leitura quando houver uma tradução disponível. O original é sempre preservado.
-  - Proposed: Os comentários são apresentados no idioma em que foram escritos. O seu navegador pode traduzi-los, se necessário.
-  - Reason: Uses natural European Portuguese phrasing and makes the same distinction between original display and optional browser translation.
+- Replace all nine Preferences descriptions. Each now describes the reading preference, the interface effect, optional translated display, and preservation of original content. The wording retains existing locale terms such as German *Lesesprache*, Hebrew *שפת הקריאה*, and Georgian *საკითხავი ენა*, as well as formal Spanish Preferences and European Portuguese usage.
+- Replace discussion notices in Arabic, Ukrainian, and Traditional Chinese. Arabic retains the conditional meaning and corrects the typo in its published preservation statement. Ukrainian and Traditional Chinese replace promises of original-language-only display with conditional display of available translations.
+- Confirm discussion notices in German, Spanish, French, Hebrew, Georgian, and Portuguese as they already convey the corrected source meaning. Their values remain byte-for-byte unchanged in both the packaged and proposed published wording.
+- No inserts. Overall: 159 confirmations (153 brand, six reading-language) and 12 replacements. None of the batches is approved here. The other 1,785 unverified values are out of scope.
 
-Active consumer: [`PublicDiscussionPanel`](../apps/web/src/features/public-initiative-experience/components/PublicDiscussionPanel.tsx) renders this `role="note"` paragraph above nonempty filtered comment lists in the initiative discussion, not in the collaboration-participants list. The note is not conditioned on the language actually displayed in each comment.
+The read-only Production planner reported completed activation for Arabic, Spanish, and Portuguese, and `running` for the other six locales. An unresolved activation blocks review and publication for that locale; a blocked entry also prevents approval of its whole batch. The three completed locales therefore have a group with two confirmations and four replacements. The other six have a separate group with four confirmations and eight replacements; it cannot be approved while any of those activation blockers remain. These statuses are point-in-time observations. No activation was started or resumed.
 
-**Owner decision on the English copy:** Both proposals follow current English, but its original-language claim is not universal at this checkout. `DiscussionCommentBody` can display a cached localized body when [`ordinary-reading ownership`](../apps/web/src/features/language/ordinary-reading-ownership.ts) is `hu-persisted` and a complete localized value is available via [`useHuPersistedOrdinaryFields`](../apps/web/src/features/language/use-hu-persisted-ordinary-fields.ts); otherwise it falls back to the original. This path can run in ordinary Web as well as installed PWA for eligible non-English locales. The reading-language preference affects that selection. The owner should reconcile the source wording with that behavior before treating the replacements as publication-ready. The candidates do not change English or runtime behavior.
+The discovery CLI used the exact pre-change Git baseline and a projection of the two published leaves per locale. `previousSource` describes that Git diff; it does not assert which fingerprint is stored on the deployed pack. Local catalog changes do not update a published override. After a separately authorized deployment and review, the administrator must explicitly approve the exact group, then separately run synchronization. If the source or a target has changed, refresh the evidence instead of overwriting newer wording.
 
 ## Future releases
 

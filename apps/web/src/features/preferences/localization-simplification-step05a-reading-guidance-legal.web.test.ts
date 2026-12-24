@@ -49,12 +49,10 @@ describe("Localization Simplification Step 05A — reading guidance + Legal prot
     const en = languageKeys("en").preferredReadingHelp ?? "";
 
     assert.match(workspace, /t\("language\.preferredReadingHelp"\)/);
-    assert.doesNotMatch(
-      workspace,
-      /Select the language for the platform interface/,
-    );
-    assert.match(en, /Select the language for the platform interface/i);
-    assert.match(en, /original language; your browser can translate it/i);
+    assert.ok(en.trim());
+    assert.ok(!workspace.includes(en));
+    assert.match(en, /sets the interface language/i);
+    assert.match(en, /when available, content translations may also be shown/i);
   });
 
   it("Writing Languages help is catalog-sourced (not hardcoded in PreferencesWorkspace)", () => {

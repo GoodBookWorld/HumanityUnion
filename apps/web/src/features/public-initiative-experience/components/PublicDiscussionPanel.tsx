@@ -495,7 +495,7 @@ function CommentActions({
   );
 }
 
-/** Ordinary discussion body — WEB browser-native; PWA Pack 01 hu-persisted when CURRENT. */
+/** Web and PWA show an eligible persisted translation, otherwise the canonical body. */
 function DiscussionCommentBody({
   commentId,
   canonicalBody,
