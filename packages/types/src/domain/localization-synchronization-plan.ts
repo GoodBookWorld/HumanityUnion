@@ -114,6 +114,14 @@ export interface LocalizationTranslationReviewEntry {
   readonly validation: "passed" | "failed";
   readonly state: LocalizationTranslationReviewState;
   readonly reason: string | null;
+  /** Present only for runtime-discovered entries. Binds the exact packaged input. */
+  readonly packagedFingerprint?: string | null;
+}
+
+export interface LocalizationRuntimeReviewSnapshot {
+  readonly packId: string;
+  readonly revision: number;
+  readonly updatedAt: string;
 }
 
 export interface LocalizationTranslationReviewBatch {
@@ -125,6 +133,27 @@ export interface LocalizationTranslationReviewBatch {
   readonly reviewToken: string | null;
   readonly approvedAt: string | null;
   readonly entries: readonly LocalizationTranslationReviewEntry[];
+  readonly origin?: "discovered";
+  readonly runtimeSnapshot?: LocalizationRuntimeReviewSnapshot;
+}
+
+export interface LocalizationRuntimeDiscoveryCounts {
+  readonly ready: number;
+  readonly confirm: number;
+  readonly replace: number;
+  readonly packaged: number;
+  readonly needsPreparation: number;
+  readonly blocked: number;
+  readonly historical: number;
+}
+
+export interface LocalizationRuntimeDiscovery {
+  readonly baseline: "ready" | "unregistered" | "unavailable" | "mismatch";
+  readonly catalogIdentity: string | null;
+  readonly languages: readonly {
+    readonly locale: string;
+    readonly counts: LocalizationRuntimeDiscoveryCounts;
+  }[];
 }
 
 export interface LocalizationCoverageRow {
@@ -202,4 +231,5 @@ export interface LocalizationSynchronizationPlan {
   readonly languages: readonly LocalizationLanguagePlan[];
   readonly reviewBatches?: readonly LocalizationTranslationReviewBatch[];
   readonly reviewUnavailable?: string;
+  readonly runtimeDiscovery?: LocalizationRuntimeDiscovery;
 }

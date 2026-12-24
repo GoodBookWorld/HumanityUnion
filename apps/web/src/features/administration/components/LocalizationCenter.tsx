@@ -56,6 +56,103 @@ function localDate(value: string) {
   return new Date(value).toLocaleString();
 }
 
+type RuntimeDiscovery = NonNullable<LocalizationSynchronizationPlan["runtimeDiscovery"]>;
+type DiscoveryCounts = RuntimeDiscovery["languages"][number]["counts"];
+
+const discoveryCountLabels = {
+  ready: "ready to synchronize",
+  confirm: "to review for confirmation",
+  replace: "to review for replacement",
+  packaged: "packaged candidates",
+  needsPreparation: "need preparation",
+  blocked: "blocked",
+  historical: "historical (unchanged)",
+} satisfies Record<keyof DiscoveryCounts, string>;
+
+const discoveryCountKeys = Object.keys(discoveryCountLabels) as (keyof DiscoveryCounts)[];
+
+const discoveryBaselineLabel = {
+  ready: "The discovery baseline is ready.",
+  unregistered:
+    "The discovery baseline isn’t registered yet. The API registers it automatically at startup.",
+  unavailable: "The discovery baseline is unavailable.",
+  mismatch: "The running catalog does not match the registered discovery baseline.",
+} satisfies Record<RuntimeDiscovery["baseline"], string>;
+
+function formatDiscoveryCounts(counts: DiscoveryCounts) {
+  return discoveryCountKeys.map((key) => `${counts[key]} ${discoveryCountLabels[key]}`).join(" · ");
+}
+
+export function LocalizationRuntimeDiscovery({
+  report,
+  languages,
+  hasDiscoveredReviews,
+}: {
+  readonly report?: RuntimeDiscovery;
+  readonly languages: readonly LocalizationLanguagePlan[];
+  readonly hasDiscoveredReviews: boolean;
+}) {
+  if (!report) return null;
+
+  const totals: Record<keyof DiscoveryCounts, number> = {
+    ready: 0,
+    confirm: 0,
+    replace: 0,
+    packaged: 0,
+    needsPreparation: 0,
+    blocked: 0,
+    historical: 0,
+  };
+  for (const { counts } of report.languages) {
+    for (const key of discoveryCountKeys) totals[key] += counts[key];
+  }
+  const nameByLocale = new Map(languages.map(({ locale, englishName }) => [locale, englishName]));
+
+  return (
+    <section className="localization-center__language" aria-labelledby="localization-discovery-title">
+      <h3 className="hu-caption" id="localization-discovery-title">
+        Automatic UI translation discovery
+      </h3>
+      <p className="hu-caption">{discoveryBaselineLabel[report.baseline]}</p>
+      {report.languages.length > 0 ? (
+        <>
+          <p className="hu-caption">{formatDiscoveryCounts(totals)}.</p>
+          <details>
+            <summary>Discovery counts by language</summary>
+            <ul className="localization-center__list">
+              {report.languages.map(({ locale, counts }) => (
+                <li className="hu-caption" key={locale}>
+                  <strong>{nameByLocale.get(locale) ?? <bdi>{locale}</bdi>}:</strong>{" "}
+                  {formatDiscoveryCounts(counts)}.
+                </li>
+              ))}
+            </ul>
+          </details>
+        </>
+      ) : report.baseline === "ready" ? (
+        <p className="hu-caption">No automatic discoveries to report.</p>
+      ) : null}
+      <p className="hu-caption">
+        Discovery does not change translations or call a translation provider.
+        {hasDiscoveredReviews
+          ? " Approving an automatically discovered group below saves the reviewed entries for synchronization."
+          : ""}
+      </p>
+      {report.catalogIdentity !== null ? (
+        <details>
+          <summary>Technical evidence</summary>
+          <p className="hu-caption">
+            Catalog identity:{" "}
+            <bdi>
+              <code>{report.catalogIdentity}</code>
+            </bdi>
+          </p>
+        </details>
+      ) : null}
+    </section>
+  );
+}
+
 function PreparedPublication({
   prepared,
   englishName,
@@ -720,6 +817,11 @@ export function LocalizationCenter() {
     plan?.reviewBatches != null ||
     (plan?.languages.some(({ catalog }) => catalog.preparedPublication?.operationCounts != null) ??
       false);
+  const reviewBatches = plan?.reviewBatches?.map((batch) =>
+    batch.origin === "discovered"
+      ? { ...batch, title: `${batch.title} · Automatically discovered` }
+      : batch,
+  );
 
   return (
     <section className="admin-languages__group" aria-labelledby="localization-center-title">
@@ -758,12 +860,23 @@ export function LocalizationCenter() {
         </p>
       ) : null}
       {plan ? (
-        <LocalizationTranslationReview
-          batches={plan.reviewBatches}
-          unavailable={plan.reviewUnavailable}
-          busy={busy || reportWarning != null}
-          onApprove={(id, token) => void approveReview(id, token)}
-        />
+        <>
+          <LocalizationRuntimeDiscovery
+            report={plan.runtimeDiscovery}
+            languages={plan.languages}
+            hasDiscoveredReviews={
+              plan.reviewBatches?.some(
+                (batch) => batch.origin === "discovered" && reviewApprovalToken(batch) != null,
+              ) ?? false
+            }
+          />
+          <LocalizationTranslationReview
+            batches={reviewBatches}
+            unavailable={plan.reviewUnavailable}
+            busy={busy || reportWarning != null}
+            onApprove={(id, token) => void approveReview(id, token)}
+          />
+        </>
       ) : null}
       {plan?.reviewUnavailable ? <p role="alert" className="hu-caption">{plan.reviewUnavailable}</p> : null}
       {approving || reviewNotice ? (

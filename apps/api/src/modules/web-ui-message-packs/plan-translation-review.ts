@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
-import { parse, TYPE, type MessageFormatElement } from "@formatjs/icu-messageformat-parser";
 import {
   normalizeLanguageRegistryLocaleKey,
   type LanguageActivationJobStatus,
   type LocalizationTranslationReviewBatch,
   type LocalizationTranslationReviewEntry,
+  type WebUiMessageTree,
   type WebUiMessagePackRecord,
 } from "@hu/types";
 
@@ -22,7 +22,11 @@ import {
   type TranslationReviewApproval,
   type TranslationReviewEvidenceBatch,
 } from "./translation-review-evidence.js";
-import { isWebUiLeafStructurallyReusable, readWebUiMessagePath } from "./web-ui-leaf-reuse.js";
+import { readWebUiMessagePath } from "./web-ui-leaf-reuse.js";
+import { hasCompatibleReviewStructure } from "./translation-review-structure.js";
+import { inspectTranslationCatalogPath } from "./discover-translation-candidates.js";
+
+export { hasCompatibleReviewStructure } from "./translation-review-structure.js";
 
 export type TranslationReviewContext = {
   readonly batches: readonly TranslationReviewEvidenceBatch[];
@@ -56,6 +60,7 @@ export type LocaleTranslationReviewInput = {
   readonly catalogs: CatalogInputs;
   readonly published: WebUiMessagePackRecord | null;
   readonly activation: LanguageActivationJobStatus | "unavailable" | null;
+  readonly packaged?: WebUiMessageTree | null;
 };
 
 export type ObservedTranslationReview = {
@@ -70,74 +75,10 @@ export function translationReviewDigest(value: unknown): string {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
-function icuSignature(elements: MessageFormatElement[]): string {
-  const signature = new Set<string>();
-  const visit = (nodes: MessageFormatElement[]) => {
-    for (const node of nodes) {
-      switch (node.type) {
-        case TYPE.literal:
-        case TYPE.pound:
-          break;
-        case TYPE.tag:
-          signature.add(JSON.stringify([node.type, node.value]));
-          visit(node.children);
-          break;
-        case TYPE.select:
-        case TYPE.plural: {
-          // Categories can legitimately differ across locales, but explicit number
-          // matches, selects, offsets and ordinal/cardinal semantics cannot.
-          const selectors = Object.keys(node.options).sort();
-          signature.add(
-            JSON.stringify(
-              node.type === TYPE.select
-                ? [node.type, node.value, selectors]
-                : [
-                    node.type,
-                    node.value,
-                    node.pluralType,
-                    node.offset,
-                    selectors.filter((key) => key.startsWith("=")),
-                  ],
-            ),
-          );
-          for (const option of Object.values(node.options)) visit(option.value);
-          break;
-        }
-        default:
-          signature.add(JSON.stringify([node.type, node.value]));
-      }
-    }
-  };
-  visit(elements);
-  return JSON.stringify([...signature].sort());
-}
-
-export function hasCompatibleReviewStructure(source: string, target: string): boolean {
-  if (!target.trim() || !isWebUiLeafStructurallyReusable(source, target)) return false;
-  try {
-    return icuSignature(parse(source)) === icuSignature(parse(target));
-  } catch {
-    return false;
-  }
-}
-
-function containsLiteralPathAlias(tree: unknown, path: string): boolean {
-  const parts = path.split(".");
-  for (const [index, part] of parts.entries()) {
-    if (tree == null || typeof tree !== "object" || Array.isArray(tree)) return false;
-    for (let end = index + 2; end <= parts.length; end += 1) {
-      if (Object.hasOwn(tree, parts.slice(index, end).join("."))) return true;
-    }
-    if (!Object.hasOwn(tree, part)) return false;
-    tree = (tree as Record<string, unknown>)[part];
-  }
-  return false;
-}
-
 /** Discovery and validation never supply approval; only a matching receipt does. */
 export function observeLocaleTranslationReview(
   context: TranslationReviewContext,
-  { locale, catalogs, published, activation }: LocaleTranslationReviewInput,
+  { locale, catalogs, published, activation, packaged }: LocaleTranslationReviewInput,
 ): ObservedTranslationReview[] {
   const localeKey = normalizeLanguageRegistryLocaleKey(locale);
   const candidates = context.batches.flatMap((batch) =>
@@ -158,8 +99,8 @@ export function observeLocaleTranslationReview(
     published.revision > 0;
   const consumed = new Set(published?.appliedTranslationReviewKeys);
 
-  return candidates.map(({ batch, candidate }) => {
-    const { path, source, target, expectedTarget, operation } = candidate;
+  const rows = candidates.map(({ batch, candidate }): ObservedTranslationReview => {
+    const { path, source, target, expectedTarget, operation, packagedFingerprint } = candidate;
     const liveSource = sources.get(path);
     const sourceFingerprint = assistantLocalizationSourceFingerprint(path, source);
     const targetFingerprint = fingerprintWebUiEnglishLeaf(target);
@@ -171,6 +112,11 @@ export function observeLocaleTranslationReview(
     ]);
     const currentValue = readWebUiMessagePath(published?.messages, path);
     const currentStamp = published?.sourceFingerprintsByPath?.[path] ?? null;
+    const snapshot = batch.runtimeSnapshot;
+    const packagedLeaf = snapshot ? inspectTranslationCatalogPath(packaged ?? {}, path) : null;
+    const observedPackageFingerprint = packagedLeaf?.kind === "present" && typeof packagedLeaf.value === "string"
+      ? fingerprintWebUiEnglishLeaf(packagedLeaf.value)
+      : packagedLeaf?.kind === "missing" ? null : undefined;
     const validation =
       hasCompatibleReviewStructure(source, target) &&
       !(operation === "confirm" && source === target) &&
@@ -192,7 +138,7 @@ export function observeLocaleTranslationReview(
       reason = "The English source no longer matches the review. Prepare a new candidate.";
     } else if (!hasPublished) {
       reason = "An existing published catalog with a usable revision is required.";
-    } else if (containsLiteralPathAlias(published.messages, path)) {
+    } else if (inspectTranslationCatalogPath(published.messages, path).kind === "ambiguous") {
       reason = "The published key has ambiguous storage. Inspect the catalog before reviewing it.";
     } else if (currentValue === target && currentStamp === sourceFingerprint) {
       state = "completed";
@@ -200,6 +146,14 @@ export function observeLocaleTranslationReview(
     } else if (consumed.has(operationKey)) {
       reason =
         "This review was already applied. Preserve the later catalog state and prepare a new review.";
+    } else if (snapshot && (
+      published.packId !== snapshot.packId ||
+      published.revision !== snapshot.revision ||
+      published.updatedAt !== snapshot.updatedAt ||
+      packaged === undefined ||
+      observedPackageFingerprint !== packagedFingerprint
+    )) {
+      reason = "The catalog or packaged wording changed. Check for a new review.";
     } else if (
       operation === "insert"
         ? currentValue !== undefined || !missingBranchIsSafe(published.messages, path)
@@ -228,6 +182,13 @@ export function observeLocaleTranslationReview(
       observation: [published?.revision ?? null, published?.updatedAt ?? null, currentStamp],
     };
   });
+  const runtimeIds = new Set(context.batches.filter(({ runtimeSnapshot }) => runtimeSnapshot).map(({ id }) => id));
+  const blockedGroups = new Set(rows.filter(({ batchId, entry }) =>
+    runtimeIds.has(batchId) && entry.state === "blocked",
+  ).map(({ batchId }) => batchId));
+  return rows.map((row) => row.entry.state === "approved" && blockedGroups.has(row.batchId)
+    ? { ...row, entry: { ...row.entry, state: "blocked", reason: "Another value in this review group changed. Review the current catalog again." } }
+    : row);
 }
 
 export function summarizeTranslationReviewBatches(
@@ -280,6 +241,7 @@ export function summarizeTranslationReviewBatches(
       evidenceDigest: batch.evidenceDigest,
       state,
       approvedAt: approval?.approvedAt ?? null,
+      ...(batch.runtimeSnapshot ? { origin: "discovered" as const, runtimeSnapshot: batch.runtimeSnapshot } : {}),
       reviewToken:
         state === "review"
           ? translationReviewDigest([

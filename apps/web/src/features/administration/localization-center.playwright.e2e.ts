@@ -300,10 +300,11 @@ test("keeps the previous report and confirmed results when refresh fails, then r
   expect(calls).toEqual(expectedCalls);
 });
 
-test("requires explicit group approval, reads status from the refreshed plan, and never publishes on approval", async ({ page }) => {
+test("displays discovery read-only and requires separate approval and synchronization", async ({ page }) => {
   const batch: LocalizationTranslationReviewBatch = {
     id: "workspace-review",
     title: "Workspace labels",
+    origin: "discovered",
     evidenceDigest: "workspace-evidence",
     state: "review",
     reviewToken: "workspace-review-token",
@@ -355,13 +356,49 @@ test("requires explicit group approval, reads status from the refreshed plan, an
     state: "completed",
     entries: batch.entries.map((entry) => ({ ...entry, state: "completed" })),
   };
+  const historicalBatch: LocalizationTranslationReviewBatch = {
+    ...completedBatch,
+    origin: undefined,
+    id: "historical-review",
+    title: "Historical labels",
+  };
+  const discovery = (ready: number, confirm: number) => ({
+    baseline: "ready" as const,
+    catalogIdentity: "runtime-catalog-identity",
+    languages: [{
+      locale: "ar",
+      counts: { ready, confirm, replace: 0, packaged: 0, needsPreparation: 0, blocked: 0, historical: 1 },
+    }],
+  });
   const refresh = holdResponse();
   const steps = [
-    { call: checkPlan, response: { ...plan(reviewedLanguage), reviewBatches: [batch] } },
+    {
+      call: checkPlan,
+      response: {
+        ...plan(reviewedLanguage),
+        runtimeDiscovery: discovery(0, 1),
+        reviewBatches: [batch, historicalBatch],
+      },
+    },
     { call: approval, response: { state: "completed" } },
-    { call: checkPlan, response: { ...plan(eligibleLanguage), reviewBatches: [approvedBatch] }, wait: refresh.wait },
+    {
+      call: checkPlan,
+      response: {
+        ...plan(eligibleLanguage),
+        runtimeDiscovery: discovery(1, 0),
+        reviewBatches: [approvedBatch, historicalBatch],
+      },
+      wait: refresh.wait,
+    },
     { call: publish("ar", "ar-fresh"), response: { ...published("ar"), operationCounts } },
-    { call: checkPlan, response: { ...plan(language("ar", "Arabic", { published: true })), reviewBatches: [completedBatch] } },
+    {
+      call: checkPlan,
+      response: {
+        ...plan(language("ar", "Arabic", { published: true })),
+        runtimeDiscovery: discovery(0, 0),
+        reviewBatches: [completedBatch, historicalBatch],
+      },
+    },
   ];
   const expectedCalls = steps.map(({ call }) => call);
   const calls = await mockApi(page, steps);
@@ -371,9 +408,20 @@ test("requires explicit group approval, reads status from the refreshed plan, an
   const checkbox = group.getByRole("checkbox", { name: /I reviewed every listed translation/ });
   const approve = group.getByRole("button", { name: "Approve entire review group" });
   const sync = center.getByRole("button", { name: "Synchronize all languages", exact: true });
+  const panel = center.getByRole("region", { name: "Automatic UI translation discovery" });
+  const evidence = panel.getByText("runtime-catalog-identity", { exact: true });
+  const historical = detailToggle(center, /^Historical labels/);
 
+  await expect(panel.getByText(/0 ready to synchronize · 1 to review for confirmation.*1 historical/).first()).toBeVisible();
+  await expect(panel.getByRole("button")).toHaveCount(0);
+  await expect(evidence).toBeHidden();
+  await detailToggle(panel, /^Technical evidence$/).click();
+  await expect(evidence).toBeVisible();
+  await expect(historical).toHaveText("Historical labels · 1 entry · Completed");
   await expect(group).toHaveJSProperty("open", false);
+  await expect(batchToggle).toContainText("Automatically discovered");
   await expect(batchToggle).toContainText("Needs review");
+  await expect(sync).toHaveClass(/hu-button--primary/);
   await expect(sync).toBeDisabled();
   await batchToggle.click();
   await expect(group.getByText("Your messages", { exact: true })).toBeVisible();
@@ -393,10 +441,12 @@ test("requires explicit group approval, reads status from the refreshed plan, an
   await expect(batchToggle).toContainText("Approved for synchronization");
   await expect(approve).toHaveCount(0);
   await expect(sync).toBeEnabled();
+  await expect(panel.getByText(/1 ready to synchronize · 0 to review for confirmation/).first()).toBeVisible();
   expect(calls).toEqual(expectedCalls.slice(0, 3));
 
   await sync.click();
   await expect(batchToggle).toContainText("Completed");
+  await expect(historical).toHaveText("Historical labels · 1 entry · Completed");
   await expect(center.getByText("0 inserted · 1 confirmed · 0 replaced.", { exact: true })).toBeVisible();
   expect(calls).toEqual(expectedCalls);
 });

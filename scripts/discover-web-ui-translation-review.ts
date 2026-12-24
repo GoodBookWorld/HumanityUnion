@@ -10,11 +10,14 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual, parseArgs } from "node:util";
 
 import {
+  inspectTranslationCatalogPath,
+  isSafeTranslationCatalogPath,
+  prepareTranslationReviewCandidate,
+} from "../apps/api/src/modules/web-ui-message-packs/discover-translation-candidates.js";
+import {
   PACKAGED_WEB_UI_CATALOGS_DIR,
   resolvePackagedWebUiCatalog,
 } from "../apps/api/src/modules/web-ui-message-packs/packaged-web-ui-catalog.js";
-import { selectedTranslationProtectionError } from "../apps/api/src/modules/web-ui-message-packs/plan-selected-packaged-web-ui-updates.js";
-import { hasCompatibleReviewStructure } from "../apps/api/src/modules/web-ui-message-packs/plan-translation-review.js";
 import {
   parseTranslationReviewEvidence,
   type TranslationReviewCandidate,
@@ -38,39 +41,7 @@ const usage = `Usage: node --import tsx scripts/discover-web-ui-translation-revi
 const isCatalog = (value: unknown): value is Catalog =>
   value != null && typeof value === "object" && !Array.isArray(value);
 
-function isSafePath(path: string): boolean {
-  return (
-    path.length <= 512 &&
-    path
-      .split(".")
-      .every(
-        (part) =>
-          part &&
-          !/[^A-Za-z0-9_-]/.test(part) &&
-          part !== "prototype" &&
-          !Object.hasOwn(Object.prototype, part),
-      )
-  );
-}
-
-/** Distinguish true absence from a conflicting ancestor or a literal dotted key. */
-function inspectPath(tree: Catalog, path: string) {
-  let node: unknown = tree;
-  const parts = path.split(".");
-  for (const [index, part] of parts.entries()) {
-    if (!isCatalog(node)) return { kind: "blocked" } as const;
-    for (let end = index + 2; end <= parts.length; end += 1) {
-      if (Object.hasOwn(node, parts.slice(index, end).join("."))) {
-        return { kind: "ambiguous" } as const;
-      }
-    }
-    if (!Object.hasOwn(node, part)) return { kind: "missing" } as const;
-    node = node[part];
-  }
-  return { kind: "present", value: node } as const;
-}
-
-function stringValue(leaf: ReturnType<typeof inspectPath>): string | undefined {
+function stringValue(leaf: ReturnType<typeof inspectTranslationCatalogPath>): string | undefined {
   return leaf.kind === "present" && typeof leaf.value === "string" ? leaf.value : undefined;
 }
 
@@ -102,14 +73,14 @@ export function discoverWebUiTranslationReview(input: {
     const { locale, published, baseTarget, packagedTarget } = locales.get(key)!;
     for (const path of paths) {
       const skip = (reason: string) => skipped.push({ locale, path, reason });
-      if (!isSafePath(path)) {
+      if (!isSafeTranslationCatalogPath(path)) {
         skip("unsafe path");
         continue;
       }
-      const source = stringValue(inspectPath(input.english, path));
-      const beforeSource = inspectPath(input.baseEnglish, path);
-      const beforeTarget = inspectPath(baseTarget, path);
-      const target = stringValue(inspectPath(packagedTarget, path));
+      const source = stringValue(inspectTranslationCatalogPath(input.english, path));
+      const beforeSource = inspectTranslationCatalogPath(input.baseEnglish, path);
+      const beforeTarget = inspectTranslationCatalogPath(baseTarget, path);
+      const target = stringValue(inspectTranslationCatalogPath(packagedTarget, path));
       if (
         source == null ||
         beforeSource.kind === "ambiguous" ||
@@ -122,55 +93,23 @@ export function discoverWebUiTranslationReview(input: {
       const sourceChanged = source !== previousSource;
       if (!sourceChanged && target === stringValue(beforeTarget)) continue;
 
-      const live = inspectPath(published, path);
-      const existing = stringValue(live);
-      if (!sourceChanged && existing !== undefined && existing === target) continue;
-
-      if (!source.trim() || previousSource?.trim() === "" || !target?.trim()) {
-        skip("blank current/previous English or missing/blank packaged target");
-        continue;
-      }
-      const normalizedTarget = target.trim().normalize();
       if (
-        normalizedTarget === source.trim().normalize() ||
-        normalizedTarget === previousSource?.trim().normalize()
-      ) {
-        skip("packaged target copies current or previous English");
+        !sourceChanged &&
+        target !== undefined &&
+        target === stringValue(inspectTranslationCatalogPath(published, path))
+      )
         continue;
-      }
-      if (live.kind !== "missing" && existing === undefined) {
-        skip("published value or ancestor is not a safe string path");
-        continue;
-      }
-      const expectedTarget = existing ?? null;
-      const protection = selectedTranslationProtectionError(path, expectedTarget, target, source);
-      if (protection) {
-        skip(protection);
-        continue;
-      }
-      if (!hasCompatibleReviewStructure(source, target)) {
-        skip(
-          "packaged target fails WEB_UI review structure (ICU, placeholders, rich text, routes, or markers)",
-        );
-        continue;
-      }
-      if (
-        [source, previousSource, existing, target].some((value) => (value?.length ?? 0) > 8_192)
-      ) {
-        skip("text exceeds the review manifest length limit");
-        continue;
-      }
 
-      entries.push({
+      const { candidate, reason } = prepareTranslationReviewCandidate({
         locale,
         path,
-        operation:
-          expectedTarget === null ? "insert" : expectedTarget === target ? "confirm" : "replace",
         source,
-        ...(sourceChanged && previousSource !== undefined ? { previousSource } : {}),
-        expectedTarget,
+        previousSource,
+        published,
         target,
       });
+      if (candidate) entries.push(candidate);
+      if (reason) skip(reason);
     }
   }
 

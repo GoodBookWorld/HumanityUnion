@@ -156,6 +156,8 @@ export const MONGO_COLLECTIONS = {
   legalLocalization: "legal_localization",
   /** Admin/persisted WEB_UI message packs for arbitrary Registry locales. */
   webUiMessagePacks: "web_ui_message_packs",
+  /** Singleton WEB_UI discovery catalog baseline, advanced by verified API startup. */
+  webUiDiscoveryBaseline: "web_ui_discovery_baseline",
   /** Immutable WEB_UI translation review receipts, keyed by evidence digest. */
   webUiTranslationReviewApprovals: "web_ui_translation_review_approvals",
   /** Durable Admin language localization activation jobs (one active generation per locale). */

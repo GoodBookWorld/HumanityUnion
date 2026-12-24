@@ -19,6 +19,7 @@ import {
   LocalizationCenter,
   LocalizationCenterReport,
   LocalizationRunReport,
+  LocalizationRuntimeDiscovery,
 } from "./components/LocalizationCenter";
 import { LocalizationTranslationReview } from "./components/LocalizationTranslationReview";
 
@@ -90,6 +91,87 @@ const prepared: LocalizationPreparedPublicationPlan = {
 };
 
 describe("Localization Center local rendering", () => {
+  it("summarizes automatic discoveries and keeps per-language counts and identity collapsed", () => {
+    const html = renderToStaticMarkup(
+      createElement(LocalizationRuntimeDiscovery, {
+        languages: [language],
+        hasDiscoveredReviews: true,
+        report: {
+          baseline: "ready",
+          catalogIdentity: "catalog-identity",
+          languages: [
+            {
+              locale: "ar",
+              counts: {
+                ready: 1,
+                confirm: 2,
+                replace: 3,
+                packaged: 4,
+                needsPreparation: 5,
+                blocked: 6,
+                historical: 7,
+              },
+            },
+            {
+              locale: "fr",
+              counts: {
+                ready: 2,
+                confirm: 0,
+                replace: 0,
+                packaged: 0,
+                needsPreparation: 0,
+                blocked: 0,
+                historical: 0,
+              },
+            },
+          ],
+        },
+      }),
+    );
+    assert.match(html, /The discovery baseline is ready/);
+    assert.match(
+      html,
+      /3 ready to synchronize · 2 to review for confirmation · 3 to review for replacement · 4 packaged candidates · 5 need preparation · 6 blocked · 7 historical \(unchanged\)/,
+    );
+    assert.match(html, /<details><summary>Discovery counts by language<\/summary>/);
+    assert.match(html, /Arabic:<\/strong> 1 ready to synchronize/);
+    assert.match(html, /<bdi>fr<\/bdi>:<\/strong> 2 ready to synchronize/);
+    assert.match(
+      html,
+      /<details><summary>Technical evidence<\/summary>.*<code>catalog-identity<\/code>.*<\/details>/,
+    );
+    assert.match(
+      html,
+      /Discovery does not change translations or call a translation provider\. Approving an automatically discovered group below saves the reviewed entries for synchronization/,
+    );
+    assert.doesNotMatch(html, /<button|<details[^>]*\bopen(?:=|\s|>)/);
+  });
+
+  it("distinguishes an empty ready report from unavailable discovery and omits the panel for older reports", () => {
+    const renderDiscovery = (report?: LocalizationSynchronizationPlan["runtimeDiscovery"]) =>
+      renderToStaticMarkup(
+        createElement(LocalizationRuntimeDiscovery, {
+          report,
+          languages: [],
+          hasDiscoveredReviews: false,
+        }),
+      );
+    assert.equal(renderDiscovery(), "");
+    assert.match(
+      renderDiscovery({ baseline: "ready", catalogIdentity: null, languages: [] }),
+      /No automatic discoveries to report/,
+    );
+    for (const [baseline, label] of [
+      ["unregistered", /isn’t registered yet\. The API registers it automatically at startup/],
+      ["unavailable", /The discovery baseline is unavailable/],
+      ["mismatch", /The running catalog does not match the registered discovery baseline/],
+    ] as const) {
+      const html = renderDiscovery({ baseline, catalogIdentity: null, languages: [] });
+      assert.match(html, label);
+      assert.doesNotMatch(html, /No automatic discoveries|ready to synchronize|Technical evidence|<button/);
+    }
+  });
+
   it("without a prepared plan, keeps diagnostics and the existing next action", () => {
     const loading = renderToStaticMarkup(createElement(LocalizationCenter));
     assert.match(loading, /Localization Center/);

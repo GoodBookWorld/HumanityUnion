@@ -10,6 +10,15 @@ async function start(): Promise<void> {
   await bootstrapAuthPersistence();
   await bootstrapEventInfrastructure();
   await bootstrapMongoPersistence();
+  if (process.env.NODE_ENV === "production") {
+    const { registerWebUiDiscoveryBaselineAtStartup } = await import(
+      "./modules/web-ui-message-packs/web-ui-discovery-baseline.js"
+    );
+    const status = await registerWebUiDiscoveryBaselineAtStartup();
+    if (status !== "ready") {
+      console.warn(`WEB_UI runtime discovery baseline is ${status}; discovery remains disabled.`);
+    }
+  }
   const { materializeCanonicalInitialInitiativeRevisions } = await import(
     "./modules/initiative-version-revision/materialize-canonical-initial-revisions.js"
   );

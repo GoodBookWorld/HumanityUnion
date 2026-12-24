@@ -2,6 +2,7 @@ import {
   normalizeLanguageRegistryLocaleKey,
   type LanguageRegistryRecord,
   type LocalizationLanguagePlan,
+  type LocalizationRuntimeDiscoveryCounts,
   type LocalizationSynchronizationIssue,
   type LocalizationSynchronizationPlan,
 } from "@hu/types";
@@ -21,6 +22,16 @@ import {
   type ObservedTranslationReview,
   type TranslationReviewContext,
 } from "../web-ui-message-packs/plan-translation-review.js";
+import {
+  discoverRuntimeTranslationReviews,
+  mergeFrozenRuntimeReviews,
+  runtimeDiscoveryHistory,
+} from "../web-ui-message-packs/runtime-translation-discovery.js";
+import type { TranslationReviewEvidenceBatch } from "../web-ui-message-packs/translation-review-evidence.js";
+import {
+  readWebUiDiscoveryBaseline,
+  type WebUiDiscoveryBaseline,
+} from "../web-ui-message-packs/web-ui-discovery-baseline.js";
 import { getPublishedWebUiMessagePackByLocale } from "../web-ui-message-packs/web-ui-message-pack.repository.js";
 import { assessMediaCarouselPlpPresenceForLocale } from "./assess-media-carousel-plp-presence.js";
 import { measureBoundedPwaCivicCoverage } from "./language-localization-activation/bounded-pwa-civic-coverage.js";
@@ -115,7 +126,14 @@ async function planLanguage(input: {
   readonly measureContent: boolean;
   readonly contentFrozen: boolean;
   readonly deps: typeof readers;
-}): Promise<{ language: LocalizationLanguagePlan; review: ObservedTranslationReview[] }> {
+  readonly runtimeBaseline: WebUiDiscoveryBaseline | null;
+  readonly mergeRuntime: typeof mergeFrozenRuntimeReviews;
+}): Promise<{
+  language: LocalizationLanguagePlan;
+  review: ObservedTranslationReview[];
+  context: TranslationReviewContext;
+  discoveryCounts?: LocalizationRuntimeDiscoveryCounts;
+}> {
   const { record, deps, catalogInputs, reviewContext, measureContent, contentFrozen } = input;
   const { locale } = record;
   const { source, parity, englishPackage } = catalogInputs;
@@ -151,10 +169,30 @@ async function planLanguage(input: {
     published,
     activation: activationRead.ok ? (job?.status ?? null) : "unavailable" as const,
   };
-  const review = canonicalEnglish ? [] : observeLocaleTranslationReview(reviewContext, target);
+  const staticReview = canonicalEnglish ? [] : observeLocaleTranslationReview(reviewContext, target);
+  const discover = !canonicalEnglish && !reviewContext.unavailable && input.runtimeBaseline?.status === "ready";
+  const runtime = discover
+    ? await observe(() => input.mergeRuntime(reviewContext, target, staticReview))
+    : null;
+  const frozenContext = runtime?.ok ? runtime.value : reviewContext;
+  const frozenReview = runtime?.ok ? observeLocaleTranslationReview(frozenContext, target) : staticReview;
   const prepared = canonicalEnglish
     ? null
-    : planReviewedWebUiPublication(target, reviewContext, review);
+    : planReviewedWebUiPublication(target, frozenContext, frozenReview);
+  const discoveries = runtime?.ok && input.runtimeBaseline
+    ? discoverRuntimeTranslationReviews(
+        target,
+        runtimeDiscoveryHistory(input.runtimeBaseline),
+        frozenReview,
+        new Set(prepared?.operations.map(({ path }) => path)),
+      )
+    : null;
+  const context = discoveries
+    ? { ...frozenContext, batches: [...frozenContext.batches, ...discoveries.batches] }
+    : frozenContext;
+  const review = discoveries?.batches.length
+    ? [...frozenReview, ...observeLocaleTranslationReview({ ...context, batches: discoveries.batches }, target)]
+    : frozenReview;
   const issues: LocalizationSynchronizationIssue[] = [];
   function issue(fields: IssueInput) {
     issues.push({
@@ -168,6 +206,14 @@ async function planLanguage(input: {
       requiresAdministrator: true,
       requiresDeployment: false,
       ...fields,
+    });
+  }
+  if (runtime && !runtime.ok) {
+    issue({
+      type: "published_catalog_unavailable",
+      reason: "Frozen translation reviews could not be checked for this language.",
+      operation: "retry_diagnostics",
+      nextAction: "Refresh synchronization status before approving or applying runtime reviews for this language.",
     });
   }
 
@@ -293,7 +339,9 @@ async function planLanguage(input: {
           "Missing published keys have packaged candidates for selected preview, but preparation against the current source is not verified.",
         operation: "publish_selected_keys",
         nextAction:
-          "Verify the candidate values against the current English source, then use Preview selected translations and apply only approved values.",
+          discoveries
+            ? "Review the packaged candidates in Localization Center and approve only verified wording."
+            : "Verify the candidate values against the current English source, then use Preview selected translations and apply only approved values.",
         translationGeneration: "unknown",
       },
       verifiedInsertions: {
@@ -499,7 +547,10 @@ async function planLanguage(input: {
     content,
     issues,
   };
-  return { language, review };
+  return {
+    language, review, context,
+    ...(discoveries ? { discoveryCounts: { ...discoveries.counts, ready: prepared?.plan.eligibleCount ?? 0 } } : {}),
+  };
 }
 
 /** Admin-only observations; no seeding, status refresh, generation, or queue calls. */
@@ -508,7 +559,11 @@ export async function planLocalizationSynchronization(
     readonly actorUserId: string;
     readonly contentLanguageId?: unknown;
   },
-  deps: typeof readers & { readonly reviewContext?: typeof readTranslationReviewContext } = readers,
+  deps: typeof readers & {
+    readonly reviewContext?: typeof readTranslationReviewContext;
+    readonly runtimeBaseline?: typeof readWebUiDiscoveryBaseline;
+    readonly mergeRuntime?: typeof mergeFrozenRuntimeReviews;
+  } = readers,
 ): Promise<LocalizationSynchronizationPlan> {
   const active = (await deps.listLanguages(input.actorUserId)).filter((record) => record.enabled);
   if (
@@ -537,6 +592,14 @@ export async function planLocalizationSynchronization(
     input.contentLanguageId == null && (deps === readers || deps.reviewContext)
       ? await (deps.reviewContext ?? readTranslationReviewContext)()
       : { batches: [], approvals: new Map() };
+  const runtimeBaseline = input.contentLanguageId == null && (deps === readers || deps.runtimeBaseline)
+    ? await (deps.runtimeBaseline ?? readWebUiDiscoveryBaseline)()
+    : null;
+  const reviewBatchIndex = new Map<string, TranslationReviewEvidenceBatch>(
+    reviewContext.batches.map((batch) => [batch.id, batch]),
+  );
+  const approvals = new Map(reviewContext.approvals);
+  const discoveryLanguages: NonNullable<LocalizationSynchronizationPlan["runtimeDiscovery"]>["languages"][number][] = [];
   // Small parallel batches; overview never loads the civic corpus.
   for (let index = 0; index < selected.length; index += 4) {
     const planned = await Promise.all(
@@ -548,15 +611,23 @@ export async function planLocalizationSynchronization(
           contentFrozen,
           deps,
           measureContent: input.contentLanguageId != null,
+          runtimeBaseline,
+          mergeRuntime: deps.mergeRuntime ?? mergeFrozenRuntimeReviews,
         }),
       ),
     );
-    for (const { language, review } of planned) {
+    for (const { language, review, context, discoveryCounts } of planned) {
       languages.push(language);
       observations.push(...review);
+      for (const batch of context.batches) reviewBatchIndex.set(batch.id, batch);
+      for (const [digest, approval] of context.approvals) approvals.set(digest, approval);
+      if (discoveryCounts) discoveryLanguages.push({ locale: language.locale, counts: discoveryCounts });
     }
   }
-  const reviewBatches = summarizeTranslationReviewBatches(reviewContext, observations);
+  const reviewBatches = summarizeTranslationReviewBatches(
+    { ...reviewContext, batches: [...reviewBatchIndex.values()], approvals },
+    observations,
+  );
   return {
     checkedAt: new Date().toISOString(),
     health:
@@ -575,5 +646,12 @@ export async function planLocalizationSynchronization(
     languages,
     ...(reviewBatches.length > 0 ? { reviewBatches } : {}),
     ...(reviewContext.unavailable ? { reviewUnavailable: reviewContext.unavailable } : {}),
+    ...(runtimeBaseline ? {
+      runtimeDiscovery: {
+        baseline: runtimeBaseline.status,
+        catalogIdentity: runtimeBaseline.catalogIdentity,
+        languages: discoveryLanguages,
+      },
+    } : {}),
   };
 }

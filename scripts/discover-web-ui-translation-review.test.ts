@@ -1,9 +1,94 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import {
+  inspectTranslationCatalogPath,
+  isSafeTranslationCatalogPath,
+  prepareTranslationReviewCandidate,
+} from "../apps/api/src/modules/web-ui-message-packs/discover-translation-candidates.js";
 import { discoverWebUiTranslationReview } from "./discover-web-ui-translation-review.js";
 
 const batch = { id: "ui-changes", title: "UI wording changes" };
+
+test("shared catalog inspection distinguishes own nested values, absence, conflicts, and aliases", () => {
+  const path = "common.group.label";
+  assert.equal(isSafeTranslationCatalogPath(path), true);
+  for (const unsafe of ["", "common..label", "common.prototype.label", "a".repeat(513)]) {
+    assert.equal(isSafeTranslationCatalogPath(unsafe), false);
+    assert.deepEqual(inspectTranslationCatalogPath({}, unsafe), { kind: "blocked" });
+  }
+  const tree = { common: { group: { label: " Exact ", nullable: null } } };
+  assert.deepEqual(inspectTranslationCatalogPath(tree, path), {
+    kind: "present",
+    value: " Exact ",
+  });
+  assert.deepEqual(inspectTranslationCatalogPath(tree, "common.group.nullable"), {
+    kind: "present",
+    value: null,
+  });
+  assert.deepEqual(inspectTranslationCatalogPath(Object.create(tree), path), { kind: "missing" });
+  assert.deepEqual(inspectTranslationCatalogPath({ common: { group: [] } }, path), {
+    kind: "blocked",
+  });
+  assert.deepEqual(inspectTranslationCatalogPath({ ...tree, "common.group": {} }, path), {
+    kind: "ambiguous",
+  });
+  assert.deepEqual(inspectTranslationCatalogPath({ common: { "group.label": "Alias" } }, path), {
+    kind: "ambiguous",
+  });
+  const withAccessor = {
+    get common(): never {
+      throw new Error("Inspection must not call this getter");
+    },
+  };
+  assert.deepEqual(inspectTranslationCatalogPath(withAccessor, path), { kind: "blocked" });
+});
+
+test("shared candidate preparation accepts unchanged published wording for confirmation", () => {
+  const result = prepareTranslationReviewCandidate({
+    locale: "fr",
+    path: "common.save",
+    source: "Save",
+    previousSource: "Save",
+    published: { common: { save: " Enregistrer " } },
+    target: " Enregistrer ",
+  });
+  assert.deepEqual(result, {
+    candidate: {
+      locale: "fr",
+      path: "common.save",
+      source: "Save",
+      operation: "confirm",
+      expectedTarget: " Enregistrer ",
+      target: " Enregistrer ",
+    },
+    reason: null,
+  });
+});
+
+test("shared candidate preparation rejects conflicts and enforces discovery policies", () => {
+  const input = {
+    locale: "fr",
+    path: "common.save",
+    source: "Save",
+    published: {},
+    target: "Enregistrer",
+  };
+  for (const [changes, reason] of [
+    [{ published: { common: { save: undefined } } }, /published/],
+    [{ published: { ...input.published, "common.save": "Ancien" } }, /published/],
+    [{ path: "seo.title" }, /ordinary WEB_UI coverage/],
+    [{ path: "legalPublic.privacy" }, /Privacy Policy/],
+    [{ source: "Save at Humanity Union Society" }, /Humanity Union Society/],
+    [{ previousSource: "Café", target: " Cafe\u0301 " }, /previous English/],
+    [{ source: "Total: {count, number}", target: "Total : {count}" }, /ICU/],
+    [{ published: { common: { save: "a".repeat(8_193) } } }, /manifest length/],
+  ] as const) {
+    const result = prepareTranslationReviewCandidate({ ...input, ...changes });
+    assert.equal(result.candidate, null);
+    assert.match(result.reason ?? "", reason);
+  }
+});
 
 test("discovers source and target-only edits, binding each operation to exact published wording", () => {
   const { document, skipped } = discoverWebUiTranslationReview({

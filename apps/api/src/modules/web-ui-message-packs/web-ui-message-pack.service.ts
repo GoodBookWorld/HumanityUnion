@@ -44,8 +44,17 @@ import {
   planReviewedWebUiPublication,
   type VerifiedTranslationOperation,
 } from "./plan-reviewed-web-ui-publication.js";
-import { observeLocaleTranslationReview, readTranslationReviewContext } from "./plan-translation-review.js";
-import { recordTranslationReviewApproval } from "./translation-review-evidence.js";
+import {
+  observeLocaleTranslationReview,
+  readTranslationReviewContext,
+  type TranslationReviewContext,
+} from "./plan-translation-review.js";
+import { mergeFrozenRuntimeReviews } from "./runtime-translation-discovery.js";
+import {
+  freezeRuntimeTranslationReview,
+  recordTranslationReviewApproval,
+} from "./translation-review-evidence.js";
+import { readWebUiDiscoveryBaseline } from "./web-ui-discovery-baseline.js";
 import {
   planSelectedPackagedWebUiUpdates,
   type SelectedPackagedReplacement,
@@ -798,11 +807,15 @@ export async function approveAdminTranslationReview(
       "The review is no longer applicable or was already approved. Refresh before approving.",
     );
   }
-  const approval = await deps.recordApproval({
+  const receipt = {
     evidenceDigest: batch.evidenceDigest,
     approvedAt: new Date().toISOString(),
     approvedByParticipantId: admin.participantId,
-  });
+  };
+  const frozen = freezeRuntimeTranslationReview(batch);
+  const approval = frozen
+    ? await deps.recordApproval(receipt, frozen)
+    : await deps.recordApproval(receipt);
   return { batchId: batch.id, approvedAt: approval.approvedAt };
 }
 
@@ -815,6 +828,8 @@ export async function publishAdminPreparedWebUiTranslations(
   },
   deps: typeof preparedPublicationDependencies & {
     readonly reviewContext?: typeof readTranslationReviewContext;
+    readonly runtimeBaseline?: typeof readWebUiDiscoveryBaseline;
+    readonly mergeRuntime?: typeof mergeFrozenRuntimeReviews;
   } = preparedPublicationDependencies,
 ): Promise<LocalizationPreparedPublicationResult> {
   const admin = await assertAdminActor(input.actorUserId);
@@ -837,7 +852,7 @@ export async function publishAdminPreparedWebUiTranslations(
     deps.activation(record.locale),
     deps === preparedPublicationDependencies || deps.reviewContext
       ? (deps.reviewContext ?? readTranslationReviewContext)()
-      : { batches: [], approvals: new Map() },
+      : { batches: [], approvals: new Map() } satisfies TranslationReviewContext,
   ]);
   const packaged = deps.packaged(record.locale).messages;
   const target = {
@@ -848,8 +863,18 @@ export async function publishAdminPreparedWebUiTranslations(
     published,
     activation: job?.status ?? null,
   };
-  const review = observeLocaleTranslationReview(reviewContext, target);
-  const current = planReviewedWebUiPublication(target, reviewContext, review);
+  const staticReview = observeLocaleTranslationReview(reviewContext, target);
+  const baseline = !("unavailable" in reviewContext && reviewContext.unavailable) &&
+    (deps === preparedPublicationDependencies || deps.runtimeBaseline)
+    ? await (deps.runtimeBaseline ?? readWebUiDiscoveryBaseline)() : null;
+  const context = baseline?.status === "ready"
+    ? await (deps.mergeRuntime ?? mergeFrozenRuntimeReviews)(reviewContext, target, staticReview)
+        // A runtime receipt is never executable on a failed read. The separate
+        // legacy evidence can still execute if its own token is unchanged.
+        .catch(() => reviewContext)
+    : reviewContext;
+  const review = context === reviewContext ? staticReview : observeLocaleTranslationReview(context, target);
+  const current = planReviewedWebUiPublication(target, context, review);
   if (!published || !current?.plan.planToken || current.plan.planToken !== input.body.planToken) {
     throw new WebUiMessagePackRevisionConflictError(
       "The prepared publication plan is no longer applicable. Check synchronization status again.",

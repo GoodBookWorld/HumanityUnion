@@ -1,0 +1,18 @@
+# Runtime UI translation discovery
+
+## Normal release workflow
+
+1. Change public and participant strings in the WEB catalogs and keep the API copies in parity. The normal API build runs the parity gate and produces an identity for its packaged catalogs. Admin-only wording is outside this workflow.
+2. Deploy matching API and WEB builds. The API checks its own packaged files against the build identity and registers that observation using its existing Mongo connection. This does not certify the separately deployed WEB artifact and does not approve any translation.
+3. Open Localization Center. The read-only synchronization plan compares the current English and packaged values with the retained baseline, live published values, and existing evidence. Review packaged candidates, unchanged wording, or proposed replacements in the displayed groups. Approving a group records only its exact evidence and the existing approval receipt; **Synchronize all languages** publishes eligible work in the existing per-locale atomic operation.
+
+No catalog export, offline CLI invocation, or hand-authored release manifest is required for normal changes. The existing CLI remains available for diagnostics and offline analysis. Semantic review and administrator approval are still required for new candidates. Missing wording with no usable package is reported as requiring future preparation; this phase does not call a translation provider. A locale without a published pack still uses its existing first-publication workflow.
+
+## Evidence and bounds
+
+- The first verified API artifact is an anchor, not historical translation evidence. The singleton `web_ui_discovery_baseline` keeps the head, up to four previous artifacts, and the original anchor. It stores exact English and hashes of exact packaged target values with shared columns and compression, not copies of published catalogs. A bounded identity ledger prevents a previously observed older artifact from overwriting the head on rollback. Runtime discovery pauses on a mismatch; existing release-manifest evidence remains available.
+- The anchor and recent artifacts cover net changes and intervening deployed versions within this window. A release never observed by this API, or a change that exists only in an evicted snapshot, cannot be reconstructed from the baseline. Approved groups retain their exact wording in the existing receipt collection independently of that window. If the catalog changes before publication, re-review the new state; a rollback does not make an older approval eligible by itself.
+- A group is tied to one published pack and revision and to exact source, expected published wording and packaged fingerprint. Discovery never writes. Group sizes and the number surfaced per locale and operation are bounded; more candidates can surface after earlier groups are resolved. Existing receipts and consumed operation keys remain valid; unrelated changes and activation-blocked locales are not written.
+- Historical entries without recognized freshness evidence are not treated as incorrect or queued just for lacking evidence. A changed package value does not authorize replacing unknown or manually changed wording. Discovery can report protected items or offer unchanged wording for semantic confirmation when the English source actually changed. Structural checks and package equality are not semantic approval.
+
+There are no new environment variables, provider settings, or migrations. A normal production API boot creates the baseline collection on first registration using the existing Mongo permissions; the receipt schema extension is additive.

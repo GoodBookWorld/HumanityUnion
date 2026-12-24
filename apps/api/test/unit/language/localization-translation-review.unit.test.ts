@@ -50,6 +50,7 @@ import { hasCompatibleReviewStructure } from "../../../src/modules/web-ui-messag
 import { preparedWebUiPublicationEvidence } from "../../../src/modules/web-ui-message-packs/prepared-web-ui-publication-evidence.js";
 import {
   parseTranslationReviewEvidence,
+  readRuntimeTranslationReviewApprovals,
   readTranslationReviewApprovals,
   recordTranslationReviewApproval,
   resetTranslationReviewApprovalsForTests,
@@ -72,6 +73,8 @@ import {
   publishAdminPreparedWebUiTranslations,
   setWebUiMessagePackAdminAssertOverrideForTests,
 } from "../../../src/modules/web-ui-message-packs/web-ui-message-pack.service.js";
+import { fingerprintWebUiEnglishLeaf } from "../../../src/modules/web-ui-message-packs/web-ui-draft-builder.js";
+import type { WebUiDiscoveryBaseline } from "../../../src/modules/web-ui-message-packs/web-ui-discovery-baseline.js";
 
 const actor = { userId: "review-admin", participantId: "review-participant" };
 const batchId = "future-review-test";
@@ -287,6 +290,95 @@ function publishRequest(overview: Overview, locale: string) {
   assert.ok(plan.planToken, plan.blockers.join("; "));
   return { actorUserId: actor.userId, languageId, body: { planToken: plan.planToken } };
 }
+
+it("discovers, explicitly approves, and atomically applies runtime reviews through the same planner and executor", async () => {
+  const insertion = insert();
+  const unchanged = "ادخل إلى مساحة عمل {siteName}.";
+  const confirmation = candidate("ar", confirmPath, {
+    operation: "confirm", expectedTarget: unchanged, target: unchanged,
+    previousSource: "Go to your workspace on the platform.",
+  });
+  const replacement = candidate("ar", replacePath, {
+    operation: "replace", expectedTarget: "اختر لغة القراءة.", target: "اختر لغة الواجهة.",
+    previousSource: "Choose your preferred reading language.",
+  });
+  const entries = [insertion, confirmation, replacement];
+  const { pack } = await seed("ar", entries, { preserve595: true });
+  const english: MutableTree = {};
+  const packaged: MutableTree = {};
+  for (const { path, source, target } of entries) {
+    putLeaf(english, path, source);
+    putLeaf(packaged, path, target);
+  }
+  const catalogInputs = () => ({
+    source: prepareCatalogSource(english, "api_packaged_english"),
+    parity: null,
+    englishPackage: { status: "available" as const, messages: english },
+  });
+  const versions = [false, true].map((historical) => ({
+    catalogIdentity: historical ? "old" : "current",
+    englishByPath: Object.fromEntries(entries
+      .filter(({ operation }) => !historical || operation !== "insert")
+      .map(({ path, source, previousSource }) => [path, historical ? previousSource ?? source : source])),
+    targetFingerprintsByLocale: { ar: Object.fromEntries(entries
+      .filter(({ operation }) => !historical || operation !== "insert")
+      .map(({ path, expectedTarget, target }) =>
+        [path, fingerprintWebUiEnglishLeaf(historical ? expectedTarget! : target)])) },
+  }));
+  let baselineStatus: WebUiDiscoveryBaseline["status"] = "ready";
+  const runtimeBaseline = async (): Promise<WebUiDiscoveryBaseline> => ({
+    status: baselineStatus, catalogIdentity: "current",
+    currentVersion: versions[0]!, initialAnchor: versions[1]!, previousVersions: [versions[1]!],
+  });
+  const publishDeps = {
+    listLanguages: listPersistedLanguageRegistry,
+    catalogInputs,
+    packaged: () => ({ status: "available" as const, messages: packaged }),
+    published: getPublishedWebUiMessagePackByLocale,
+    activation: getLatestLanguageActivationJobByLocale,
+    reviewContext: async () => ({ batches: [], approvals: new Map() }),
+    persist: compareAndSetWebUiMessagePack,
+    runtimeBaseline,
+  };
+  const overview = () => planLocalizationSynchronization({ actorUserId: actor.userId }, {
+    ...publishDeps,
+    listLanguages: async () => (await listPersistedLanguageRegistry()).filter(({ locale }) => locale === "ar"),
+    measureCoverage: async () => unexpected(),
+    plpJobs: async () => unexpected(),
+    isFrozen: () => false,
+  });
+  const initial = await overview();
+  assert.deepEqual(initial.runtimeDiscovery?.languages, [{
+    locale: "ar", counts: { ready: 0, confirm: 1, replace: 1, packaged: 1, needsPreparation: 0, blocked: 0, historical: 0 },
+  }]);
+  assert.equal(await readRuntimeTranslationReviewApprovals(pack).then((rows) => rows.length), 0);
+  const groups = initial.reviewBatches?.filter(({ origin }) => origin === "discovered") ?? [];
+  assert.equal(groups.length, 3);
+  assert.ok(groups.every(({ state }) => state === "review"));
+  for (const batch of groups) {
+    await approveAdminTranslationReview({
+      actorUserId: actor.userId, batchId: batch.id, body: { reviewToken: batch.reviewToken },
+    }, { readPlan: overview, recordApproval: recordTranslationReviewApproval });
+  }
+  assert.deepEqual(await getPublishedWebUiMessagePackByLocale("ar"), pack);
+  const approved = await overview();
+  const request = publishRequest(approved, "ar");
+  assert.equal(approved.runtimeDiscovery?.languages[0]?.counts.ready, 3);
+  baselineStatus = "mismatch";
+  await assert.rejects(() => publishAdminPreparedWebUiTranslations(request, publishDeps), WebUiMessagePackRevisionConflictError);
+  baselineStatus = "ready";
+  const result = await publishAdminPreparedWebUiTranslations(request, publishDeps);
+  assert.deepEqual(result.operationCounts, { inserted: 1, confirmed: 1, replaced: 1 });
+  assert.equal(result.translationProviderCalls, 0);
+  assert.equal(result.publishedRevision, pack.revision + 1);
+  const saved = await getPublishedWebUiMessagePackByLocale("ar");
+  const expectedMessages = structuredClone(pack.messages) as MutableTree;
+  for (const row of entries) putLeaf(expectedMessages, row.path, row.target);
+  assert.deepEqual(saved?.messages, expectedMessages);
+  assert.equal(saved?.appliedTranslationReviewKeys?.length, 3);
+  assert.ok((await overview()).reviewBatches?.every(({ state }) => state === "completed"));
+  await assert.rejects(() => publishAdminPreparedWebUiTranslations(request, publishDeps), WebUiMessagePackRevisionConflictError);
+});
 
 it("records approval separately, then inserts, confirms, and replaces only the approved leaves", async () => {
   const unchanged = "ادخل إلى مساحة عمل {siteName}.";

@@ -1,7 +1,12 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
-import { normalizeLanguageRegistryLocaleKey } from "@hu/types";
+import {
+  normalizeLanguageRegistryLocaleKey,
+  type LocalizationRuntimeReviewSnapshot,
+  type LocalizationTranslationReviewBatch,
+  type WebUiMessagePackRecord,
+} from "@hu/types";
 import { MongoServerError } from "mongodb";
 
 import { MONGO_COLLECTIONS } from "../../infrastructure/mongodb/mongo-collections.js";
@@ -17,6 +22,7 @@ export interface TranslationReviewCandidate {
   readonly previousSource?: string;
   readonly expectedTarget: string | null;
   readonly target: string;
+  readonly packagedFingerprint?: string | null;
 }
 
 export interface TranslationReviewEvidenceBatch {
@@ -25,6 +31,7 @@ export interface TranslationReviewEvidenceBatch {
   readonly reviewNote?: string;
   readonly entries: readonly TranslationReviewCandidate[];
   readonly evidenceDigest: string;
+  readonly runtimeSnapshot?: LocalizationRuntimeReviewSnapshot;
 }
 
 export interface TranslationReviewApproval {
@@ -109,7 +116,7 @@ function parseCandidate(value: unknown, at: string): TranslationReviewCandidate 
     value,
     at,
     ["locale", "path", "operation", "source", "expectedTarget", "target"],
-    ["previousSource"],
+    ["previousSource", "packagedFingerprint"],
   );
   const locale = text(row.locale, `${at}.locale`, 63);
   if (!/^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/.test(locale) || locale !== locale.trim()) {
@@ -142,6 +149,11 @@ function parseCandidate(value: unknown, at: string): TranslationReviewCandidate 
       ? null
       : text(row.expectedTarget, `${at}.expectedTarget`, MAX_MESSAGE_LENGTH, true);
   const target = text(row.target, `${at}.target`, MAX_MESSAGE_LENGTH);
+  const packagedFingerprint = row.packagedFingerprint;
+  if (Object.hasOwn(row, "packagedFingerprint") && packagedFingerprint !== null &&
+      (typeof packagedFingerprint !== "string" || !/^[a-f0-9]{64}$/.test(packagedFingerprint))) {
+    invalid(`${at}.packagedFingerprint`, "expected a fingerprint or null");
+  }
   if (
     (operation === "insert" && expectedTarget !== null) ||
     (operation === "confirm" && expectedTarget !== target) ||
@@ -157,6 +169,8 @@ function parseCandidate(value: unknown, at: string): TranslationReviewCandidate 
     ...(previousSource === undefined ? {} : { previousSource }),
     expectedTarget,
     target,
+    ...(packagedFingerprint === null || typeof packagedFingerprint === "string"
+      ? { packagedFingerprint } : {}),
   });
 }
 
@@ -173,6 +187,7 @@ function digestBatch(
   title: string,
   reviewNote: string | undefined,
   entries: readonly TranslationReviewCandidate[],
+  runtimeSnapshot?: LocalizationRuntimeReviewSnapshot,
 ): string {
   return createHash("sha256")
     .update(
@@ -185,7 +200,7 @@ function digestBatch(
         title,
         reviewNote ?? null,
         entries.map(
-          ({ locale, path, operation, source, previousSource, expectedTarget, target }) => [
+          ({ locale, path, operation, source, previousSource, expectedTarget, target, packagedFingerprint }) => [
             locale,
             path,
             operation,
@@ -193,8 +208,10 @@ function digestBatch(
             previousSource ?? null,
             expectedTarget,
             target,
+            ...(runtimeSnapshot ? [packagedFingerprint] : []),
           ],
         ),
+        ...(runtimeSnapshot ? [["runtime-v1", runtimeSnapshot.packId, runtimeSnapshot.revision, runtimeSnapshot.updatedAt]] : []),
       ]),
     )
     .digest("hex");
@@ -214,7 +231,7 @@ export function parseTranslationReviewEvidence(
   const batches = manifestArray(manifest.batches, "manifest.batches", 0, MAX_BATCHES).map(
     (value, batchIndex) => {
       const at = `manifest.batches[${batchIndex}]`;
-      const batch = manifestObject(value, at, ["id", "title", "entries"], ["reviewNote"]);
+      const batch = manifestObject(value, at, ["id", "title", "entries"], ["reviewNote", "runtimeSnapshot"]);
       const id = text(batch.id, `${at}.id`, 100);
       if (!/^[A-Za-z0-9]/.test(id) || /[^A-Za-z0-9_.-]/.test(id) || ids.has(id)) {
         invalid(`${at}.id`, "expected a unique batch identifier");
@@ -224,6 +241,18 @@ export function parseTranslationReviewEvidence(
       const reviewNote = Object.hasOwn(batch, "reviewNote")
         ? text(batch.reviewNote, `${at}.reviewNote`, 2_000)
         : undefined;
+      let runtimeSnapshot: LocalizationRuntimeReviewSnapshot | undefined;
+      if (Object.hasOwn(batch, "runtimeSnapshot")) {
+        const snapshot = manifestObject(batch.runtimeSnapshot, `${at}.runtimeSnapshot`, ["packId", "revision", "updatedAt"]);
+        if (typeof snapshot.revision !== "number" || !Number.isSafeInteger(snapshot.revision) || snapshot.revision < 1) {
+          invalid(`${at}.runtimeSnapshot.revision`, "expected a positive revision");
+        }
+        runtimeSnapshot = Object.freeze({
+          packId: text(snapshot.packId, `${at}.runtimeSnapshot.packId`, 256),
+          revision: snapshot.revision,
+          updatedAt: text(snapshot.updatedAt, `${at}.runtimeSnapshot.updatedAt`, 64),
+        });
+      }
       const rows = manifestArray(batch.entries, `${at}.entries`, 1, MAX_BATCH_ENTRIES);
       totalEntries += rows.length;
       if (totalEntries > MAX_TOTAL_ENTRIES) {
@@ -243,12 +272,19 @@ export function parseTranslationReviewEvidence(
           return entry;
         })
         .sort((left, right) => compare(candidateKey(left), candidateKey(right)));
+      if (runtimeSnapshot
+        ? entries.some((entry) => entry.packagedFingerprint === undefined ||
+            normalizeLanguageRegistryLocaleKey(entry.locale) !== normalizeLanguageRegistryLocaleKey(entries[0]!.locale))
+        : entries.some((entry) => entry.packagedFingerprint !== undefined)) {
+        invalid(at, "runtime entries require one locale and exact packaged fingerprints");
+      }
       return Object.freeze({
         id,
         title,
         ...(reviewNote === undefined ? {} : { reviewNote }),
         entries: Object.freeze(entries),
-        evidenceDigest: digestBatch(id, title, reviewNote, entries),
+        ...(runtimeSnapshot ? { runtimeSnapshot } : {}),
+        evidenceDigest: digestBatch(id, title, reviewNote, entries, runtimeSnapshot),
       });
     },
   );
@@ -266,8 +302,30 @@ export function loadTranslationReviewEvidence(): readonly TranslationReviewEvide
   );
 }
 
-type ApprovalDocument = TranslationReviewApproval & { readonly _id: string };
-const memoryApprovals = new Map<string, TranslationReviewApproval>();
+type RuntimeBatch = Omit<TranslationReviewEvidenceBatch, "evidenceDigest">;
+type ApprovalDocument = TranslationReviewApproval & {
+  readonly _id: string;
+  readonly runtimeBatch?: RuntimeBatch;
+};
+const memoryApprovals = new Map<string, ApprovalDocument>();
+
+/** Reconstruct only server-computed immutable evidence, never JSON from the approval request. */
+export function freezeRuntimeTranslationReview(batch: LocalizationTranslationReviewBatch) {
+  if (!batch.runtimeSnapshot) return undefined;
+  const { id, title, reviewNote, runtimeSnapshot } = batch;
+  const entries = batch.entries.map(({ locale, path, source, target, expectedTarget, operation, previousSource, packagedFingerprint }) => ({
+    locale, path, source, target, expectedTarget, operation, packagedFingerprint,
+    ...(previousSource === undefined ? {} : { previousSource }),
+  }));
+  const [verified] = parseTranslationReviewEvidence({
+    schemaVersion: 1,
+    batches: [{ id, title, entries, runtimeSnapshot, ...(reviewNote === undefined ? {} : { reviewNote }) }],
+  });
+  if (!verified || verified.evidenceDigest !== batch.evidenceDigest) {
+    throw new Error("Runtime evidence changed while recording the review.");
+  }
+  return verified;
+}
 
 function useMemoryApprovals(): boolean {
   return (
@@ -300,7 +358,7 @@ export async function readTranslationReviewApprovals(
   if (useMemoryApprovals()) {
     for (const key of keys) {
       const approval = memoryApprovals.get(key);
-      if (approval) approvals.set(key, approval);
+      if (approval) approvals.set(key, immutableApproval(approval));
     }
     return approvals;
   }
@@ -317,15 +375,52 @@ export async function readTranslationReviewApprovals(
   return approvals;
 }
 
+/** Read the current and immediately previous pack revision; older receipts remain audit records. */
+export async function readRuntimeTranslationReviewApprovals(
+  pack: Pick<WebUiMessagePackRecord, "packId" | "revision">,
+): Promise<readonly { batch: TranslationReviewEvidenceBatch; approval: TranslationReviewApproval }[]> {
+  const { packId, revision } = pack;
+  const revisions = [revision, revision - 1];
+  const limit = 128;
+  const documents = useMemoryApprovals()
+    ? [...memoryApprovals.values()].filter((row) => {
+        const snapshot = row.runtimeBatch?.runtimeSnapshot;
+        return snapshot?.packId === packId && revisions.includes(snapshot.revision);
+      })
+    : await (async () => {
+        await connectMongoClient();
+        return approvalCollection().find({
+          "runtimeBatch.runtimeSnapshot.packId": packId,
+          "runtimeBatch.runtimeSnapshot.revision": { $in: revisions },
+        }, { readConcern: { level: "majority" } }).limit(limit + 1).toArray();
+      })();
+  if (documents.length > limit) throw new Error("Too many active runtime translation review receipts.");
+  return documents.map((doc) => {
+    const [batch] = parseTranslationReviewEvidence({ schemaVersion: 1, batches: [doc.runtimeBatch] });
+    if (!batch?.runtimeSnapshot || doc._id !== doc.evidenceDigest || batch.evidenceDigest !== doc._id) {
+      throw new Error("Stored runtime translation review receipt does not match its evidence.");
+    }
+    return { batch, approval: immutableApproval(doc) };
+  });
+}
+
 export async function recordTranslationReviewApproval(
   approval: TranslationReviewApproval,
+  runtimeEvidence?: TranslationReviewEvidenceBatch,
 ): Promise<TranslationReviewApproval> {
   const receipt = immutableApproval(approval);
   const key = receipt.evidenceDigest;
+  let runtimeBatch: RuntimeBatch | undefined;
+  if (runtimeEvidence) {
+    const { evidenceDigest, ...batch } = runtimeEvidence;
+    if (!batch.runtimeSnapshot || evidenceDigest !== key) throw new Error("Invalid runtime review receipt.");
+    runtimeBatch = batch;
+  }
+  const document = { ...receipt, ...(runtimeBatch ? { runtimeBatch } : {}) };
   if (useMemoryApprovals()) {
     const existing = memoryApprovals.get(key);
-    if (existing) return existing;
-    memoryApprovals.set(key, receipt);
+    if (existing) return immutableApproval(existing);
+    memoryApprovals.set(key, { ...document, _id: key });
     return receipt;
   }
 
@@ -336,7 +431,7 @@ export async function recordTranslationReviewApproval(
   try {
     stored = await collection.findOneAndUpdate(
       filter,
-      { $setOnInsert: receipt },
+      { $setOnInsert: document },
       { upsert: true, returnDocument: "after", writeConcern: { w: "majority" } },
     );
   } catch (error) {
