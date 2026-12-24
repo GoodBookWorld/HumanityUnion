@@ -42,6 +42,8 @@ export interface WebUiMessagePackRecord {
    * Absent on packs published before per-leaf source currentness.
    */
   readonly sourceFingerprintsByPath?: Readonly<Record<string, string>> | null;
+  /** Private execution markers, retained across later manual catalog edits. */
+  readonly appliedTranslationReviewKeys?: readonly string[];
 }
 
 export interface WebUiMessagePackUpsertInput {

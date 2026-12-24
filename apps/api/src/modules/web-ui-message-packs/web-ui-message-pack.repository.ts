@@ -523,6 +523,9 @@ export async function upsertWebUiMessagePack(
       input.sourceFingerprintsByPath === undefined
         ? existing?.sourceFingerprintsByPath ?? null
         : input.sourceFingerprintsByPath,
+    ...(existing?.appliedTranslationReviewKeys && {
+      appliedTranslationReviewKeys: existing.appliedTranslationReviewKeys,
+    }),
   };
 
   if (shouldUseMemoryAdapter()) {
@@ -532,9 +535,12 @@ export async function upsertWebUiMessagePack(
   }
 
   await ensureMongoReady();
+  const document = toWebUiMessagePackMongoDocument(record, localeKey);
+  // Only the selected compare-and-set path may insert an execution marker.
+  delete document.appliedTranslationReviewKeys;
   await collection().updateOne(
     { localeKey },
-    { $set: toWebUiMessagePackMongoDocument(record, localeKey) },
+    { $set: document },
     { upsert: true },
   );
   invalidatePublishedWebUiRuntimeCache(localeKey);
@@ -564,6 +570,8 @@ export type CompareAndSetWebUiMessagePackInput = {
    * every caller that does not set this field.
    */
   readonly allowedChangedPaths?: readonly string[];
+  /** Private operation receipts, inserted atomically with a selected update. */
+  readonly recordTranslationReviewKeys?: readonly string[];
 };
 
 function expectedWebUiSourceFingerprintsFilter(
@@ -637,6 +645,14 @@ export async function compareAndSetWebUiMessagePack(
     throw new WebUiMessagePackValidationError(
       "Selected translation updates cannot use Add missing preservation.",
     );
+  }
+  const reviewKeys = input.recordTranslationReviewKeys ?? [];
+  if (reviewKeys.length > 0 && (
+    !input.allowedChangedPaths || new Set(reviewKeys).size !== reviewKeys.length ||
+    reviewKeys.length > input.allowedChangedPaths.length ||
+    reviewKeys.some((key) => !/^[a-f0-9]{64}$/.test(key))
+  )) {
+    throw new WebUiMessagePackValidationError("Invalid selected translation review receipts.");
   }
 
   if (input.preserveExistingPublishedLeaves && input.expectedRevision !== null) {
@@ -738,7 +754,8 @@ export async function compareAndSetWebUiMessagePack(
 
   if (shouldUseMemoryAdapter()) {
     const existing = getWebUiMessagePackByLocaleMemory(localeKey);
-    if (!existing || existing.revision !== expectedRevision) {
+    if (!existing || existing.revision !== expectedRevision ||
+      reviewKeys.some((key) => existing.appliedTranslationReviewKeys?.includes(key))) {
       throw new WebUiMessagePackRevisionConflictError(conflictMessage);
     }
     const record: WebUiMessagePackRecord = {
@@ -755,6 +772,9 @@ export async function compareAndSetWebUiMessagePack(
         input.sourceFingerprintsByPath === undefined
           ? existing.sourceFingerprintsByPath ?? null
           : input.sourceFingerprintsByPath,
+      ...(reviewKeys.length > 0 || existing.appliedTranslationReviewKeys
+        ? { appliedTranslationReviewKeys: [...(existing.appliedTranslationReviewKeys ?? []), ...reviewKeys] }
+        : {}),
     };
     const ok = compareAndSetWebUiMessagePackMemory({
       localeKey,
@@ -787,8 +807,12 @@ export async function compareAndSetWebUiMessagePack(
       localeKey,
       revision: expectedRevision,
       ...expectedWebUiSourceFingerprintsFilter(input.expectedSourceFingerprintsByPath),
+      ...(reviewKeys.length > 0 && { appliedTranslationReviewKeys: { $nin: [...reviewKeys] } }),
     },
-    { $set: setFields },
+    {
+      $set: setFields,
+      ...(reviewKeys.length > 0 && { $addToSet: { appliedTranslationReviewKeys: { $each: [...reviewKeys] } } }),
+    },
     { returnDocument: "after" },
   );
 

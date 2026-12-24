@@ -69,6 +69,12 @@ export interface LocalizationCatalogCounts {
   readonly readyToPublish: number | null;
 }
 
+export interface LocalizationTranslationOperationCounts {
+  readonly inserted: number;
+  readonly confirmed: number;
+  readonly replaced: number;
+}
+
 export interface LocalizationPreparedPublicationPlan {
   readonly evidenceRevision: string;
   readonly eligibleCount: number;
@@ -79,6 +85,7 @@ export interface LocalizationPreparedPublicationPlan {
   /** Opaque snapshot identifier, not authorization. Null if not executable. */
   readonly planToken: string | null;
   readonly translationProviderCalls: 0;
+  readonly operationCounts?: LocalizationTranslationOperationCounts;
 }
 
 export interface LocalizationPreparedPublicationResult {
@@ -89,6 +96,35 @@ export interface LocalizationPreparedPublicationResult {
   readonly publishedAt: string;
   readonly reviewCount: number;
   readonly translationProviderCalls: 0;
+  readonly operationCounts?: LocalizationTranslationOperationCounts;
+}
+
+export type LocalizationTranslationReviewState = "review" | "approved" | "blocked" | "completed";
+
+export interface LocalizationTranslationReviewEntry {
+  readonly locale: string;
+  readonly path: string;
+  readonly operation: "insert" | "confirm" | "replace";
+  readonly source: string;
+  readonly previousSource?: string;
+  readonly expectedTarget: string | null;
+  readonly target: string;
+  readonly sourceFingerprint: string;
+  readonly targetFingerprint: string;
+  readonly validation: "passed" | "failed";
+  readonly state: LocalizationTranslationReviewState;
+  readonly reason: string | null;
+}
+
+export interface LocalizationTranslationReviewBatch {
+  readonly id: string;
+  readonly title: string;
+  readonly reviewNote?: string;
+  readonly state: LocalizationTranslationReviewState;
+  readonly evidenceDigest: string;
+  readonly reviewToken: string | null;
+  readonly approvedAt: string | null;
+  readonly entries: readonly LocalizationTranslationReviewEntry[];
 }
 
 export interface LocalizationCoverageRow {
@@ -164,4 +200,6 @@ export interface LocalizationSynchronizationPlan {
     readonly deployment: "unverified";
   };
   readonly languages: readonly LocalizationLanguagePlan[];
+  readonly reviewBatches?: readonly LocalizationTranslationReviewBatch[];
+  readonly reviewUnavailable?: string;
 }

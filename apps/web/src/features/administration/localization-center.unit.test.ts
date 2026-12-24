@@ -6,12 +6,21 @@ import type {
   LocalizationPreparedPublicationPlan,
   LocalizationPreparedPublicationResult,
   LocalizationSynchronizationPlan,
+  LocalizationTranslationReviewBatch,
 } from "@hu/types";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { publishAdminPreparedLocalization } from "./admin-languages-api";
-import { LocalizationCenter, LocalizationCenterReport } from "./components/LocalizationCenter";
+import {
+  approveAdminLocalizationReviewBatch,
+  publishAdminPreparedLocalization,
+} from "./admin-languages-api";
+import {
+  LocalizationCenter,
+  LocalizationCenterReport,
+  LocalizationRunReport,
+} from "./components/LocalizationCenter";
+import { LocalizationTranslationReview } from "./components/LocalizationTranslationReview";
 
 const language: LocalizationLanguagePlan = {
   languageId: "lang-ar",
@@ -182,6 +191,128 @@ describe("Localization Center local rendering", () => {
     assert.match(html, /Published Localized Presentation · civic media editorial:.*not measured/);
     assert.doesNotMatch(html, /Last activation snapshot/);
   });
+
+  it("shows collapsed evidence and requires an explicit attestation for the whole eligible group", () => {
+    const batch: LocalizationTranslationReviewBatch = {
+      id: "ui-review",
+      title: "Workspace labels",
+      evidenceDigest: "digest",
+      state: "review",
+      reviewToken: "opaque-review",
+      approvedAt: null,
+      entries: [
+        {
+          locale: "ar",
+          path: "workspace.messages",
+          operation: "confirm",
+          source: "Messages",
+          expectedTarget: "الرسائل",
+          target: "الرسائل",
+          sourceFingerprint: "source-id",
+          targetFingerprint: "target-id",
+          validation: "passed",
+          state: "review",
+          reason: null,
+        },
+      ],
+    };
+    const entry = batch.entries[0]!;
+    const html = renderToStaticMarkup(
+      createElement(LocalizationTranslationReview, {
+        batches: [
+          { ...batch, entries: [entry, { ...entry, path: "workspace.inbox", state: "completed" }] },
+          {
+            ...batch,
+            id: "blocked-review",
+            title: "Blocked labels",
+            state: "blocked",
+            reviewToken: null,
+            entries: [
+              { ...entry, validation: "failed", state: "blocked", reason: "Placeholders differ." },
+            ],
+          },
+        ],
+        busy: false,
+        onApprove: () => assert.fail("Rendering must not send an approval."),
+      }),
+    );
+    assert.match(html, /only to the listed public and participant UI strings/);
+    assert.match(html, /Approval does not publish anything/);
+    assert.doesNotMatch(html, /<details[^>]*\bopen(?:=|\s|>)/);
+    assert.match(html, /<dd dir="auto" lang="en">Messages<\/dd>/);
+    assert.match(html, /<dd dir="auto" lang="ar">الرسائل<\/dd>/);
+    assert.match(html, /Previous English text unavailable/);
+    assert.match(html, /Confirm existing translation without changing its text/);
+    assert.match(html, /Validation failed.*Placeholders differ/);
+    assert.match(html, /source-id.*target-id/);
+    assert.match(html, /I reviewed every listed translation against its English source/);
+    assert.equal(html.match(/Approve entire review group/g)?.length, 1);
+    assert.match(html, /<button[^>]*disabled=""[^>]*>Approve entire review group/);
+    assert.doesNotMatch(html, /opaque-review|<button[^>]*>Publish/);
+  });
+
+  it("explains unavailable review evidence without offering an approval", () => {
+    const html = renderToStaticMarkup(
+      createElement(LocalizationTranslationReview, {
+        unavailable: "Translation review evidence or approvals could not be read.",
+        busy: false,
+        onApprove: () => assert.fail("Unavailable evidence must not be approved."),
+      }),
+    );
+    assert.match(html, /Translation review evidence or approvals could not be read/);
+    assert.doesNotMatch(html, /<button/);
+  });
+
+  it("separates planned counts, actual counts, and non-publication outcomes", () => {
+    const operationCounts = { inserted: 1, confirmed: 2, replaced: 1 };
+    const pilot = {
+      ...language,
+      catalog: {
+        ...language.catalog,
+        preparedPublication: { ...prepared, eligibleCount: 4, operationCounts },
+      },
+    };
+    const planHtml = renderToStaticMarkup(
+      createElement(LocalizationCenterReport, {
+        plan: { ...plan, languages: [pilot] },
+        onCheckContent: () => {},
+      }),
+    );
+    assert.match(planHtml, /Planned: 1 to insert · 2 to confirm · 1 to replace/);
+    const runHtml = renderToStaticMarkup(
+      createElement(LocalizationRunReport, {
+        run: {
+          phase: "finished",
+          refreshed: true,
+          needsFollowUp: true,
+          rows: [
+            {
+              languageId: "lang-ar",
+              locale: "ar",
+              englishName: "Arabic",
+              state: "published",
+              publication: {
+                locale: "ar",
+                publishedKeyCount: 4,
+                previousRevision: 7,
+                publishedRevision: 8,
+                publishedAt: plan.checkedAt,
+                reviewCount: 0,
+                translationProviderCalls: 0,
+                operationCounts,
+              },
+            },
+            { languageId: "lang-fr", locale: "fr", englishName: "French", state: "skipped", reasons: [] },
+            { languageId: "lang-it", locale: "it", englishName: "Italian", state: "blocked", reasons: [] },
+            { languageId: "lang-de", locale: "de", englishName: "German", state: "failed", reasons: [] },
+          ],
+        },
+      }),
+    );
+    assert.match(runHtml, /1 language published · 4 translation operations/);
+    assert.match(runHtml, /4 · Revision 7 → 8 · 1 inserted · 2 confirmed · 1 replaced/);
+    assert.match(runHtml, /Languages: 1 skipped · 1 blocked · 1 failed/);
+  });
 });
 
 it("posts only the token to the selected language and returns the publication result", async (t) => {
@@ -205,5 +336,20 @@ it("posts only the token to the selected language and returns the publication re
     return Response.json({ success: true, data: result });
   });
   assert.deepEqual(await publishAdminPreparedLocalization("language/ar", "opaque-token"), result);
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
+it("posts only the token to the selected review group and accepts an empty approval response", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async (input: string, init?: RequestInit) => {
+    assert.equal(
+      new URL(input).pathname,
+      "/api/v1/admin/languages/localization-synchronization-plan/translation-review/ui%2Freview/approve",
+    );
+    assert.equal(init?.method, "POST");
+    assert.equal(new Headers(init?.headers).get("Content-Type"), "application/json");
+    assert.deepEqual(JSON.parse(String(init?.body)), { reviewToken: "opaque-review" });
+    return new Response(null, { status: 204 });
+  });
+  await approveAdminLocalizationReviewBatch("ui/review", "opaque-review");
   assert.equal(fetch.mock.callCount(), 1);
 });

@@ -426,6 +426,19 @@
   padding-inline-start: 1.25rem;
 }
 
+.localization-center__review-values dt {
+  font-weight: 600;
+}
+
+.localization-center__review-values dd {
+  margin-inline-start: 0;
+  white-space: pre-wrap;
+}
+
+.localization-center__review-entries > li + li {
+  margin-block-start: 0.75rem;
+}
+
 .admin-languages__action-group {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));

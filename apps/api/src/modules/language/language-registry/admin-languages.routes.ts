@@ -47,7 +47,10 @@ import {
   WebUiMessagePackRevisionConflictError,
   WebUiMessagePackValidationError,
 } from "../../web-ui-message-packs/web-ui-message-pack.errors.js";
-import { publishAdminPreparedWebUiTranslations } from "../../web-ui-message-packs/web-ui-message-pack.service.js";
+import {
+  approveAdminTranslationReview,
+  publishAdminPreparedWebUiTranslations,
+} from "../../web-ui-message-packs/web-ui-message-pack.service.js";
 
 const adminLanguagesRouter = Router();
 
@@ -137,6 +140,33 @@ adminLanguagesRouter.get(
 );
 
 adminLanguagesRouter.post(
+  "/localization-synchronization-plan/translation-review/:batchId/approve",
+  requireJwtAuthenticationMiddleware,
+  async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    try {
+      const { batchId } = req.params;
+      if (typeof batchId !== "string" || !batchId.trim()) {
+        throw new AdministrationValidationError("Select one translation review batch.");
+      }
+      const result = await approveAdminTranslationReview({
+        actorUserId: req.auth!.id,
+        batchId,
+        body: req.body,
+      });
+      res.json(createSuccessResponse(result, "Translation review approved. Nothing was published."));
+    } catch (error) {
+      const status = resolveErrorStatus(error);
+      if (status >= 500) {
+        res.status(status).json(createFailureResponse("Translation review approval could not be confirmed."));
+      } else {
+        handleError(res, error);
+      }
+    }
+  },
+);
+
+adminLanguagesRouter.post(
   "/localization-synchronization-plan/:languageId/publish-prepared",
   requireJwtAuthenticationMiddleware,
   async (req, res) => {
@@ -151,7 +181,7 @@ adminLanguagesRouter.post(
         languageId,
         body: req.body,
       });
-      res.json(createSuccessResponse(result, "Prepared translations published."));
+      res.json(createSuccessResponse(result, "Reviewed translation operations applied."));
     } catch (error) {
       const status = resolveErrorStatus(error);
       if (status >= 500) {

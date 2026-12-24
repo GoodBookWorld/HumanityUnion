@@ -12,6 +12,7 @@ export type WebUiMessagePackMongoDocument = {
   updatedByParticipantId?: string | null;
   sourceNote?: string | null;
   sourceFingerprintsByPath?: Readonly<Record<string, string>> | null;
+  appliedTranslationReviewKeys?: readonly string[];
 };
 
 export function toWebUiMessagePackMongoDocument(
@@ -30,6 +31,7 @@ export function toWebUiMessagePackMongoDocument(
     updatedByParticipantId: record.updatedByParticipantId ?? null,
     sourceNote: record.sourceNote ?? null,
     sourceFingerprintsByPath: record.sourceFingerprintsByPath ?? null,
+    ...(record.appliedTranslationReviewKeys && { appliedTranslationReviewKeys: record.appliedTranslationReviewKeys }),
   };
 }
 
@@ -47,5 +49,6 @@ export function fromWebUiMessagePackMongoDocument(
     updatedByParticipantId: doc.updatedByParticipantId ?? null,
     sourceNote: doc.sourceNote ?? null,
     sourceFingerprintsByPath: doc.sourceFingerprintsByPath ?? null,
+    ...(doc.appliedTranslationReviewKeys && { appliedTranslationReviewKeys: doc.appliedTranslationReviewKeys }),
   };
 }

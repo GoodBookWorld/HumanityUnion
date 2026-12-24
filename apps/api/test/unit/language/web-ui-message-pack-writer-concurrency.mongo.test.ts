@@ -163,5 +163,31 @@ for (const adapter of ["memory", "MongoDB"] as const) {
       assert.equal(winner.value.revision, 1);
       assert.deepEqual(await getWebUiMessagePackByLocale(locale), winner.value);
     });
+
+    it("records review execution atomically and preserves the marker through a later edit", async () => {
+      const locale = "zz-ReviewMarker";
+      const created = await compareAndSetWebUiMessagePack({
+        locale, messages: MESSAGES, expectedRevision: null,
+      });
+      const reviewKey = "a".repeat(64);
+      const reviewed = {
+        locale,
+        messages: { common: { save: "Conservar" } },
+        expectedRevision: created.revision,
+        allowedChangedPaths: ["common.save"],
+        recordTranslationReviewKeys: [reviewKey],
+      };
+      const applied = await compareAndSetWebUiMessagePack(reviewed);
+      assert.deepEqual(applied.appliedTranslationReviewKeys, [reviewKey]);
+      const manual = await compareAndSetWebUiMessagePack({
+        locale, messages: MESSAGES, expectedRevision: applied.revision,
+      });
+      await assert.rejects(
+        compareAndSetWebUiMessagePack({ ...reviewed, expectedRevision: manual.revision }),
+        WebUiMessagePackRevisionConflictError,
+      );
+      assert.deepEqual(await getWebUiMessagePackByLocale(locale), manual);
+      assert.deepEqual(manual.appliedTranslationReviewKeys, [reviewKey]);
+    });
   });
 }

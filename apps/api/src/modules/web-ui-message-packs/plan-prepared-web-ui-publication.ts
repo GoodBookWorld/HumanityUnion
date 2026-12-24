@@ -104,6 +104,7 @@ export function planPreparedWebUiPublication(input: {
   }
 
   const insertions: { path: string; value: string; fingerprint: string }[] = [];
+  const alreadyPublishedPaths: string[] = [];
   let reviewCount = evidence.paths.length;
   let alreadyPublishedCount = 0;
   if (published && evidenceMatches) {
@@ -114,6 +115,7 @@ export function planPreparedWebUiPublication(input: {
       if (typeof target !== "string" || !leaf) continue;
       if (existing === target) {
         alreadyPublishedCount += 1;
+        alreadyPublishedPaths.push(path);
         reviewCount -= 1;
       } else if (
         blockers.length === 0 &&
@@ -155,5 +157,5 @@ export function planPreparedWebUiPublication(input: {
     planToken,
     translationProviderCalls: 0,
   };
-  return { plan, insertions };
+  return { plan, insertions, alreadyPublishedPaths };
 }

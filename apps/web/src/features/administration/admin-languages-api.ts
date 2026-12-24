@@ -68,6 +68,22 @@ export function fetchLocalizationSynchronizationPlan(
   );
 }
 
+export async function approveAdminLocalizationReviewBatch(
+  batchId: string,
+  reviewToken: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  await apiRequest<unknown>(
+    `${LOCALIZATION_SYNCHRONIZATION_PLAN_PATH}/translation-review/${encodeURIComponent(batchId)}/approve`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reviewToken }),
+      signal,
+    },
+  );
+}
+
 export function publishAdminPreparedLocalization(
   languageId: string,
   planToken: string,

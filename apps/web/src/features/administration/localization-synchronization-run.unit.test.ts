@@ -154,6 +154,57 @@ it("publishes eligible future batches sequentially, skipping synchronized and bl
   assert.ok(snapshots.some(({ phase }) => phase === "refreshing"));
 });
 
+it("confirms metadata-only publication with a new revision and validates actual operation counts", async () => {
+  const withCounts = (
+    row: LocalizationLanguagePlan,
+    operationCounts: NonNullable<LocalizationPreparedPublicationResult["operationCounts"]>,
+  ): LocalizationLanguagePlan => ({
+    ...row,
+    catalog: {
+      ...row.catalog,
+      preparedPublication: { ...row.catalog.preparedPublication!, operationCounts },
+    },
+  });
+  const confirmation = { inserted: 0, confirmed: 1, replaced: 0 };
+  const mixed = { inserted: 1, confirmed: 1, replaced: 1 };
+  const confirmedOnly = withCounts(language("ar", "eligible", 1), confirmation);
+  const mixedOperations = withCounts(language("fr", "eligible", 3), mixed);
+  const refresh = async () => plan(language("ar", "published"), language("fr", "published"));
+  const outcome = await runPreparedLocalization({
+    plan: plan(confirmedOnly, mixedOperations),
+    publish: async (id) =>
+      id === confirmedOnly.languageId
+        ? { ...publication("ar", 1), operationCounts: confirmation }
+        : { ...publication("fr", 3), operationCounts: mixed },
+    refresh,
+    onProgress: noProgress,
+    shouldContinue,
+  });
+  assert.deepEqual(outcome.rows.map(({ state }) => state), ["published", "published"]);
+  const [ar, fr] = outcome.rows;
+  assert.equal(ar?.state === "published" && ar.publication.publishedRevision, 5);
+  assert.deepEqual(fr?.state === "published" && fr.publication.operationCounts, mixed);
+  assert.equal(outcome.needsFollowUp, false);
+
+  for (const [result, expected] of [
+    [{ ...publication("ar", 1), operationCounts: { ...confirmation, confirmed: 2 } }, "failed"],
+    [{ ...publication("ar", 1), operationCounts: { ...confirmation, confirmed: 0, replaced: 1 } }, "failed"],
+    [{ ...publication("ar", 1), operationCounts: { ...confirmation, inserted: -1, replaced: 1 } }, "failed"],
+    [{ ...publication("ar", 1), operationCounts: { ...confirmation, inserted: 0.5, confirmed: 0.5 } }, "failed"],
+    [{ ...publication("ar", 1), operationCounts: confirmation, publishedRevision: 4 }, "failed"],
+    [publication("ar", 1), "published"], // Legacy response: only the total is known.
+  ] as const) {
+    const invalid = await runPreparedLocalization({
+      plan: plan(confirmedOnly),
+      publish: async () => result,
+      refresh,
+      onProgress: noProgress,
+      shouldContinue,
+    });
+    assert.equal(invalid.rows[0]?.state, expected, JSON.stringify(result));
+  }
+});
+
 it("continues after partial failure and a fresh retry never submits a successful locale again", async () => {
   const initial = plan(language("de"), language("fr"), language("he"));
   const refreshed = plan(language("de", "published"), language("fr"), language("he", "published"));

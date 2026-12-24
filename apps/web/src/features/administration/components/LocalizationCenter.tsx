@@ -4,10 +4,12 @@ import type {
   LocalizationLanguagePlan,
   LocalizationPreparedPublicationPlan,
   LocalizationSynchronizationPlan,
+  LocalizationTranslationOperationCounts,
 } from "@hu/types";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 
 import {
+  approveAdminLocalizationReviewBatch,
   fetchLocalizationSynchronizationPlan,
   publishAdminPreparedLocalization,
 } from "../admin-languages-api";
@@ -17,6 +19,10 @@ import {
   summarizeLocalization,
   type LocalizationRun,
 } from "../localization-synchronization-run";
+import {
+  LocalizationTranslationReview,
+  reviewApprovalToken,
+} from "./LocalizationTranslationReview";
 
 const healthLabel = {
   up_to_date: "Up to date in checked scope",
@@ -70,6 +76,13 @@ function PreparedPublication({
         publish, {prepared.reviewCount} need review, {prepared.alreadyPublishedCount} already
         published.
       </p>
+      {prepared.operationCounts ? (
+        <p className="hu-caption">
+          Planned: {prepared.operationCounts.inserted} to insert ·{" "}
+          {prepared.operationCounts.confirmed} to confirm · {prepared.operationCounts.replaced} to
+          replace.
+        </p>
+      ) : null}
       <p className="hu-caption">
         Preparation evidence revision:{" "}
         <bdi>
@@ -108,9 +121,11 @@ function PreparedPublication({
 function LocalizationOverview({
   plan,
   summary,
+  supportsReview,
 }: {
   readonly plan: LocalizationSynchronizationPlan;
   readonly summary: ReturnType<typeof summarizeLocalization>;
+  readonly supportsReview: boolean;
 }) {
   const affected = summary.rows.filter(({ decision }) => decision.state !== "skipped");
   const blockedByReason = new Map<string, string[]>();
@@ -151,7 +166,9 @@ function LocalizationOverview({
       ) : null}
       {summary.eligibleLocales > 0 ? (
         <p className="hu-caption">
-          Ready to publish missing translations for{" "}
+          {supportsReview
+            ? "Ready to synchronize prepared UI translations for "
+            : "Ready to publish missing translations for "}
           {summary.rows
             .filter(({ decision }) => decision.state === "eligible")
             .map(({ language }) => language.englishName)
@@ -193,14 +210,24 @@ function LocalizationOverview({
       ) : null}
       {summary.stale + summary.unverified + summary.invalid > 0 ? (
         <p className="hu-caption">
-          Stale, unverified, and invalid translations are not replaced by synchronization.
+          {supportsReview
+            ? "Synchronization does not change stale, unverified, or invalid translations without an approved review."
+            : "Stale, unverified, and invalid translations are not replaced by synchronization."}
         </p>
       ) : null}
     </>
   );
 }
 
-function LocalizationRunReport({ run }: { readonly run: LocalizationRun }) {
+function formatActualOperationCounts({
+  inserted,
+  confirmed,
+  replaced,
+}: LocalizationTranslationOperationCounts) {
+  return `${inserted} inserted · ${confirmed} confirmed · ${replaced} replaced`;
+}
+
+export function LocalizationRunReport({ run }: { readonly run: LocalizationRun }) {
   const published = run.rows.filter((row) => row.state === "published");
   const unresolved = run.rows.filter(
     ({ state }) => state === "failed" || state === "conflict" || state === "not_attempted",
@@ -208,6 +235,29 @@ function LocalizationRunReport({ run }: { readonly run: LocalizationRun }) {
   const active = run.rows.find(({ state }) => state === "publishing");
   const queued = run.rows.filter(({ state }) => state === "queued").length;
   const total = published.reduce((count, row) => count + row.publication.publishedKeyCount, 0);
+  const operations = { inserted: 0, confirmed: 0, replaced: 0 };
+  let withOperationCounts = 0;
+  for (const { publication } of published) {
+    if (!publication.operationCounts) continue;
+    withOperationCounts += 1;
+    operations.inserted += publication.operationCounts.inserted;
+    operations.confirmed += publication.operationCounts.confirmed;
+    operations.replaced += publication.operationCounts.replaced;
+  }
+  const withoutOperationCounts = published.length - withOperationCounts;
+  const totalLabel = withOperationCounts > 0 ? "translation operation" : "translation";
+  const outcomes = [
+    ["skipped", "skipped"],
+    ["blocked", "blocked"],
+    ["failed", "failed"],
+    ["review", "need review"],
+    ["conflict", "plan changed"],
+    ["not_attempted", "not attempted"],
+  ] as const;
+  const localeOutcomes = outcomes.flatMap(([state, label]) => {
+    const count = run.rows.filter((row) => row.state === state).length;
+    return count ? [`${count} ${label}`] : [];
+  });
   return (
     <div>
       <p role="status" className="hu-caption">
@@ -221,10 +271,22 @@ function LocalizationRunReport({ run }: { readonly run: LocalizationRun }) {
               ? "Synchronization finished — follow-up required. "
               : "Synchronization complete. "}
         {published.length} {published.length === 1 ? "language" : "languages"} published · {total}{" "}
-        {total === 1 ? "translation" : "translations"}
+        {totalLabel}{total === 1 ? "" : "s"}
         {unresolved.length > 0 ? ` · ${unresolved.length} not completed` : ""}
         {queued > 0 ? ` · ${queued} waiting` : ""}.
       </p>
+      {withOperationCounts > 0 ? (
+        <p className="hu-caption">
+          {formatActualOperationCounts(operations)}
+          {withoutOperationCounts > 0
+            ? ` · Breakdown unavailable for ${withoutOperationCounts} ${withoutOperationCounts === 1 ? "language" : "languages"}`
+            : ""}
+          .
+        </p>
+      ) : null}
+      {localeOutcomes.length > 0 ? (
+        <p className="hu-caption">Languages: {localeOutcomes.join(" · ")}.</p>
+      ) : null}
       {unresolved.length > 0 ? (
         <ul className="localization-center__list">
           {unresolved.map((row) => (
@@ -244,6 +306,9 @@ function LocalizationRunReport({ run }: { readonly run: LocalizationRun }) {
                 <>
                   Published {row.publication.publishedKeyCount} · Revision{" "}
                   {row.publication.previousRevision} → {row.publication.publishedRevision}
+                  {row.publication.operationCounts
+                    ? ` · ${formatActualOperationCounts(row.publication.operationCounts)}`
+                    : ""}
                   {row.publication.reviewCount > 0
                     ? ` · ${row.publication.reviewCount} prepared-batch keys still need review`
                     : ""}
@@ -487,10 +552,12 @@ export function LocalizationCenter() {
   >({});
   const [contentError, setContentError] = useState<string | null>(null);
   const [reportWarning, setReportWarning] = useState<string | null>(null);
+  const [approving, setApproving] = useState(false);
+  const [reviewNotice, setReviewNotice] = useState<{ ok: boolean; message: string } | null>(null);
   const [run, setRun] = useState<LocalizationRun | null>(null);
   // State disables controls after rendering; this also guards clicks before that render.
   const requestInFlight = useRef(false);
-  const runController = useRef<AbortController | null>(null);
+  const mutationController = useRef<AbortController | null>(null);
 
   const refreshReport = useCallback(async (signal?: AbortSignal) => {
     const report = await fetchLocalizationSynchronizationPlan(
@@ -510,6 +577,7 @@ export function LocalizationCenter() {
     requestInFlight.current = true;
     setChecking(true);
     setContentError(null);
+    setReviewNotice(null);
     try {
       await refreshReport();
     } catch {
@@ -526,7 +594,7 @@ export function LocalizationCenter() {
 
   useEffect(() => {
     void check();
-    return () => runController.current?.abort();
+    return () => mutationController.current?.abort();
   }, [check]);
 
   async function checkContent(languageId: string) {
@@ -574,8 +642,9 @@ export function LocalizationCenter() {
       return;
     requestInFlight.current = true;
     const controller = new AbortController();
-    runController.current = controller;
+    mutationController.current = controller;
     setContentError(null);
+    setReviewNotice(null);
     try {
       const completed = await runPreparedLocalization({
         plan,
@@ -593,20 +662,73 @@ export function LocalizationCenter() {
       }
     } finally {
       requestInFlight.current = false;
-      runController.current = null;
+      mutationController.current = null;
+    }
+  }
+
+  async function approveReview(batchId: string, token: string) {
+    if (requestInFlight.current || reportWarning || !plan || plan.reviewUnavailable) return;
+    const batch = plan.reviewBatches?.find(({ id }) => id === batchId);
+    if (!batch || reviewApprovalToken(batch) !== token) return;
+
+    requestInFlight.current = true;
+    const controller = new AbortController();
+    mutationController.current = controller;
+    setApproving(true);
+    setReviewNotice(null);
+    setContentError(null);
+    try {
+      // Even if the POST response is lost, only the next report can confirm the outcome.
+      await approveAdminLocalizationReviewBatch(batchId, token, AbortSignal.timeout(30_000)).catch(
+        () => undefined,
+      );
+      if (controller.signal.aborted) return;
+      const report = await refreshReport(controller.signal);
+      if (controller.signal.aborted) return;
+      const state = report.reviewBatches?.find(({ id }) => id === batchId)?.state;
+      if (state === "approved" || state === "completed") {
+        setReviewNotice({
+          ok: true,
+          message:
+            state === "approved"
+              ? "The latest report shows this group is approved. Synchronize separately to apply eligible changes."
+              : "The latest report shows this group is completed.",
+        });
+      } else {
+        setReviewNotice({
+          ok: false,
+          message: "The latest report did not confirm approval. Check this group’s current status before retrying.",
+        });
+      }
+    } catch {
+      if (!controller.signal.aborted) {
+        setReportWarning(
+          "Could not verify the review group’s status. Check synchronization status before approving or publishing.",
+        );
+      }
+    } finally {
+      requestInFlight.current = false;
+      mutationController.current = null;
+      setApproving(false);
     }
   }
 
   const summary = plan ? summarizeLocalization(plan) : null;
   const running = run != null && run.phase !== "finished";
-  const busy = checking || checkingContentId != null || running;
+  const busy = checking || checkingContentId != null || running || approving;
+  const supportsReview =
+    plan?.reviewBatches != null ||
+    (plan?.languages.some(({ catalog }) => catalog.preparedPublication?.operationCounts != null) ??
+      false);
 
   return (
     <section className="admin-languages__group" aria-labelledby="localization-center-title">
       <h2 className="admin-languages__group-title" id="localization-center-title">
         Localization Center
       </h2>
-      {plan && summary ? <LocalizationOverview plan={plan} summary={summary} /> : null}
+      {plan && summary ? (
+        <LocalizationOverview plan={plan} summary={summary} supportsReview={supportsReview} />
+      ) : null}
       <div className="localization-center__actions">
         {summary ? (
           <button
@@ -629,8 +751,24 @@ export function LocalizationCenter() {
       </div>
       {summary ? (
         <p className="hu-caption">
-          Publishes verified missing UI translations only. No translation provider calls.
+          {supportsReview
+            ? "Publishes verified missing UI translations and applies approved UI translation reviews. No translation provider calls."
+            : "Publishes verified missing UI translations only. No translation provider calls."}
           {running ? " Keep this page open while synchronization runs." : ""}
+        </p>
+      ) : null}
+      {plan ? (
+        <LocalizationTranslationReview
+          batches={plan.reviewBatches}
+          unavailable={plan.reviewUnavailable}
+          busy={busy || reportWarning != null}
+          onApprove={(id, token) => void approveReview(id, token)}
+        />
+      ) : null}
+      {plan?.reviewUnavailable ? <p role="alert" className="hu-caption">{plan.reviewUnavailable}</p> : null}
+      {approving || reviewNotice ? (
+        <p role={reviewNotice?.ok === false ? "alert" : "status"} className="hu-caption">
+          {approving ? "Recording approval and checking group status…" : reviewNotice?.message}
         </p>
       ) : null}
       {reportWarning ? (
@@ -662,7 +800,7 @@ export function LocalizationCenter() {
         <LocalizationCenterReport
           plan={plan}
           checkedLanguages={checkedLanguages}
-          checking={checking}
+          checking={checking || approving}
           checkingContentId={checkingContentId}
           run={run}
           publicationNeedsRefresh={reportWarning != null}

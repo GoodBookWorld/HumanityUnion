@@ -44,6 +44,9 @@ importers:
       '@aws-sdk/client-s3':
         specifier: ^3.1108.0
         version: 3.1108.0
+      '@formatjs/icu-messageformat-parser':
+        specifier: 3.5.17
+        version: 3.5.17
       '@hu/geography':
         specifier: workspace:*
         version: link:../../packages/geography

@@ -120,6 +120,8 @@ export function summarizeLocalization(plan: LocalizationSynchronizationPlan) {
     plan.health !== "up_to_date" ||
     rows.length === 0 ||
     plan.parity.checkout === "mismatch" ||
+    Boolean(plan.reviewUnavailable) ||
+    (plan.reviewBatches?.some(({ state }) => state !== "completed") ?? false) ||
     summary.eligibleLocales +
       summary.blockedLocales +
       summary.reviewLocales +
@@ -185,14 +187,28 @@ function matchesPlannedPublication(
   count: number,
   result: LocalizationPreparedPublicationResult,
 ) {
-  return (
+  const validResult =
     typeof result?.locale === "string" &&
     normalizeLanguageRegistryLocaleKey(result.locale) ===
       normalizeLanguageRegistryLocaleKey(language.locale) &&
     result.publishedKeyCount === count &&
+    Number.isSafeInteger(result.previousRevision) &&
     result.previousRevision === language.catalog.publishedRevision &&
     result.publishedRevision === result.previousRevision + 1 &&
-    result.translationProviderCalls === 0
+    result.translationProviderCalls === 0;
+  if (!validResult) return false;
+
+  const actual = result.operationCounts;
+  if (actual === undefined) return true; // Older responses confirm only the total.
+  if (!actual) return false;
+  const operations = ["inserted", "confirmed", "replaced"] as const;
+  const planned = language.catalog.preparedPublication?.operationCounts;
+  return (
+    operations.every((operation) => {
+      const value = actual[operation];
+      return Number.isSafeInteger(value) && value >= 0 && (!planned || planned[operation] === value);
+    }) &&
+    actual.inserted + actual.confirmed + actual.replaced === result.publishedKeyCount
   );
 }
 

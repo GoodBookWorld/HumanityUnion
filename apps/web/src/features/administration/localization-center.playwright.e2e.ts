@@ -5,6 +5,7 @@ import type {
   LocalizationLanguagePlan,
   LocalizationPreparedPublicationResult,
   LocalizationSynchronizationPlan,
+  LocalizationTranslationReviewBatch,
 } from "@hu/types";
 
 const baseUrl = process.env.LOCALIZATION_CENTER_E2E_BASE_URL;
@@ -15,7 +16,7 @@ if (webUrl && (
 )) {
   throw new Error("Localization Center browser checks require a local WEB origin.");
 }
-test.skip(!webUrl, "Run against a local production WEB build with LOCALIZATION_CENTER_E2E_BASE_URL set.");
+test.skip(!webUrl, "Run against a local WEB server with LOCALIZATION_CENTER_E2E_BASE_URL set.");
 test.use({
   channel: process.env.LOCALIZATION_CENTER_E2E_BROWSER_CHANNEL,
   serviceWorkers: "block",
@@ -117,7 +118,7 @@ async function mockApi(
   page: Page,
   steps: readonly {
     call: ApiCall;
-    response: LocalizationSynchronizationPlan | LocalizationPreparedPublicationResult | null;
+    response: LocalizationSynchronizationPlan | LocalizationPreparedPublicationResult | Record<string, unknown> | null;
     wait?: Promise<void>;
   }[],
 ) {
@@ -296,5 +297,106 @@ test("keeps the previous report and confirmed results when refresh fails, then r
   await expect(confirmed).toBeVisible();
   await expect(advanced).toHaveCount(0);
   await expect(sync).toBeDisabled();
+  expect(calls).toEqual(expectedCalls);
+});
+
+test("requires explicit group approval, reads status from the refreshed plan, and never publishes on approval", async ({ page }) => {
+  const batch: LocalizationTranslationReviewBatch = {
+    id: "workspace-review",
+    title: "Workspace labels",
+    evidenceDigest: "workspace-evidence",
+    state: "review",
+    reviewToken: "workspace-review-token",
+    approvedAt: null,
+    entries: [{
+      locale: "ar",
+      path: "workspace.messages",
+      operation: "confirm",
+      source: "Messages",
+      previousSource: "Your messages",
+      expectedTarget: "الرسائل",
+      target: "الرسائل",
+      sourceFingerprint: "source-id",
+      targetFingerprint: "target-id",
+      validation: "passed",
+      state: "review",
+      reason: null,
+    }],
+  };
+  const approval: ApiCall = {
+    method: "POST",
+    path: `${path}/translation-review/workspace-review/approve`,
+    body: { reviewToken: batch.reviewToken },
+  };
+  const reviewedLanguage = language("ar", "Arabic", { unverified: 1 });
+  const operationCounts = { inserted: 0, confirmed: 1, replaced: 0 };
+  const eligibleLanguage: LocalizationLanguagePlan = {
+    ...reviewedLanguage,
+    catalog: {
+      ...reviewedLanguage.catalog,
+      preparedPublication: {
+        ...reviewedLanguage.catalog.preparedPublication!,
+        eligibleCount: 1,
+        reviewCount: 0,
+        planToken: "ar-fresh",
+        operationCounts,
+      },
+    },
+  };
+  const approvedBatch: LocalizationTranslationReviewBatch = {
+    ...batch,
+    state: "approved",
+    reviewToken: null,
+    approvedAt: date,
+    entries: batch.entries.map((entry) => ({ ...entry, state: "approved" })),
+  };
+  const completedBatch: LocalizationTranslationReviewBatch = {
+    ...approvedBatch,
+    state: "completed",
+    entries: batch.entries.map((entry) => ({ ...entry, state: "completed" })),
+  };
+  const refresh = holdResponse();
+  const steps = [
+    { call: checkPlan, response: { ...plan(reviewedLanguage), reviewBatches: [batch] } },
+    { call: approval, response: { state: "completed" } },
+    { call: checkPlan, response: { ...plan(eligibleLanguage), reviewBatches: [approvedBatch] }, wait: refresh.wait },
+    { call: publish("ar", "ar-fresh"), response: { ...published("ar"), operationCounts } },
+    { call: checkPlan, response: { ...plan(language("ar", "Arabic", { published: true })), reviewBatches: [completedBatch] } },
+  ];
+  const expectedCalls = steps.map(({ call }) => call);
+  const calls = await mockApi(page, steps);
+  const center = await openCenter(page);
+  const batchToggle = detailToggle(center, /^Workspace labels/);
+  const group = batchToggle.locator("..");
+  const checkbox = group.getByRole("checkbox", { name: /I reviewed every listed translation/ });
+  const approve = group.getByRole("button", { name: "Approve entire review group" });
+  const sync = center.getByRole("button", { name: "Synchronize all languages", exact: true });
+
+  await expect(group).toHaveJSProperty("open", false);
+  await expect(batchToggle).toContainText("Needs review");
+  await expect(sync).toBeDisabled();
+  await batchToggle.click();
+  await expect(group.getByText("Your messages", { exact: true })).toBeVisible();
+  await expect(approve).toBeDisabled();
+  await checkbox.check();
+  await expect(approve).toBeEnabled();
+  expect(calls).toEqual(expectedCalls.slice(0, 1));
+
+  try {
+    await approve.click();
+    await expect.poll(() => [...calls]).toEqual(expectedCalls.slice(0, 3));
+    await expect(batchToggle).toContainText("Needs review");
+    await expect(sync).toBeDisabled();
+  } finally {
+    refresh.release();
+  }
+  await expect(batchToggle).toContainText("Approved for synchronization");
+  await expect(approve).toHaveCount(0);
+  await expect(sync).toBeEnabled();
+  expect(calls).toEqual(expectedCalls.slice(0, 3));
+
+  await sync.click();
+  await expect(batchToggle).toContainText("Completed");
+  await expect(center.getByText("0 inserted · 1 confirmed · 0 replaced.", { exact: true })).toBeVisible();
   expect(calls).toEqual(expectedCalls);
 });

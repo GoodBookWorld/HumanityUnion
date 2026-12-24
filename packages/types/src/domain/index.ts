@@ -143,6 +143,10 @@ export type {
   LocalizationRecommendedOperation,
   LocalizationSynchronizationIssue,
   LocalizationSynchronizationPlan,
+  LocalizationTranslationOperationCounts,
+  LocalizationTranslationReviewBatch,
+  LocalizationTranslationReviewEntry,
+  LocalizationTranslationReviewState,
 } from "./localization-synchronization-plan.js";
 export {
   LANGUAGE_ACTIVATION_CT_OWNED_KINDS,

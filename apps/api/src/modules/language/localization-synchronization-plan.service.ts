@@ -13,7 +13,14 @@ import {
   readCatalogInputs,
   readPackagedCatalog,
 } from "../web-ui-message-packs/observe-web-ui-synchronization.js";
-import { planPreparedWebUiPublication } from "../web-ui-message-packs/plan-prepared-web-ui-publication.js";
+import { planReviewedWebUiPublication } from "../web-ui-message-packs/plan-reviewed-web-ui-publication.js";
+import {
+  observeLocaleTranslationReview,
+  readTranslationReviewContext,
+  summarizeTranslationReviewBatches,
+  type ObservedTranslationReview,
+  type TranslationReviewContext,
+} from "../web-ui-message-packs/plan-translation-review.js";
 import { getPublishedWebUiMessagePackByLocale } from "../web-ui-message-packs/web-ui-message-pack.repository.js";
 import { assessMediaCarouselPlpPresenceForLocale } from "./assess-media-carousel-plp-presence.js";
 import { measureBoundedPwaCivicCoverage } from "./language-localization-activation/bounded-pwa-civic-coverage.js";
@@ -104,11 +111,12 @@ type IssueInput = Omit<
 async function planLanguage(input: {
   readonly record: LanguageRegistryRecord;
   readonly catalogInputs: ReturnType<typeof readCatalogInputs>;
+  readonly reviewContext: TranslationReviewContext;
   readonly measureContent: boolean;
   readonly contentFrozen: boolean;
   readonly deps: typeof readers;
-}): Promise<LocalizationLanguagePlan> {
-  const { record, deps, catalogInputs, measureContent, contentFrozen } = input;
+}): Promise<{ language: LocalizationLanguagePlan; review: ObservedTranslationReview[] }> {
+  const { record, deps, catalogInputs, reviewContext, measureContent, contentFrozen } = input;
   const { locale } = record;
   const { source, parity, englishPackage } = catalogInputs;
   const localeKey = normalizeLanguageRegistryLocaleKey(locale);
@@ -135,16 +143,18 @@ async function planLanguage(input: {
   ]);
   const published = pack.ok ? pack.value : null;
   const job = activationRead.ok ? activationRead.value : null;
+  const target = {
+    languageId: record.languageId,
+    locale,
+    catalogs: catalogInputs,
+    packaged: packaged.messages,
+    published,
+    activation: activationRead.ok ? (job?.status ?? null) : "unavailable" as const,
+  };
+  const review = canonicalEnglish ? [] : observeLocaleTranslationReview(reviewContext, target);
   const prepared = canonicalEnglish
     ? null
-    : planPreparedWebUiPublication({
-        languageId: record.languageId,
-        locale,
-        catalogs: catalogInputs,
-        packaged: packaged.messages,
-        published,
-        activation: activationRead.ok ? (job?.status ?? null) : "unavailable",
-      });
+    : planReviewedWebUiPublication(target, reviewContext, review);
   const issues: LocalizationSynchronizationIssue[] = [];
   function issue(fields: IssueInput) {
     issues.push({
@@ -223,7 +233,8 @@ async function planLanguage(input: {
       source,
       published,
       packaged: packaged.messages,
-      verifiedInsertions: new Set(prepared?.insertions.map(({ path }) => path)),
+      verifiedInsertions: new Set(prepared?.operations
+        .filter(({ operation }) => operation === "insert").map(({ path }) => path)),
       canConsiderPackagedUpdates:
         drift.length === 0 &&
         englishPackage.status === "available" &&
@@ -287,7 +298,7 @@ async function planLanguage(input: {
       },
       verifiedInsertions: {
         type: "verified_prepared_unpublished",
-        reason: "Verified prepared translations from 03B are missing from the published catalog.",
+        reason: "Verified prepared translations are missing from the published catalog.",
         operation: "publish_selected_keys",
         nextAction: "Publish the prepared translations for this language in Localization Center.",
         futureAutomationEligible: true,
@@ -447,7 +458,7 @@ async function planLanguage(input: {
     "content_coverage_incomplete",
     "content_jobs_unavailable",
   ]);
-  return {
+  const language: LocalizationLanguagePlan = {
     languageId: record.languageId,
     locale,
     englishName: record.englishName,
@@ -488,6 +499,7 @@ async function planLanguage(input: {
     content,
     issues,
   };
+  return { language, review };
 }
 
 /** Admin-only observations; no seeding, status refresh, generation, or queue calls. */
@@ -496,7 +508,7 @@ export async function planLocalizationSynchronization(
     readonly actorUserId: string;
     readonly contentLanguageId?: unknown;
   },
-  deps: typeof readers = readers,
+  deps: typeof readers & { readonly reviewContext?: typeof readTranslationReviewContext } = readers,
 ): Promise<LocalizationSynchronizationPlan> {
   const active = (await deps.listLanguages(input.actorUserId)).filter((record) => record.enabled);
   if (
@@ -519,28 +531,40 @@ export async function planLocalizationSynchronization(
   const { source, parity } = catalogInputs;
   const contentFrozen = deps.isFrozen();
   const languages: LocalizationLanguagePlan[] = [];
+  const observations: ObservedTranslationReview[] = [];
+  // A scoped content check is not a second review overview.
+  const reviewContext: TranslationReviewContext =
+    input.contentLanguageId == null && (deps === readers || deps.reviewContext)
+      ? await (deps.reviewContext ?? readTranslationReviewContext)()
+      : { batches: [], approvals: new Map() };
   // Small parallel batches; overview never loads the civic corpus.
   for (let index = 0; index < selected.length; index += 4) {
-    languages.push(
-      ...(await Promise.all(
-        selected.slice(index, index + 4).map((record) =>
-          planLanguage({
-            record,
-            catalogInputs,
-            contentFrozen,
-            deps,
-            measureContent: input.contentLanguageId != null,
-          }),
-        ),
-      )),
+    const planned = await Promise.all(
+      selected.slice(index, index + 4).map((record) =>
+        planLanguage({
+          record,
+          catalogInputs,
+          reviewContext,
+          contentFrozen,
+          deps,
+          measureContent: input.contentLanguageId != null,
+        }),
+      ),
     );
+    for (const { language, review } of planned) {
+      languages.push(language);
+      observations.push(...review);
+    }
   }
+  const reviewBatches = summarizeTranslationReviewBatches(reviewContext, observations);
   return {
     checkedAt: new Date().toISOString(),
     health:
-      parity?.ok === false || languages.some((language) => language.health === "attention")
+      parity?.ok === false || reviewBatches.some(({ state }) => state !== "completed") ||
+      languages.some((language) => language.health === "attention")
         ? "attention"
-        : languages.length === 0 || languages.some((language) => language.health === "undetermined")
+        : reviewContext.unavailable || languages.length === 0 ||
+          languages.some((language) => language.health === "undetermined")
           ? "undetermined"
           : "up_to_date",
     source: { basis: source.basis, revision: source.revision, scope: "public_and_participant" },
@@ -549,5 +573,7 @@ export async function planLocalizationSynchronization(
       deployment: "unverified",
     },
     languages,
+    ...(reviewBatches.length > 0 ? { reviewBatches } : {}),
+    ...(reviewContext.unavailable ? { reviewUnavailable: reviewContext.unavailable } : {}),
   };
 }

@@ -1,0 +1,1450 @@
+{
+  "schemaVersion": 1,
+  "batches": [
+    {
+      "id": "brand-site-name",
+      "title": "Existing translations for the site-name placeholder",
+      "reviewNote": "English changes only the brand placeholder. The existing Spanish badge notices say the request was shipped or delivered rather than the item; the archive disclaimer does not explicitly say governmental. Confirm these exact values only if you intend to retain that wording. Check the actual site name in Spanish articles and Arabic right-to-left display.",
+      "entries": [
+        {
+          "locale": "ar",
+          "path": "auth.chooseNewPasswordSubtitle",
+          "operation": "confirm",
+          "source": "Set a new password for your {siteName} account.",
+          "previousSource": "Set a new password for your Humanity Union account.",
+          "expectedTarget": "عيّن كلمة مرور جديدة لحسابك على منصة {siteName}.",
+          "target": "عيّن كلمة مرور جديدة لحسابك على منصة {siteName}."
+        },
+        {
+          "locale": "ar",
+          "path": "auth.loginSubtitle",
+          "operation": "confirm",
+          "source": "Access your {siteName} workspace.",
+          "previousSource": "Access your Humanity Union workspace.",
+          "expectedTarget": "ادخل إلى مساحة العمل الخاصة بك على منصة {siteName}.",
+          "target": "ادخل إلى مساحة العمل الخاصة بك على منصة {siteName}."
+        },
+        {
+          "locale": "ar",
+          "path": "auth.registerSubtitle",
+          "operation": "confirm",
+          "source": "Create your {siteName} Participant account.",
+          "previousSource": "Create your Humanity Union Participant account.",
+          "expectedTarget": "أنشئ حساب المشارك الخاص بك على منصة {siteName}.",
+          "target": "أنشئ حساب المشارك الخاص بك على منصة {siteName}."
+        },
+        {
+          "locale": "ar",
+          "path": "auth.twoStepLoginHelp",
+          "operation": "confirm",
+          "source": "Two-Step Login adds an email code after your password when you sign in. It confirms access to your email account. It is not identity verification or {siteName} membership.",
+          "previousSource": "Two-Step Login adds an email code after your password when you sign in. It confirms access to your email account. It is not identity verification or Humanity Union membership.",
+          "expectedTarget": "يضيف تسجيل الدخول بخطوتين رمز بريد إلكتروني بعد كلمة مرورك عند تسجيل الدخول. وهو يؤكد الوصول إلى حساب بريدك الإلكتروني، ولا يُعد تحققاً من الهوية ولا عضوية في منصة {siteName}.",
+          "target": "يضيف تسجيل الدخول بخطوتين رمز بريد إلكتروني بعد كلمة مرورك عند تسجيل الدخول. وهو يؤكد الوصول إلى حساب بريدك الإلكتروني، ولا يُعد تحققاً من الهوية ولا عضوية في منصة {siteName}."
+        },
+        {
+          "locale": "ar",
+          "path": "auth.verifyEmailSubtitle",
+          "operation": "confirm",
+          "source": "Confirm your {siteName} account email address.",
+          "previousSource": "Confirm your Humanity Union account email address.",
+          "expectedTarget": "أكّد عنوان البريد الإلكتروني لحسابك على منصة {siteName}.",
+          "target": "أكّد عنوان البريد الإلكتروني لحسابك على منصة {siteName}."
+        },
+        {
+          "locale": "ar",
+          "path": "authoringPage.application.motivationLabel",
+          "operation": "confirm",
+          "source": "Why would you like to contribute to the {siteName} Blog?",
+          "previousSource": "Why would you like to contribute to the Humanity Union Blog?",
+          "expectedTarget": "لماذا تود المساهمة في مدونة {siteName}؟",
+          "target": "لماذا تود المساهمة في مدونة {siteName}؟"
+        },
+        {
+          "locale": "ar",
+          "path": "authoringPage.becomeAuthor.encouragement",
+          "operation": "confirm",
+          "source": "{siteName} encourages publications that look beyond hostility and division and consider how an issue affects people, communities and the wider human experience. Authors may disagree strongly. Support claims with evidence where possible, distinguish fact from opinion, avoid dehumanizing language, explain consequences, acknowledge uncertainty, and consider constructive alternatives.",
+          "previousSource": "Humanity Union encourages publications that look beyond hostility and division and consider how an issue affects people, communities and the wider human experience. Authors may disagree strongly. Support claims with evidence where possible, distinguish fact from opinion, avoid dehumanizing language, explain consequences, acknowledge uncertainty, and consider constructive alternatives.",
+          "expectedTarget": "تشجع منصة {siteName} المنشورات التي تتجاوز العداء والانقسام وتنظر في كيفية تأثير القضية على الناس والمجتمعات والتجربة البشرية الأوسع. قد يختلف المؤلفون بشدة. ادعم الادعاءات بالأدلة حيثما أمكن، وميّز الواقع عن الرأي، وتجنب اللغة المجردة من الإنسانية، واشرح العواقب، وأقرّ بعدم اليقين، وفكّر في البدائل البنّاءة.",
+          "target": "تشجع منصة {siteName} المنشورات التي تتجاوز العداء والانقسام وتنظر في كيفية تأثير القضية على الناس والمجتمعات والتجربة البشرية الأوسع. قد يختلف المؤلفون بشدة. ادعم الادعاءات بالأدلة حيثما أمكن، وميّز الواقع عن الرأي، وتجنب اللغة المجردة من الإنسانية، واشرح العواقب، وأقرّ بعدم اليقين، وفكّر في البدائل البنّاءة."
+        },
+        {
+          "locale": "ar",
+          "path": "authoringPage.becomeAuthor.thanks",
+          "operation": "confirm",
+          "source": "Thank you for your interest in contributing to the {siteName} Blog.",
+          "previousSource": "Thank you for your interest in contributing to the Humanity Union Blog.",
+          "expectedTarget": "شكراً لاهتمامك بالمساهمة في مدونة {siteName}.",
+          "target": "شكراً لاهتمامك بالمساهمة في مدونة {siteName}."
+        },
+        {
+          "locale": "ar",
+          "path": "civicActivity.pageSubtitle",
+          "operation": "confirm",
+          "source": "Your private civic work across the {siteName} lifecycle",
+          "previousSource": "Your private civic work across the Humanity Union lifecycle",
+          "expectedTarget": "عملك المدني الخاص عبر دورة حياة منصة {siteName}",
+          "target": "عملك المدني الخاص عبر دورة حياة منصة {siteName}"
+        },
+        {
+          "locale": "ar",
+          "path": "initiativeExperience.author.archive.document.disclaimer",
+          "operation": "confirm",
+          "source": "This document records civic participation and Initiative activity on the {siteName} platform. It is not an official governmental or legally binding record unless independently recognized by the relevant institution.",
+          "previousSource": "This document records civic participation and Initiative activity on the Humanity Union platform. It is not an official governmental or legally binding record unless independently recognized by the relevant institution.",
+          "expectedTarget": "يسجل هذا المستند المشاركة المدنية ونشاط المبادرة على منصة {siteName}. وهو ليس سجلاً حكومياً رسمياً أو ملزماً قانونياً ما لم يتم الاعتراف به بشكل مستقل من قبل المؤسسة المعنية.",
+          "target": "يسجل هذا المستند المشاركة المدنية ونشاط المبادرة على منصة {siteName}. وهو ليس سجلاً حكومياً رسمياً أو ملزماً قانونياً ما لم يتم الاعتراف به بشكل مستقل من قبل المؤسسة المعنية."
+        },
+        {
+          "locale": "ar",
+          "path": "initiativeExperience.author.petition.public.participationTransparencyNote",
+          "operation": "confirm",
+          "source": "Signing this Petition is a form of civic participation on {siteName}. It is not a legally binding petition and does not, by itself, create any legal or governmental obligation.",
+          "previousSource": "Signing this Petition is a form of civic participation on Humanity Union. It is not a legally binding petition and does not, by itself, create any legal or governmental obligation.",
+          "expectedTarget": "يُعد التوقيع على هذه العريضة شكلاً من أشكال المشاركة المدنية على منصة {siteName}. وهي ليست عريضة ملزمة قانوناً، ولا تنشئ في حد ذاتها أي التزام قانوني أو حكومي.",
+          "target": "يُعد التوقيع على هذه العريضة شكلاً من أشكال المشاركة المدنية على منصة {siteName}. وهي ليست عريضة ملزمة قانوناً، ولا تنشئ في حد ذاتها أي التزام قانوني أو حكومي."
+        },
+        {
+          "locale": "ar",
+          "path": "initiativeExperience.civicArchivePublic.pageTitle",
+          "operation": "confirm",
+          "source": "{siteName} Public Civic Archive",
+          "previousSource": "Humanity Union Public Civic Archive",
+          "expectedTarget": "الأرشيف المدني العام لمنصة {siteName}",
+          "target": "الأرشيف المدني العام لمنصة {siteName}"
+        },
+        {
+          "locale": "ar",
+          "path": "initiativeExperience.manage.messages.serviceUnavailable",
+          "operation": "confirm",
+          "source": "The {siteName} service is temporarily unavailable.",
+          "previousSource": "The Humanity Union service is temporarily unavailable.",
+          "expectedTarget": "خدمة {siteName} غير متاحة مؤقتاً.",
+          "target": "خدمة {siteName} غير متاحة مؤقتاً."
+        },
+        {
+          "locale": "ar",
+          "path": "initiativeExperience.manage.newsSource.disclaimer",
+          "operation": "confirm",
+          "source": "External publisher reference. {siteName} has not independently verified this article.",
+          "previousSource": "External publisher reference. Humanity Union has not independently verified this article.",
+          "expectedTarget": "مرجع ناشر خارجي. لم تتحقق منصة {siteName} من هذه المقالة بشكل مستقل.",
+          "target": "مرجع ناشر خارجي. لم تتحقق منصة {siteName} من هذه المقالة بشكل مستقل."
+        },
+        {
+          "locale": "ar",
+          "path": "initiativeExperience.publicChoice.election.eyebrow",
+          "operation": "confirm",
+          "source": "{siteName} community vote",
+          "previousSource": "Humanity Union community vote",
+          "expectedTarget": "تصويت المجتمع على منصة {siteName}",
+          "target": "تصويت المجتمع على منصة {siteName}"
+        },
+        {
+          "locale": "ar",
+          "path": "initiativeExperience.publicChoice.results.disclaimerBody",
+          "operation": "confirm",
+          "source": "These are {siteName} community voting results. They are not official election results, statistically representative polling, or government-certified results.",
+          "previousSource": "These are Humanity Union community voting results. They are not official election results, statistically representative polling, or government-certified results.",
+          "expectedTarget": "هذه نتائج تصويت المجتمع على منصة {siteName}. وهي ليست نتائج انتخابية رسمية، ولا استطلاعات ممثلة إحصائياً، ولا نتائج معتمدة حكومياً.",
+          "target": "هذه نتائج تصويت المجتمع على منصة {siteName}. وهي ليست نتائج انتخابية رسمية، ولا استطلاعات ممثلة إحصائياً، ولا نتائج معتمدة حكومياً."
+        },
+        {
+          "locale": "ar",
+          "path": "memberProfile.membershipNote",
+          "operation": "confirm",
+          "source": "Membership confirms voluntary support for {siteName}. It does not change voting power or grant identity verification.",
+          "previousSource": "Membership confirms voluntary support for Humanity Union. It does not change voting power or grant identity verification.",
+          "expectedTarget": "تؤكد العضوية الدعم الطوعي لمنصة {siteName}. وهي لا تغيّر قوة التصويت ولا تمنح التحقق من الهوية.",
+          "target": "تؤكد العضوية الدعم الطوعي لمنصة {siteName}. وهي لا تغيّر قوة التصويت ولا تمنح التحقق من الهوية."
+        },
+        {
+          "locale": "ar",
+          "path": "memberProfile.subtitle",
+          "operation": "confirm",
+          "source": "Your {siteName} Participant profile",
+          "previousSource": "Your Humanity Union Participant profile",
+          "expectedTarget": "ملف المشارك الخاص بك على منصة {siteName}",
+          "target": "ملف المشارك الخاص بك على منصة {siteName}"
+        },
+        {
+          "locale": "ar",
+          "path": "membershipPublic.faq.items.what-is-member.question",
+          "operation": "confirm",
+          "source": "What is a Member of the {siteName}?",
+          "previousSource": "What is a Member of the Humanity Union?",
+          "expectedTarget": "ما هو العضو في منصة {siteName}؟",
+          "target": "ما هو العضو في منصة {siteName}؟"
+        },
+        {
+          "locale": "ar",
+          "path": "notifications.types.member_badge_contribution_confirmed.message",
+          "operation": "confirm",
+          "source": "Your official {siteName} Member item request has been confirmed.",
+          "previousSource": "Your official Humanity Union Member item request has been confirmed.",
+          "expectedTarget": "تم تأكيد طلبك للغرض الرسمي للعضو على منصة {siteName}.",
+          "target": "تم تأكيد طلبك للغرض الرسمي للعضو على منصة {siteName}."
+        },
+        {
+          "locale": "ar",
+          "path": "notifications.types.member_badge_delivered.message",
+          "operation": "confirm",
+          "source": "Your official {siteName} Member item request was delivered.",
+          "previousSource": "Your official Humanity Union Member item request was delivered.",
+          "expectedTarget": "تم تسليم الغرض الرسمي للعضو على منصة {siteName}.",
+          "target": "تم تسليم الغرض الرسمي للعضو على منصة {siteName}."
+        },
+        {
+          "locale": "ar",
+          "path": "notifications.types.member_badge_shipped.message",
+          "operation": "confirm",
+          "source": "Your official {siteName} Member item request has shipped.",
+          "previousSource": "Your official Humanity Union Member item request has shipped.",
+          "expectedTarget": "تم شحن الغرض الرسمي للعضو على منصة {siteName}.",
+          "target": "تم شحن الغرض الرسمي للعضو على منصة {siteName}."
+        },
+        {
+          "locale": "ar",
+          "path": "preferences.language.help",
+          "operation": "confirm",
+          "source": "Set your preferred language for {siteName}. Writing Languages are separate and do not change how the site is presented.",
+          "previousSource": "Set your preferred language for Humanity Union. Writing Languages are separate and do not change how the site is presented.",
+          "expectedTarget": "عيّن لغتك المفضلة لمنصة {siteName}. لغات الكتابة منفصلة ولا تغيّر طريقة عرض الموقع.",
+          "target": "عيّن لغتك المفضلة لمنصة {siteName}. لغات الكتابة منفصلة ولا تغيّر طريقة عرض الموقع."
+        },
+        {
+          "locale": "ar",
+          "path": "preferences.language.writingLanguagesHelp",
+          "operation": "confirm",
+          "source": "Add the languages you use for writing and collaboration. These preferences help {siteName} understand how you communicate and do not control your browser's translation language.",
+          "previousSource": "Add the languages you use for writing and collaboration. These preferences help Humanity Union understand how you communicate and do not control your browser's translation language.",
+          "expectedTarget": "أضف اللغات التي تستخدمها للكتابة والتعاون. تساعد هذه التفضيلات منصة {siteName} على فهم طريقة تواصلك، ولا تتحكم في لغة الترجمة في متصفحك.",
+          "target": "أضف اللغات التي تستخدمها للكتابة والتعاون. تساعد هذه التفضيلات منصة {siteName} على فهم طريقة تواصلك، ولا تتحكم في لغة الترجمة في متصفحك."
+        },
+        {
+          "locale": "ar",
+          "path": "preferences.notification.emailHelp",
+          "operation": "confirm",
+          "source": "When enabled, {siteName} will send simple email notifications when new activity requires your attention. Example: \"You have 3 new notifications in your Workspace.\" Emails never contain private conversation content or confidential Initiative information.",
+          "previousSource": "When enabled, Humanity Union will send simple email notifications when new activity requires your attention. Example: \"You have 3 new notifications in your Workspace.\" Emails never contain private conversation content or confidential Initiative information.",
+          "expectedTarget": "عند التفعيل، ترسل منصة {siteName} إشعارات بريد إلكتروني بسيطة عندما يتطلب نشاط جديد انتباهك. مثال: \"لديك 3 إشعارات جديدة في مساحة العمل.\" لا تحتوي رسائل البريد الإلكتروني أبداً على محتوى المحادثات الخاصة أو معلومات سرية عن أي مبادرة.",
+          "target": "عند التفعيل، ترسل منصة {siteName} إشعارات بريد إلكتروني بسيطة عندما يتطلب نشاط جديد انتباهك. مثال: \"لديك 3 إشعارات جديدة في مساحة العمل.\" لا تحتوي رسائل البريد الإلكتروني أبداً على محتوى المحادثات الخاصة أو معلومات سرية عن أي مبادرة."
+        },
+        {
+          "locale": "ar",
+          "path": "preferences.subtitle",
+          "operation": "confirm",
+          "source": "Your {siteName} experience and participation settings",
+          "previousSource": "Your Humanity Union experience and participation settings",
+          "expectedTarget": "إعدادات تجربتك ومشاركتك على منصة {siteName}",
+          "target": "إعدادات تجربتك ومشاركتك على منصة {siteName}"
+        },
+        {
+          "locale": "ar",
+          "path": "preferences.unavailableExplanation",
+          "operation": "confirm",
+          "source": "We couldn't connect to the {siteName} service. Please try again shortly.",
+          "previousSource": "We couldn't connect to the Humanity Union service. Please try again shortly.",
+          "expectedTarget": "تعذّر الاتصال بخدمة منصة {siteName}. يرجى المحاولة مرة أخرى قريباً.",
+          "target": "تعذّر الاتصال بخدمة منصة {siteName}. يرجى المحاولة مرة أخرى قريباً."
+        },
+        {
+          "locale": "ar",
+          "path": "pwa.install.alreadyInstalled",
+          "operation": "confirm",
+          "source": "{siteName} is already installed on this device.",
+          "previousSource": "Humanity Union is already installed on this device.",
+          "expectedTarget": "تطبيق {siteName} مثبت بالفعل على هذا الجهاز.",
+          "target": "تطبيق {siteName} مثبت بالفعل على هذا الجهاز."
+        },
+        {
+          "locale": "ar",
+          "path": "pwa.install.androidHintPrimary",
+          "operation": "confirm",
+          "source": "If an Install {siteName} button is available on this page, use it first.",
+          "previousSource": "If an Install Humanity Union button is available on this page, use it first.",
+          "expectedTarget": "إذا كان زر تثبيت {siteName} متاحاً على هذه الصفحة، فاستخدمه أولاً.",
+          "target": "إذا كان زر تثبيت {siteName} متاحاً على هذه الصفحة، فاستخدمه أولاً."
+        },
+        {
+          "locale": "ar",
+          "path": "pwa.install.androidStep1",
+          "operation": "confirm",
+          "source": "Open {siteName} in Chrome.",
+          "previousSource": "Open Humanity Union in Chrome.",
+          "expectedTarget": "افتح {siteName} في متصفح كروم.",
+          "target": "افتح {siteName} في متصفح كروم."
+        },
+        {
+          "locale": "ar",
+          "path": "pwa.install.androidStep5",
+          "operation": "confirm",
+          "source": "The {siteName} icon will appear on your Home Screen / app launcher.",
+          "previousSource": "The Humanity Union icon will appear on your Home Screen / app launcher.",
+          "expectedTarget": "ستظهر أيقونة {siteName} على شاشتك الرئيسية / مشغل التطبيقات.",
+          "target": "ستظهر أيقونة {siteName} على شاشتك الرئيسية / مشغل التطبيقات."
+        },
+        {
+          "locale": "ar",
+          "path": "pwa.install.appTitle",
+          "operation": "confirm",
+          "source": "{siteName} App",
+          "previousSource": "Humanity Union App",
+          "expectedTarget": "تطبيق {siteName}",
+          "target": "تطبيق {siteName}"
+        },
+        {
+          "locale": "ar",
+          "path": "pwa.install.automaticUnavailable",
+          "operation": "confirm",
+          "source": "Automatic install is not available in this browser session. Use the steps below, or reopen {siteName} in a normal (non-private) browser window if installation does not appear.",
+          "previousSource": "Automatic install is not available in this browser session. Use the steps below, or reopen Humanity Union in a normal (non-private) browser window if installation does not appear.",
+          "expectedTarget": "التثبيت التلقائي غير متوفر في جلسة المتصفح هذه. استخدم الخطوات أدناه، أو أعد فتح {siteName} في نافذة متصفح عادية (وليست خاصة) إذا لم يظهر خيار التثبيت.",
+          "target": "التثبيت التلقائي غير متوفر في جلسة المتصفح هذه. استخدم الخطوات أدناه، أو أعد فتح {siteName} في نافذة متصفح عادية (وليست خاصة) إذا لم يظهر خيار التثبيت."
+        },
+        {
+          "locale": "ar",
+          "path": "pwa.install.guideSubtitle",
+          "operation": "confirm",
+          "source": "Add {siteName} to your Home Screen for faster access and an app-like experience.",
+          "previousSource": "Add Humanity Union to your Home Screen for faster access and an app-like experience.",
+          "expectedTarget": "أضف {siteName} إلى شاشتك الرئيسية للوصول بشكل أسرع وتجربة تشبه التطبيقات.",
+          "target": "أضف {siteName} إلى شاشتك الرئيسية للوصول بشكل أسرع وتجربة تشبه التطبيقات."
+        },
+        {
+          "locale": "ar",
+          "path": "pwa.install.guideTitle",
+          "operation": "confirm",
+          "source": "Install {siteName} App",
+          "previousSource": "Install Humanity Union App",
+          "expectedTarget": "تثبيت تطبيق {siteName}",
+          "target": "تثبيت تطبيق {siteName}"
+        },
+        {
+          "locale": "ar",
+          "path": "pwa.install.installCta",
+          "operation": "confirm",
+          "source": "Install {siteName}",
+          "previousSource": "Install Humanity Union",
+          "expectedTarget": "تثبيت {siteName}",
+          "target": "تثبيت {siteName}"
+        },
+        {
+          "locale": "ar",
+          "path": "pwa.install.iosA2hsStandaloneNote",
+          "operation": "confirm",
+          "source": "After you add the icon, {siteName} opens from the Home Screen as an installed app.",
+          "previousSource": "After you add the icon, Humanity Union opens from the Home Screen as an installed app.",
+          "expectedTarget": "بعد إضافة الأيقونة، تُفتح منصة {siteName} من الشاشة الرئيسية كتطبيق مثبّت.",
+          "target": "بعد إضافة الأيقونة، تُفتح منصة {siteName} من الشاشة الرئيسية كتطبيق مثبّت."
+        },
+        {
+          "locale": "ar",
+          "path": "pwa.install.iosStep1",
+          "operation": "confirm",
+          "source": "Open {siteName} in Safari.",
+          "previousSource": "Open Humanity Union in Safari.",
+          "expectedTarget": "افتح {siteName} في متصفح سفاري.",
+          "target": "افتح {siteName} في متصفح سفاري."
+        },
+        {
+          "locale": "ar",
+          "path": "pwa.install.iosStep6",
+          "operation": "confirm",
+          "source": "Launch {siteName} from the new Home Screen icon.",
+          "previousSource": "Launch Humanity Union from the new Home Screen icon.",
+          "expectedTarget": "شغّل {siteName} من أيقونة الشاشة الرئيسية الجديدة.",
+          "target": "شغّل {siteName} من أيقونة الشاشة الرئيسية الجديدة."
+        },
+        {
+          "locale": "ar",
+          "path": "pwa.install.lead",
+          "operation": "confirm",
+          "source": "Take Humanity with you. Install the app for direct access to your Workspace, Initiatives, Notifications and {siteName} Assistant.",
+          "previousSource": "Take Humanity with you. Install the app for direct access to your Workspace, Initiatives, Notifications and Humanity Union Assistant.",
+          "expectedTarget": "اصطحب الإنسانية معك. ثبّت التطبيق للوصول المباشر إلى مساحة العمل والمبادرات والإشعارات ومساعد {siteName}.",
+          "target": "اصطحب الإنسانية معك. ثبّت التطبيق للوصول المباشر إلى مساحة العمل والمبادرات والإشعارات ومساعد {siteName}."
+        },
+        {
+          "locale": "ar",
+          "path": "pwa.searchLabel",
+          "operation": "confirm",
+          "source": "Search {siteName}",
+          "previousSource": "Search Humanity Union",
+          "expectedTarget": "البحث في منصة {siteName}",
+          "target": "البحث في منصة {siteName}"
+        },
+        {
+          "locale": "ar",
+          "path": "pwa.searchPlaceholder",
+          "operation": "confirm",
+          "source": "Search {siteName}",
+          "previousSource": "Search Humanity Union",
+          "expectedTarget": "البحث في منصة {siteName}",
+          "target": "البحث في منصة {siteName}"
+        },
+        {
+          "locale": "ar",
+          "path": "volunteerPublic.intro.p1",
+          "operation": "confirm",
+          "source": "The development of the <platform>{siteName} platform</platform> is a personal contribution each of us can make to our own future and to the future of generations to come.",
+          "previousSource": "The development of the <platform>Humanity Union platform</platform> is a personal contribution each of us can make to our own future and to the future of generations to come.",
+          "expectedTarget": "إن تطوير منصة <platform>{siteName}</platform> هو مساهمة شخصية يمكن لكل منا تقديمها لمستقبلنا ومستقبل الأجيال القادمة.",
+          "target": "إن تطوير منصة <platform>{siteName}</platform> هو مساهمة شخصية يمكن لكل منا تقديمها لمستقبلنا ومستقبل الأجيال القادمة."
+        },
+        {
+          "locale": "ar",
+          "path": "volunteerPublic.meaning.p4",
+          "operation": "confirm",
+          "source": "The <platform>{siteName} platform</platform> is being developed as a safe tool for everyone — whether you live in a democratic society with functioning institutions or under an authoritarian and aggressive regime where people may be intimidated, silenced, or forced into rigid social hierarchies.",
+          "previousSource": "The <platform>Humanity Union platform</platform> is being developed as a safe tool for everyone — whether you live in a democratic society with functioning institutions or under an authoritarian and aggressive regime where people may be intimidated, silenced, or forced into rigid social hierarchies.",
+          "expectedTarget": "تُطوَّر منصة <platform>{siteName}</platform> كأداة آمنة للجميع، سواء كنت تعيش في مجتمع ديمقراطي ذي مؤسسات فاعلة أو في ظل نظام استبدادي وعدواني قد يتعرض فيه الناس للترهيب أو الإسكات أو الإجبار على الخضوع لهرميات اجتماعية جامدة.",
+          "target": "تُطوَّر منصة <platform>{siteName}</platform> كأداة آمنة للجميع، سواء كنت تعيش في مجتمع ديمقراطي ذي مؤسسات فاعلة أو في ظل نظام استبدادي وعدواني قد يتعرض فيه الناس للترهيب أو الإسكات أو الإجبار على الخضوع لهرميات اجتماعية جامدة."
+        },
+        {
+          "locale": "ar",
+          "path": "volunteerPublic.takePart.p3",
+          "operation": "confirm",
+          "source": "Take the tools of the <platform>{siteName} platform</platform> and use them for good.",
+          "previousSource": "Take the tools of the <platform>Humanity Union platform</platform> and use them for good.",
+          "expectedTarget": "خذ أدوات منصة <platform>{siteName}</platform> واستخدمها للخير.",
+          "target": "خذ أدوات منصة <platform>{siteName}</platform> واستخدمها للخير."
+        },
+        {
+          "locale": "ar",
+          "path": "workspace.accountSubtitle",
+          "operation": "confirm",
+          "source": "Your {siteName} authentication account",
+          "previousSource": "Your Humanity Union authentication account",
+          "expectedTarget": "حساب المصادقة الخاص بك على منصة {siteName}",
+          "target": "حساب المصادقة الخاص بك على منصة {siteName}"
+        },
+        {
+          "locale": "ar",
+          "path": "workspace.initiativesPage.subtitle",
+          "operation": "confirm",
+          "source": "Participation initiatives in {siteName}",
+          "previousSource": "Participation initiatives in Humanity Union",
+          "expectedTarget": "مبادرات المشاركة في منصة {siteName}",
+          "target": "مبادرات المشاركة في منصة {siteName}"
+        },
+        {
+          "locale": "ar",
+          "path": "workspace.publishingPage.editor.seo.distributionCopy",
+          "operation": "confirm",
+          "source": "Choose the {siteName} social channels where this publication may be distributed. This is not access to your personal social accounts.",
+          "previousSource": "Choose the Humanity Union social channels where this publication may be distributed. This is not access to your personal social accounts.",
+          "expectedTarget": "اختر قنوات التواصل الاجتماعي لمنصة {siteName} التي يمكن توزيع هذا المنشور عبرها. هذا ليس وصولاً إلى حساباتك الشخصية على وسائل التواصل.",
+          "target": "اختر قنوات التواصل الاجتماعي لمنصة {siteName} التي يمكن توزيع هذا المنشور عبرها. هذا ليس وصولاً إلى حساباتك الشخصية على وسائل التواصل."
+        },
+        {
+          "locale": "ar",
+          "path": "workspace.publishingPage.editor.seo.huShareHelper",
+          "operation": "confirm",
+          "source": "Selecting a channel permits {siteName} to distribute this publication through the official configured channel. A profile URL alone does not auto-post — delivery waits for a real provider integration. Preferences never bypass review, scheduling, or blocks.",
+          "previousSource": "Selecting a channel permits Humanity Union to distribute this publication through the official configured channel. A profile URL alone does not auto-post — delivery waits for a real provider integration. Preferences never bypass review, scheduling, or blocks.",
+          "expectedTarget": "يسمح اختيار قناة لمنصة {siteName} بتوزيع هذا المنشور عبر القناة الرسمية المهيأة. لا يكفي رابط الملف الشخصي وحده للنشر التلقائي، بل ينتظر التسليم تكاملاً حقيقياً مع المزوّد. لا تتجاوز التفضيلات المراجعة أو الجدولة أو الحظر أبداً.",
+          "target": "يسمح اختيار قناة لمنصة {siteName} بتوزيع هذا المنشور عبر القناة الرسمية المهيأة. لا يكفي رابط الملف الشخصي وحده للنشر التلقائي، بل ينتظر التسليم تكاملاً حقيقياً مع المزوّد. لا تتجاوز التفضيلات المراجعة أو الجدولة أو الحظر أبداً."
+        },
+        {
+          "locale": "ar",
+          "path": "workspace.publishingPage.editor.seo.huShareLegend",
+          "operation": "confirm",
+          "source": "{siteName} social distribution",
+          "previousSource": "Humanity Union social distribution",
+          "expectedTarget": "التوزيع عبر وسائل التواصل لمنصة {siteName}",
+          "target": "التوزيع عبر وسائل التواصل لمنصة {siteName}"
+        },
+        {
+          "locale": "ar",
+          "path": "workspace.publishingPage.editor.seo.lede",
+          "operation": "confirm",
+          "source": "SEO and social metadata stay on this publication. Distribution permissions queue through the platform outbox for official {siteName} channels — they never invent external credentials or claim a successful send.",
+          "previousSource": "SEO and social metadata stay on this publication. Distribution permissions queue through the platform outbox for official Humanity Union channels — they never invent external credentials or claim a successful send.",
+          "expectedTarget": "تبقى بيانات تحسين محركات البحث وبيانات وسائل التواصل الوصفية في هذا المنشور. تدخل أذونات التوزيع في قائمة انتظار صندوق الصادر للقنوات الرسمية لمنصة {siteName} — ولا تخترع أبداً بيانات اعتماد خارجية ولا تدّعي نجاح الإرسال.",
+          "target": "تبقى بيانات تحسين محركات البحث وبيانات وسائل التواصل الوصفية في هذا المنشور. تدخل أذونات التوزيع في قائمة انتظار صندوق الصادر للقنوات الرسمية لمنصة {siteName} — ولا تخترع أبداً بيانات اعتماد خارجية ولا تدّعي نجاح الإرسال."
+        },
+        {
+          "locale": "es",
+          "path": "auth.chooseNewPasswordSubtitle",
+          "operation": "confirm",
+          "source": "Set a new password for your {siteName} account.",
+          "previousSource": "Set a new password for your Humanity Union account.",
+          "expectedTarget": "Establece una nueva contraseña para tu cuenta de la {siteName}.",
+          "target": "Establece una nueva contraseña para tu cuenta de la {siteName}."
+        },
+        {
+          "locale": "es",
+          "path": "auth.loginSubtitle",
+          "operation": "confirm",
+          "source": "Access your {siteName} workspace.",
+          "previousSource": "Access your Humanity Union workspace.",
+          "expectedTarget": "Accede a tu Espacio de Trabajo de la {siteName}.",
+          "target": "Accede a tu Espacio de Trabajo de la {siteName}."
+        },
+        {
+          "locale": "es",
+          "path": "auth.registerSubtitle",
+          "operation": "confirm",
+          "source": "Create your {siteName} Participant account.",
+          "previousSource": "Create your Humanity Union Participant account.",
+          "expectedTarget": "Cree su cuenta de Participante de la {siteName}.",
+          "target": "Cree su cuenta de Participante de la {siteName}."
+        },
+        {
+          "locale": "es",
+          "path": "auth.twoStepLoginHelp",
+          "operation": "confirm",
+          "source": "Two-Step Login adds an email code after your password when you sign in. It confirms access to your email account. It is not identity verification or {siteName} membership.",
+          "previousSource": "Two-Step Login adds an email code after your password when you sign in. It confirms access to your email account. It is not identity verification or Humanity Union membership.",
+          "expectedTarget": "El inicio de sesión en dos pasos añade un código de correo electrónico después de su contraseña al iniciar sesión. Confirma el acceso a su cuenta de correo electrónico. No es verificación de identidad ni membresía de la {siteName}.",
+          "target": "El inicio de sesión en dos pasos añade un código de correo electrónico después de su contraseña al iniciar sesión. Confirma el acceso a su cuenta de correo electrónico. No es verificación de identidad ni membresía de la {siteName}."
+        },
+        {
+          "locale": "es",
+          "path": "auth.verifyEmailSubtitle",
+          "operation": "confirm",
+          "source": "Confirm your {siteName} account email address.",
+          "previousSource": "Confirm your Humanity Union account email address.",
+          "expectedTarget": "Confirme la dirección de correo electrónico de su cuenta de la {siteName}.",
+          "target": "Confirme la dirección de correo electrónico de su cuenta de la {siteName}."
+        },
+        {
+          "locale": "es",
+          "path": "authoringPage.application.motivationLabel",
+          "operation": "confirm",
+          "source": "Why would you like to contribute to the {siteName} Blog?",
+          "previousSource": "Why would you like to contribute to the Humanity Union Blog?",
+          "expectedTarget": "¿Por qué le gustaría contribuir al blog de la {siteName}?",
+          "target": "¿Por qué le gustaría contribuir al blog de la {siteName}?"
+        },
+        {
+          "locale": "es",
+          "path": "authoringPage.becomeAuthor.encouragement",
+          "operation": "confirm",
+          "source": "{siteName} encourages publications that look beyond hostility and division and consider how an issue affects people, communities and the wider human experience. Authors may disagree strongly. Support claims with evidence where possible, distinguish fact from opinion, avoid dehumanizing language, explain consequences, acknowledge uncertainty, and consider constructive alternatives.",
+          "previousSource": "Humanity Union encourages publications that look beyond hostility and division and consider how an issue affects people, communities and the wider human experience. Authors may disagree strongly. Support claims with evidence where possible, distinguish fact from opinion, avoid dehumanizing language, explain consequences, acknowledge uncertainty, and consider constructive alternatives.",
+          "expectedTarget": "La {siteName} fomenta publicaciones que miran más allá de la hostilidad y la división y consideran cómo un problema afecta a las personas, a las comunidades y a la experiencia humana en general. Los autores pueden estar firmemente en desacuerdo. Apoye las afirmaciones con pruebas siempre que sea posible, distinga los hechos de las opiniones, evite el lenguaje deshumanizador, explique las consecuencias, reconozca la incertidumbre y considere alternativas constructivas.",
+          "target": "La {siteName} fomenta publicaciones que miran más allá de la hostilidad y la división y consideran cómo un problema afecta a las personas, a las comunidades y a la experiencia humana en general. Los autores pueden estar firmemente en desacuerdo. Apoye las afirmaciones con pruebas siempre que sea posible, distinga los hechos de las opiniones, evite el lenguaje deshumanizador, explique las consecuencias, reconozca la incertidumbre y considere alternativas constructivas."
+        },
+        {
+          "locale": "es",
+          "path": "authoringPage.becomeAuthor.thanks",
+          "operation": "confirm",
+          "source": "Thank you for your interest in contributing to the {siteName} Blog.",
+          "previousSource": "Thank you for your interest in contributing to the Humanity Union Blog.",
+          "expectedTarget": "Gracias por su interés en contribuir al Blog de la {siteName}.",
+          "target": "Gracias por su interés en contribuir al Blog de la {siteName}."
+        },
+        {
+          "locale": "es",
+          "path": "civicActivity.pageSubtitle",
+          "operation": "confirm",
+          "source": "Your private civic work across the {siteName} lifecycle",
+          "previousSource": "Your private civic work across the Humanity Union lifecycle",
+          "expectedTarget": "Su trabajo cívico privado a lo largo del ciclo de vida de la {siteName}",
+          "target": "Su trabajo cívico privado a lo largo del ciclo de vida de la {siteName}"
+        },
+        {
+          "locale": "es",
+          "path": "initiativeExperience.author.archive.document.disclaimer",
+          "operation": "confirm",
+          "source": "This document records civic participation and Initiative activity on the {siteName} platform. It is not an official governmental or legally binding record unless independently recognized by the relevant institution.",
+          "previousSource": "This document records civic participation and Initiative activity on the Humanity Union platform. It is not an official governmental or legally binding record unless independently recognized by the relevant institution.",
+          "expectedTarget": "Este documento registra la participación cívica y la actividad de la Iniciativa en la plataforma de la {siteName}. No constituye un registro oficial ni legalmente vinculante a menos que sea reconocido de manera independiente por la institución correspondiente.",
+          "target": "Este documento registra la participación cívica y la actividad de la Iniciativa en la plataforma de la {siteName}. No constituye un registro oficial ni legalmente vinculante a menos que sea reconocido de manera independiente por la institución correspondiente."
+        },
+        {
+          "locale": "es",
+          "path": "initiativeExperience.author.petition.public.participationTransparencyNote",
+          "operation": "confirm",
+          "source": "Signing this Petition is a form of civic participation on {siteName}. It is not a legally binding petition and does not, by itself, create any legal or governmental obligation.",
+          "previousSource": "Signing this Petition is a form of civic participation on Humanity Union. It is not a legally binding petition and does not, by itself, create any legal or governmental obligation.",
+          "expectedTarget": "Firmar esta Petición es una forma de participación cívica en la {siteName}. No es una petición jurídicamente vinculante y no crea, por sí sola, ninguna obligación legal o gubernamental.",
+          "target": "Firmar esta Petición es una forma de participación cívica en la {siteName}. No es una petición jurídicamente vinculante y no crea, por sí sola, ninguna obligación legal o gubernamental."
+        },
+        {
+          "locale": "es",
+          "path": "initiativeExperience.civicArchivePublic.pageTitle",
+          "operation": "confirm",
+          "source": "{siteName} Public Civic Archive",
+          "previousSource": "Humanity Union Public Civic Archive",
+          "expectedTarget": "Archivo Cívico Público de la {siteName}",
+          "target": "Archivo Cívico Público de la {siteName}"
+        },
+        {
+          "locale": "es",
+          "path": "initiativeExperience.manage.messages.serviceUnavailable",
+          "operation": "confirm",
+          "source": "The {siteName} service is temporarily unavailable.",
+          "previousSource": "The Humanity Union service is temporarily unavailable.",
+          "expectedTarget": "El servicio de la {siteName} no está disponible temporalmente.",
+          "target": "El servicio de la {siteName} no está disponible temporalmente."
+        },
+        {
+          "locale": "es",
+          "path": "initiativeExperience.manage.newsSource.disclaimer",
+          "operation": "confirm",
+          "source": "External publisher reference. {siteName} has not independently verified this article.",
+          "previousSource": "External publisher reference. Humanity Union has not independently verified this article.",
+          "expectedTarget": "Referencia de editor externo. La {siteName} no ha verificado este artículo de forma independiente.",
+          "target": "Referencia de editor externo. La {siteName} no ha verificado este artículo de forma independiente."
+        },
+        {
+          "locale": "es",
+          "path": "initiativeExperience.publicChoice.election.eyebrow",
+          "operation": "confirm",
+          "source": "{siteName} community vote",
+          "previousSource": "Humanity Union community vote",
+          "expectedTarget": "Votación de la comunidad de la {siteName}",
+          "target": "Votación de la comunidad de la {siteName}"
+        },
+        {
+          "locale": "es",
+          "path": "initiativeExperience.publicChoice.results.disclaimerBody",
+          "operation": "confirm",
+          "source": "These are {siteName} community voting results. They are not official election results, statistically representative polling, or government-certified results.",
+          "previousSource": "These are Humanity Union community voting results. They are not official election results, statistically representative polling, or government-certified results.",
+          "expectedTarget": "Estos son los resultados de votación de la comunidad de la {siteName}. No son resultados electorales oficiales, encuestas estadísticamente representativas ni resultados certificados por el gobierno.",
+          "target": "Estos son los resultados de votación de la comunidad de la {siteName}. No son resultados electorales oficiales, encuestas estadísticamente representativas ni resultados certificados por el gobierno."
+        },
+        {
+          "locale": "es",
+          "path": "memberProfile.membershipNote",
+          "operation": "confirm",
+          "source": "Membership confirms voluntary support for {siteName}. It does not change voting power or grant identity verification.",
+          "previousSource": "Membership confirms voluntary support for Humanity Union. It does not change voting power or grant identity verification.",
+          "expectedTarget": "La Membresía confirma el apoyo voluntario a la {siteName}. No altera el poder de voto ni otorga verificación de identidad.",
+          "target": "La Membresía confirma el apoyo voluntario a la {siteName}. No altera el poder de voto ni otorga verificación de identidad."
+        },
+        {
+          "locale": "es",
+          "path": "memberProfile.subtitle",
+          "operation": "confirm",
+          "source": "Your {siteName} Participant profile",
+          "previousSource": "Your Humanity Union Participant profile",
+          "expectedTarget": "Su perfil de Participante de la {siteName}",
+          "target": "Su perfil de Participante de la {siteName}"
+        },
+        {
+          "locale": "es",
+          "path": "membershipPublic.faq.items.what-is-member.question",
+          "operation": "confirm",
+          "source": "What is a Member of the {siteName}?",
+          "previousSource": "What is a Member of the Humanity Union?",
+          "expectedTarget": "¿Qué es un Miembro de la {siteName}?",
+          "target": "¿Qué es un Miembro de la {siteName}?"
+        },
+        {
+          "locale": "es",
+          "path": "notifications.types.member_badge_contribution_confirmed.message",
+          "operation": "confirm",
+          "source": "Your official {siteName} Member item request has been confirmed.",
+          "previousSource": "Your official Humanity Union Member item request has been confirmed.",
+          "expectedTarget": "Su solicitud oficial de artículo de Miembro de la {siteName} ha sido confirmada.",
+          "target": "Su solicitud oficial de artículo de Miembro de la {siteName} ha sido confirmada."
+        },
+        {
+          "locale": "es",
+          "path": "notifications.types.member_badge_delivered.message",
+          "operation": "confirm",
+          "source": "Your official {siteName} Member item request was delivered.",
+          "previousSource": "Your official Humanity Union Member item request was delivered.",
+          "expectedTarget": "Su solicitud oficial de artículo de Miembro de la {siteName} ha sido entregada.",
+          "target": "Su solicitud oficial de artículo de Miembro de la {siteName} ha sido entregada."
+        },
+        {
+          "locale": "es",
+          "path": "notifications.types.member_badge_shipped.message",
+          "operation": "confirm",
+          "source": "Your official {siteName} Member item request has shipped.",
+          "previousSource": "Your official Humanity Union Member item request has shipped.",
+          "expectedTarget": "Su solicitud oficial de artículo de Miembro de la {siteName} ha sido enviada.",
+          "target": "Su solicitud oficial de artículo de Miembro de la {siteName} ha sido enviada."
+        },
+        {
+          "locale": "es",
+          "path": "preferences.language.help",
+          "operation": "confirm",
+          "source": "Set your preferred language for {siteName}. Writing Languages are separate and do not change how the site is presented.",
+          "previousSource": "Set your preferred language for Humanity Union. Writing Languages are separate and do not change how the site is presented.",
+          "expectedTarget": "Configure su idioma preferido para la {siteName}. Los idiomas de escritura son independientes y no cambian la forma en que se presenta el sitio.",
+          "target": "Configure su idioma preferido para la {siteName}. Los idiomas de escritura son independientes y no cambian la forma en que se presenta el sitio."
+        },
+        {
+          "locale": "es",
+          "path": "preferences.language.writingLanguagesHelp",
+          "operation": "confirm",
+          "source": "Add the languages you use for writing and collaboration. These preferences help {siteName} understand how you communicate and do not control your browser's translation language.",
+          "previousSource": "Add the languages you use for writing and collaboration. These preferences help Humanity Union understand how you communicate and do not control your browser's translation language.",
+          "expectedTarget": "Agregue los idiomas que utiliza para escribir y colaborar. Estas preferencias ayudan a la {siteName} a comprender cómo se comunica y no controlan el idioma de traducción de su navegador.",
+          "target": "Agregue los idiomas que utiliza para escribir y colaborar. Estas preferencias ayudan a la {siteName} a comprender cómo se comunica y no controlan el idioma de traducción de su navegador."
+        },
+        {
+          "locale": "es",
+          "path": "preferences.notification.emailHelp",
+          "operation": "confirm",
+          "source": "When enabled, {siteName} will send simple email notifications when new activity requires your attention. Example: \"You have 3 new notifications in your Workspace.\" Emails never contain private conversation content or confidential Initiative information.",
+          "previousSource": "When enabled, Humanity Union will send simple email notifications when new activity requires your attention. Example: \"You have 3 new notifications in your Workspace.\" Emails never contain private conversation content or confidential Initiative information.",
+          "expectedTarget": "Cuando está habilitado, la {siteName} enviará notificaciones simples por correo electrónico cuando una nueva actividad requiera su atención. Ejemplo: \"Tiene 3 notificaciones nuevas en su Espacio de Trabajo.\" Los correos electrónicos nunca contienen contenido de conversaciones privadas ni información confidencial de la Iniciativa.",
+          "target": "Cuando está habilitado, la {siteName} enviará notificaciones simples por correo electrónico cuando una nueva actividad requiera su atención. Ejemplo: \"Tiene 3 notificaciones nuevas en su Espacio de Trabajo.\" Los correos electrónicos nunca contienen contenido de conversaciones privadas ni información confidencial de la Iniciativa."
+        },
+        {
+          "locale": "es",
+          "path": "preferences.subtitle",
+          "operation": "confirm",
+          "source": "Your {siteName} experience and participation settings",
+          "previousSource": "Your Humanity Union experience and participation settings",
+          "expectedTarget": "Configuración de su experiencia y participación en la {siteName}",
+          "target": "Configuración de su experiencia y participación en la {siteName}"
+        },
+        {
+          "locale": "es",
+          "path": "preferences.unavailableExplanation",
+          "operation": "confirm",
+          "source": "We couldn't connect to the {siteName} service. Please try again shortly.",
+          "previousSource": "We couldn't connect to the Humanity Union service. Please try again shortly.",
+          "expectedTarget": "No pudimos conectar con el servicio de la {siteName}. Por favor, inténtelo de nuevo en breve.",
+          "target": "No pudimos conectar con el servicio de la {siteName}. Por favor, inténtelo de nuevo en breve."
+        },
+        {
+          "locale": "es",
+          "path": "pwa.install.alreadyInstalled",
+          "operation": "confirm",
+          "source": "{siteName} is already installed on this device.",
+          "previousSource": "Humanity Union is already installed on this device.",
+          "expectedTarget": "La aplicación de la {siteName} ya está instalada en este dispositivo.",
+          "target": "La aplicación de la {siteName} ya está instalada en este dispositivo."
+        },
+        {
+          "locale": "es",
+          "path": "pwa.install.androidHintPrimary",
+          "operation": "confirm",
+          "source": "If an Install {siteName} button is available on this page, use it first.",
+          "previousSource": "If an Install Humanity Union button is available on this page, use it first.",
+          "expectedTarget": "Si hay un botón para instalar la {siteName} en esta página, úsalo primero.",
+          "target": "Si hay un botón para instalar la {siteName} en esta página, úsalo primero."
+        },
+        {
+          "locale": "es",
+          "path": "pwa.install.androidStep1",
+          "operation": "confirm",
+          "source": "Open {siteName} in Chrome.",
+          "previousSource": "Open Humanity Union in Chrome.",
+          "expectedTarget": "Abre la {siteName} en Chrome.",
+          "target": "Abre la {siteName} en Chrome."
+        },
+        {
+          "locale": "es",
+          "path": "pwa.install.androidStep5",
+          "operation": "confirm",
+          "source": "The {siteName} icon will appear on your Home Screen / app launcher.",
+          "previousSource": "The Humanity Union icon will appear on your Home Screen / app launcher.",
+          "expectedTarget": "El icono de la {siteName} aparecerá en tu pantalla de inicio o en el lanzador de aplicaciones.",
+          "target": "El icono de la {siteName} aparecerá en tu pantalla de inicio o en el lanzador de aplicaciones."
+        },
+        {
+          "locale": "es",
+          "path": "pwa.install.appTitle",
+          "operation": "confirm",
+          "source": "{siteName} App",
+          "previousSource": "Humanity Union App",
+          "expectedTarget": "Aplicación de la {siteName}",
+          "target": "Aplicación de la {siteName}"
+        },
+        {
+          "locale": "es",
+          "path": "pwa.install.automaticUnavailable",
+          "operation": "confirm",
+          "source": "Automatic install is not available in this browser session. Use the steps below, or reopen {siteName} in a normal (non-private) browser window if installation does not appear.",
+          "previousSource": "Automatic install is not available in this browser session. Use the steps below, or reopen Humanity Union in a normal (non-private) browser window if installation does not appear.",
+          "expectedTarget": "La instalación automática no está disponible en esta sesión del navegador. Utilice los siguientes pasos o vuelva a abrir la {siteName} en una ventana de navegador normal (no privada) si la instalación no aparece.",
+          "target": "La instalación automática no está disponible en esta sesión del navegador. Utilice los siguientes pasos o vuelva a abrir la {siteName} en una ventana de navegador normal (no privada) si la instalación no aparece."
+        },
+        {
+          "locale": "es",
+          "path": "pwa.install.guideSubtitle",
+          "operation": "confirm",
+          "source": "Add {siteName} to your Home Screen for faster access and an app-like experience.",
+          "previousSource": "Add Humanity Union to your Home Screen for faster access and an app-like experience.",
+          "expectedTarget": "Agregue la {siteName} a su pantalla de inicio para un acceso más rápido y una experiencia similar a la de una aplicación.",
+          "target": "Agregue la {siteName} a su pantalla de inicio para un acceso más rápido y una experiencia similar a la de una aplicación."
+        },
+        {
+          "locale": "es",
+          "path": "pwa.install.guideTitle",
+          "operation": "confirm",
+          "source": "Install {siteName} App",
+          "previousSource": "Install Humanity Union App",
+          "expectedTarget": "Instalar la aplicación de la {siteName}",
+          "target": "Instalar la aplicación de la {siteName}"
+        },
+        {
+          "locale": "es",
+          "path": "pwa.install.installCta",
+          "operation": "confirm",
+          "source": "Install {siteName}",
+          "previousSource": "Install Humanity Union",
+          "expectedTarget": "Instalar la {siteName}",
+          "target": "Instalar la {siteName}"
+        },
+        {
+          "locale": "es",
+          "path": "pwa.install.iosA2hsStandaloneNote",
+          "operation": "confirm",
+          "source": "After you add the icon, {siteName} opens from the Home Screen as an installed app.",
+          "previousSource": "After you add the icon, Humanity Union opens from the Home Screen as an installed app.",
+          "expectedTarget": "Después de agregar el icono, la {siteName} se abre desde la pantalla de inicio como una aplicación instalada.",
+          "target": "Después de agregar el icono, la {siteName} se abre desde la pantalla de inicio como una aplicación instalada."
+        },
+        {
+          "locale": "es",
+          "path": "pwa.install.iosStep1",
+          "operation": "confirm",
+          "source": "Open {siteName} in Safari.",
+          "previousSource": "Open Humanity Union in Safari.",
+          "expectedTarget": "Abre la {siteName} en Safari.",
+          "target": "Abre la {siteName} en Safari."
+        },
+        {
+          "locale": "es",
+          "path": "pwa.install.iosStep6",
+          "operation": "confirm",
+          "source": "Launch {siteName} from the new Home Screen icon.",
+          "previousSource": "Launch Humanity Union from the new Home Screen icon.",
+          "expectedTarget": "Inicia la {siteName} desde el nuevo icono de la pantalla de inicio.",
+          "target": "Inicia la {siteName} desde el nuevo icono de la pantalla de inicio."
+        },
+        {
+          "locale": "es",
+          "path": "pwa.install.lead",
+          "operation": "confirm",
+          "source": "Take Humanity with you. Install the app for direct access to your Workspace, Initiatives, Notifications and {siteName} Assistant.",
+          "previousSource": "Take Humanity with you. Install the app for direct access to your Workspace, Initiatives, Notifications and Humanity Union Assistant.",
+          "expectedTarget": "Lleva la humanidad contigo. Instala la aplicación para acceder directamente a tu Espacio de Trabajo, Iniciativas, Notificaciones y Asistente de la {siteName}.",
+          "target": "Lleva la humanidad contigo. Instala la aplicación para acceder directamente a tu Espacio de Trabajo, Iniciativas, Notificaciones y Asistente de la {siteName}."
+        },
+        {
+          "locale": "es",
+          "path": "pwa.searchLabel",
+          "operation": "confirm",
+          "source": "Search {siteName}",
+          "previousSource": "Search Humanity Union",
+          "expectedTarget": "Buscar en la {siteName}",
+          "target": "Buscar en la {siteName}"
+        },
+        {
+          "locale": "es",
+          "path": "pwa.searchPlaceholder",
+          "operation": "confirm",
+          "source": "Search {siteName}",
+          "previousSource": "Search Humanity Union",
+          "expectedTarget": "Buscar en la {siteName}",
+          "target": "Buscar en la {siteName}"
+        },
+        {
+          "locale": "es",
+          "path": "volunteerPublic.intro.p1",
+          "operation": "confirm",
+          "source": "The development of the <platform>{siteName} platform</platform> is a personal contribution each of us can make to our own future and to the future of generations to come.",
+          "previousSource": "The development of the <platform>Humanity Union platform</platform> is a personal contribution each of us can make to our own future and to the future of generations to come.",
+          "expectedTarget": "El desarrollo de la plataforma de la <platform>{siteName}</platform> es una contribución personal que cada uno de nosotros puede hacer a nuestro propio futuro y al futuro de las próximas generaciones.",
+          "target": "El desarrollo de la plataforma de la <platform>{siteName}</platform> es una contribución personal que cada uno de nosotros puede hacer a nuestro propio futuro y al futuro de las próximas generaciones."
+        },
+        {
+          "locale": "es",
+          "path": "volunteerPublic.meaning.p4",
+          "operation": "confirm",
+          "source": "The <platform>{siteName} platform</platform> is being developed as a safe tool for everyone — whether you live in a democratic society with functioning institutions or under an authoritarian and aggressive regime where people may be intimidated, silenced, or forced into rigid social hierarchies.",
+          "previousSource": "The <platform>Humanity Union platform</platform> is being developed as a safe tool for everyone — whether you live in a democratic society with functioning institutions or under an authoritarian and aggressive regime where people may be intimidated, silenced, or forced into rigid social hierarchies.",
+          "expectedTarget": "La plataforma de la <platform>{siteName}</platform> se está desarrollando como una herramienta segura para todos, ya sea que vivas en una sociedad democrática con instituciones funcionales o bajo un régimen autoritario y agresivo donde las personas puedan ser intimidadas, silenciadas o forzadas a jerarquías sociales rígidas.",
+          "target": "La plataforma de la <platform>{siteName}</platform> se está desarrollando como una herramienta segura para todos, ya sea que vivas en una sociedad democrática con instituciones funcionales o bajo un régimen autoritario y agresivo donde las personas puedan ser intimidadas, silenciadas o forzadas a jerarquías sociales rígidas."
+        },
+        {
+          "locale": "es",
+          "path": "volunteerPublic.takePart.p3",
+          "operation": "confirm",
+          "source": "Take the tools of the <platform>{siteName} platform</platform> and use them for good.",
+          "previousSource": "Take the tools of the <platform>Humanity Union platform</platform> and use them for good.",
+          "expectedTarget": "Toma las herramientas de la <platform>plataforma de la {siteName}</platform> y utilízalas para el bien.",
+          "target": "Toma las herramientas de la <platform>plataforma de la {siteName}</platform> y utilízalas para el bien."
+        },
+        {
+          "locale": "es",
+          "path": "workspace.accountSubtitle",
+          "operation": "confirm",
+          "source": "Your {siteName} authentication account",
+          "previousSource": "Your Humanity Union authentication account",
+          "expectedTarget": "Su cuenta de autenticación de la {siteName}",
+          "target": "Su cuenta de autenticación de la {siteName}"
+        },
+        {
+          "locale": "es",
+          "path": "workspace.initiativesPage.subtitle",
+          "operation": "confirm",
+          "source": "Participation initiatives in {siteName}",
+          "previousSource": "Participation initiatives in Humanity Union",
+          "expectedTarget": "Iniciativas de participación en la {siteName}",
+          "target": "Iniciativas de participación en la {siteName}"
+        },
+        {
+          "locale": "es",
+          "path": "workspace.publishingPage.editor.seo.distributionCopy",
+          "operation": "confirm",
+          "source": "Choose the {siteName} social channels where this publication may be distributed. This is not access to your personal social accounts.",
+          "previousSource": "Choose the Humanity Union social channels where this publication may be distributed. This is not access to your personal social accounts.",
+          "expectedTarget": "Elija los canales sociales de la {siteName} donde se puede distribuir esta publicación. Esto no es acceso a sus cuentas sociales personales.",
+          "target": "Elija los canales sociales de la {siteName} donde se puede distribuir esta publicación. Esto no es acceso a sus cuentas sociales personales."
+        },
+        {
+          "locale": "es",
+          "path": "workspace.publishingPage.editor.seo.huShareHelper",
+          "operation": "confirm",
+          "source": "Selecting a channel permits {siteName} to distribute this publication through the official configured channel. A profile URL alone does not auto-post — delivery waits for a real provider integration. Preferences never bypass review, scheduling, or blocks.",
+          "previousSource": "Selecting a channel permits Humanity Union to distribute this publication through the official configured channel. A profile URL alone does not auto-post — delivery waits for a real provider integration. Preferences never bypass review, scheduling, or blocks.",
+          "expectedTarget": "Seleccionar un canal permite que la {siteName} distribuya esta publicación a través del canal oficial configurado. Una URL de perfil por sí sola no se publica automáticamente; la entrega espera una integración real con un proveedor. Las preferencias nunca omiten la revisión, programación o bloqueos.",
+          "target": "Seleccionar un canal permite que la {siteName} distribuya esta publicación a través del canal oficial configurado. Una URL de perfil por sí sola no se publica automáticamente; la entrega espera una integración real con un proveedor. Las preferencias nunca omiten la revisión, programación o bloqueos."
+        },
+        {
+          "locale": "es",
+          "path": "workspace.publishingPage.editor.seo.huShareLegend",
+          "operation": "confirm",
+          "source": "{siteName} social distribution",
+          "previousSource": "Humanity Union social distribution",
+          "expectedTarget": "Distribución en canales sociales de la {siteName}",
+          "target": "Distribución en canales sociales de la {siteName}"
+        },
+        {
+          "locale": "es",
+          "path": "workspace.publishingPage.editor.seo.lede",
+          "operation": "confirm",
+          "source": "SEO and social metadata stay on this publication. Distribution permissions queue through the platform outbox for official {siteName} channels — they never invent external credentials or claim a successful send.",
+          "previousSource": "SEO and social metadata stay on this publication. Distribution permissions queue through the platform outbox for official Humanity Union channels — they never invent external credentials or claim a successful send.",
+          "expectedTarget": "Los metadatos sociales y de SEO se mantienen en esta publicación. Los permisos de distribución se encolan a través de la bandeja de salida de la plataforma para los canales oficiales de la {siteName}; nunca inventan credenciales externas ni afirman un envío exitoso.",
+          "target": "Los metadatos sociales y de SEO se mantienen en esta publicación. Los permisos de distribución se encolan a través de la bandeja de salida de la plataforma para los canales oficiales de la {siteName}; nunca inventan credenciales externas ni afirman un envío exitoso."
+        },
+        {
+          "locale": "pt",
+          "path": "auth.chooseNewPasswordSubtitle",
+          "operation": "confirm",
+          "source": "Set a new password for your {siteName} account.",
+          "previousSource": "Set a new password for your Humanity Union account.",
+          "expectedTarget": "Defina uma nova senha para a sua conta na plataforma {siteName}.",
+          "target": "Defina uma nova senha para a sua conta na plataforma {siteName}."
+        },
+        {
+          "locale": "pt",
+          "path": "auth.loginSubtitle",
+          "operation": "confirm",
+          "source": "Access your {siteName} workspace.",
+          "previousSource": "Access your Humanity Union workspace.",
+          "expectedTarget": "Aceda ao seu Espaço de Trabalho na plataforma {siteName}.",
+          "target": "Aceda ao seu Espaço de Trabalho na plataforma {siteName}."
+        },
+        {
+          "locale": "pt",
+          "path": "auth.registerSubtitle",
+          "operation": "confirm",
+          "source": "Create your {siteName} Participant account.",
+          "previousSource": "Create your Humanity Union Participant account.",
+          "expectedTarget": "Crie a sua conta de Participante na plataforma {siteName}.",
+          "target": "Crie a sua conta de Participante na plataforma {siteName}."
+        },
+        {
+          "locale": "pt",
+          "path": "auth.twoStepLoginHelp",
+          "operation": "confirm",
+          "source": "Two-Step Login adds an email code after your password when you sign in. It confirms access to your email account. It is not identity verification or {siteName} membership.",
+          "previousSource": "Two-Step Login adds an email code after your password when you sign in. It confirms access to your email account. It is not identity verification or Humanity Union membership.",
+          "expectedTarget": "O Início de Sessão em Duas Etapas adiciona um código de e-mail após a sua senha ao iniciar sessão. Confirma o acesso à sua conta de e-mail. Não se trata de verificação de identidade nem de afiliação à plataforma {siteName}.",
+          "target": "O Início de Sessão em Duas Etapas adiciona um código de e-mail após a sua senha ao iniciar sessão. Confirma o acesso à sua conta de e-mail. Não se trata de verificação de identidade nem de afiliação à plataforma {siteName}."
+        },
+        {
+          "locale": "pt",
+          "path": "auth.verifyEmailSubtitle",
+          "operation": "confirm",
+          "source": "Confirm your {siteName} account email address.",
+          "previousSource": "Confirm your Humanity Union account email address.",
+          "expectedTarget": "Confirme o endereço de e-mail da sua conta na plataforma {siteName}.",
+          "target": "Confirme o endereço de e-mail da sua conta na plataforma {siteName}."
+        },
+        {
+          "locale": "pt",
+          "path": "authoringPage.application.motivationLabel",
+          "operation": "confirm",
+          "source": "Why would you like to contribute to the {siteName} Blog?",
+          "previousSource": "Why would you like to contribute to the Humanity Union Blog?",
+          "expectedTarget": "Por que razão gostaria de contribuir para o Blog da plataforma {siteName}?",
+          "target": "Por que razão gostaria de contribuir para o Blog da plataforma {siteName}?"
+        },
+        {
+          "locale": "pt",
+          "path": "authoringPage.becomeAuthor.encouragement",
+          "operation": "confirm",
+          "source": "{siteName} encourages publications that look beyond hostility and division and consider how an issue affects people, communities and the wider human experience. Authors may disagree strongly. Support claims with evidence where possible, distinguish fact from opinion, avoid dehumanizing language, explain consequences, acknowledge uncertainty, and consider constructive alternatives.",
+          "previousSource": "Humanity Union encourages publications that look beyond hostility and division and consider how an issue affects people, communities and the wider human experience. Authors may disagree strongly. Support claims with evidence where possible, distinguish fact from opinion, avoid dehumanizing language, explain consequences, acknowledge uncertainty, and consider constructive alternatives.",
+          "expectedTarget": "A plataforma {siteName} incentiva publicações que vão além da hostilidade e da divisão e consideram como uma questão afeta as pessoas, as comunidades e a experiência humana mais ampla. Os autores podem discordar veementemente. Sempre que possível, apoie as afirmações com evidências, distinga os factos das opiniões, evite linguagem desumanizadora, explique as consequências, reconheça a incerteza e considere alternativas construtivas.",
+          "target": "A plataforma {siteName} incentiva publicações que vão além da hostilidade e da divisão e consideram como uma questão afeta as pessoas, as comunidades e a experiência humana mais ampla. Os autores podem discordar veementemente. Sempre que possível, apoie as afirmações com evidências, distinga os factos das opiniões, evite linguagem desumanizadora, explique as consequências, reconheça a incerteza e considere alternativas construtivas."
+        },
+        {
+          "locale": "pt",
+          "path": "authoringPage.becomeAuthor.thanks",
+          "operation": "confirm",
+          "source": "Thank you for your interest in contributing to the {siteName} Blog.",
+          "previousSource": "Thank you for your interest in contributing to the Humanity Union Blog.",
+          "expectedTarget": "Obrigado pelo seu interesse em contribuir para o Blog da plataforma {siteName}.",
+          "target": "Obrigado pelo seu interesse em contribuir para o Blog da plataforma {siteName}."
+        },
+        {
+          "locale": "pt",
+          "path": "civicActivity.pageSubtitle",
+          "operation": "confirm",
+          "source": "Your private civic work across the {siteName} lifecycle",
+          "previousSource": "Your private civic work across the Humanity Union lifecycle",
+          "expectedTarget": "O seu trabalho cívico privado em todo o ciclo de vida da plataforma {siteName}",
+          "target": "O seu trabalho cívico privado em todo o ciclo de vida da plataforma {siteName}"
+        },
+        {
+          "locale": "pt",
+          "path": "initiativeExperience.author.archive.document.disclaimer",
+          "operation": "confirm",
+          "source": "This document records civic participation and Initiative activity on the {siteName} platform. It is not an official governmental or legally binding record unless independently recognized by the relevant institution.",
+          "previousSource": "This document records civic participation and Initiative activity on the Humanity Union platform. It is not an official governmental or legally binding record unless independently recognized by the relevant institution.",
+          "expectedTarget": "Este documento registra a participação cívica e a atividade de Iniciativa na plataforma {siteName}. Não é um registro oficial governamental ou legalmente vinculativo, a menos que seja reconhecido de forma independente pela instituição relevante.",
+          "target": "Este documento registra a participação cívica e a atividade de Iniciativa na plataforma {siteName}. Não é um registro oficial governamental ou legalmente vinculativo, a menos que seja reconhecido de forma independente pela instituição relevante."
+        },
+        {
+          "locale": "pt",
+          "path": "initiativeExperience.author.petition.public.participationTransparencyNote",
+          "operation": "confirm",
+          "source": "Signing this Petition is a form of civic participation on {siteName}. It is not a legally binding petition and does not, by itself, create any legal or governmental obligation.",
+          "previousSource": "Signing this Petition is a form of civic participation on Humanity Union. It is not a legally binding petition and does not, by itself, create any legal or governmental obligation.",
+          "expectedTarget": "Assinar esta Petição é uma forma de participação cívica na plataforma {siteName}. Não se trata de uma petição juridicamente vinculativa e não cria, por si só, qualquer obrigação legal ou governamental.",
+          "target": "Assinar esta Petição é uma forma de participação cívica na plataforma {siteName}. Não se trata de uma petição juridicamente vinculativa e não cria, por si só, qualquer obrigação legal ou governamental."
+        },
+        {
+          "locale": "pt",
+          "path": "initiativeExperience.civicArchivePublic.pageTitle",
+          "operation": "confirm",
+          "source": "{siteName} Public Civic Archive",
+          "previousSource": "Humanity Union Public Civic Archive",
+          "expectedTarget": "Arquivo Cívico Público da plataforma {siteName}",
+          "target": "Arquivo Cívico Público da plataforma {siteName}"
+        },
+        {
+          "locale": "pt",
+          "path": "initiativeExperience.manage.messages.serviceUnavailable",
+          "operation": "confirm",
+          "source": "The {siteName} service is temporarily unavailable.",
+          "previousSource": "The Humanity Union service is temporarily unavailable.",
+          "expectedTarget": "O serviço da plataforma {siteName} está temporariamente indisponível.",
+          "target": "O serviço da plataforma {siteName} está temporariamente indisponível."
+        },
+        {
+          "locale": "pt",
+          "path": "initiativeExperience.manage.newsSource.disclaimer",
+          "operation": "confirm",
+          "source": "External publisher reference. {siteName} has not independently verified this article.",
+          "previousSource": "External publisher reference. Humanity Union has not independently verified this article.",
+          "expectedTarget": "Referência de editor externo. A plataforma {siteName} não verificou este artigo de forma independente.",
+          "target": "Referência de editor externo. A plataforma {siteName} não verificou este artigo de forma independente."
+        },
+        {
+          "locale": "pt",
+          "path": "initiativeExperience.publicChoice.election.eyebrow",
+          "operation": "confirm",
+          "source": "{siteName} community vote",
+          "previousSource": "Humanity Union community vote",
+          "expectedTarget": "Votação da comunidade na plataforma {siteName}",
+          "target": "Votação da comunidade na plataforma {siteName}"
+        },
+        {
+          "locale": "pt",
+          "path": "initiativeExperience.publicChoice.results.disclaimerBody",
+          "operation": "confirm",
+          "source": "These are {siteName} community voting results. They are not official election results, statistically representative polling, or government-certified results.",
+          "previousSource": "These are Humanity Union community voting results. They are not official election results, statistically representative polling, or government-certified results.",
+          "expectedTarget": "Estes são os resultados da votação da comunidade na plataforma {siteName}. Não são resultados eleitorais oficiais, pesquisas estatisticamente representativas nem resultados certificados pelo governo.",
+          "target": "Estes são os resultados da votação da comunidade na plataforma {siteName}. Não são resultados eleitorais oficiais, pesquisas estatisticamente representativas nem resultados certificados pelo governo."
+        },
+        {
+          "locale": "pt",
+          "path": "memberProfile.membershipNote",
+          "operation": "confirm",
+          "source": "Membership confirms voluntary support for {siteName}. It does not change voting power or grant identity verification.",
+          "previousSource": "Membership confirms voluntary support for Humanity Union. It does not change voting power or grant identity verification.",
+          "expectedTarget": "A Afiliação confirma o apoio voluntário à plataforma {siteName}. Não altera o poder de voto nem concede verificação de identidade.",
+          "target": "A Afiliação confirma o apoio voluntário à plataforma {siteName}. Não altera o poder de voto nem concede verificação de identidade."
+        },
+        {
+          "locale": "pt",
+          "path": "memberProfile.subtitle",
+          "operation": "confirm",
+          "source": "Your {siteName} Participant profile",
+          "previousSource": "Your Humanity Union Participant profile",
+          "expectedTarget": "O seu perfil de Participante na plataforma {siteName}",
+          "target": "O seu perfil de Participante na plataforma {siteName}"
+        },
+        {
+          "locale": "pt",
+          "path": "membershipPublic.faq.items.what-is-member.question",
+          "operation": "confirm",
+          "source": "What is a Member of the {siteName}?",
+          "previousSource": "What is a Member of the Humanity Union?",
+          "expectedTarget": "O que é um Membro da plataforma {siteName}?",
+          "target": "O que é um Membro da plataforma {siteName}?"
+        },
+        {
+          "locale": "pt",
+          "path": "notifications.types.member_badge_contribution_confirmed.message",
+          "operation": "confirm",
+          "source": "Your official {siteName} Member item request has been confirmed.",
+          "previousSource": "Your official Humanity Union Member item request has been confirmed.",
+          "expectedTarget": "O seu pedido de item oficial de Membro na plataforma {siteName} foi confirmado.",
+          "target": "O seu pedido de item oficial de Membro na plataforma {siteName} foi confirmado."
+        },
+        {
+          "locale": "pt",
+          "path": "notifications.types.member_badge_delivered.message",
+          "operation": "confirm",
+          "source": "Your official {siteName} Member item request was delivered.",
+          "previousSource": "Your official Humanity Union Member item request was delivered.",
+          "expectedTarget": "O seu item oficial de Membro na plataforma {siteName} foi entregue.",
+          "target": "O seu item oficial de Membro na plataforma {siteName} foi entregue."
+        },
+        {
+          "locale": "pt",
+          "path": "notifications.types.member_badge_shipped.message",
+          "operation": "confirm",
+          "source": "Your official {siteName} Member item request has shipped.",
+          "previousSource": "Your official Humanity Union Member item request has shipped.",
+          "expectedTarget": "O seu item oficial de Membro na plataforma {siteName} foi expedido.",
+          "target": "O seu item oficial de Membro na plataforma {siteName} foi expedido."
+        },
+        {
+          "locale": "pt",
+          "path": "preferences.language.help",
+          "operation": "confirm",
+          "source": "Set your preferred language for {siteName}. Writing Languages are separate and do not change how the site is presented.",
+          "previousSource": "Set your preferred language for Humanity Union. Writing Languages are separate and do not change how the site is presented.",
+          "expectedTarget": "Defina o seu idioma preferido para a plataforma {siteName}. Os idiomas de escrita são separados e não alteram a forma como o site é apresentado.",
+          "target": "Defina o seu idioma preferido para a plataforma {siteName}. Os idiomas de escrita são separados e não alteram a forma como o site é apresentado."
+        },
+        {
+          "locale": "pt",
+          "path": "preferences.language.writingLanguagesHelp",
+          "operation": "confirm",
+          "source": "Add the languages you use for writing and collaboration. These preferences help {siteName} understand how you communicate and do not control your browser's translation language.",
+          "previousSource": "Add the languages you use for writing and collaboration. These preferences help Humanity Union understand how you communicate and do not control your browser's translation language.",
+          "expectedTarget": "Adicione os idiomas que utiliza para escrever e colaborar. Essas preferências ajudam a plataforma {siteName} a entender como comunica e não controlam o idioma de tradução do seu navegador.",
+          "target": "Adicione os idiomas que utiliza para escrever e colaborar. Essas preferências ajudam a plataforma {siteName} a entender como comunica e não controlam o idioma de tradução do seu navegador."
+        },
+        {
+          "locale": "pt",
+          "path": "preferences.notification.emailHelp",
+          "operation": "confirm",
+          "source": "When enabled, {siteName} will send simple email notifications when new activity requires your attention. Example: \"You have 3 new notifications in your Workspace.\" Emails never contain private conversation content or confidential Initiative information.",
+          "previousSource": "When enabled, Humanity Union will send simple email notifications when new activity requires your attention. Example: \"You have 3 new notifications in your Workspace.\" Emails never contain private conversation content or confidential Initiative information.",
+          "expectedTarget": "Quando ativado, a plataforma {siteName} enviará notificações simples por e-mail quando uma nova atividade exigir a sua atenção. Exemplo: \"Tem 3 novas notificações no seu Espaço de Trabalho.\" Os e-mails nunca contêm conteúdo de conversas privadas ou informações confidenciais de Iniciativa.",
+          "target": "Quando ativado, a plataforma {siteName} enviará notificações simples por e-mail quando uma nova atividade exigir a sua atenção. Exemplo: \"Tem 3 novas notificações no seu Espaço de Trabalho.\" Os e-mails nunca contêm conteúdo de conversas privadas ou informações confidenciais de Iniciativa."
+        },
+        {
+          "locale": "pt",
+          "path": "preferences.subtitle",
+          "operation": "confirm",
+          "source": "Your {siteName} experience and participation settings",
+          "previousSource": "Your Humanity Union experience and participation settings",
+          "expectedTarget": "As suas configurações de experiência e participação na plataforma {siteName}",
+          "target": "As suas configurações de experiência e participação na plataforma {siteName}"
+        },
+        {
+          "locale": "pt",
+          "path": "preferences.unavailableExplanation",
+          "operation": "confirm",
+          "source": "We couldn't connect to the {siteName} service. Please try again shortly.",
+          "previousSource": "We couldn't connect to the Humanity Union service. Please try again shortly.",
+          "expectedTarget": "Não foi possível conectar ao serviço da plataforma {siteName}. Por favor, tente novamente em breve.",
+          "target": "Não foi possível conectar ao serviço da plataforma {siteName}. Por favor, tente novamente em breve."
+        },
+        {
+          "locale": "pt",
+          "path": "pwa.install.alreadyInstalled",
+          "operation": "confirm",
+          "source": "{siteName} is already installed on this device.",
+          "previousSource": "Humanity Union is already installed on this device.",
+          "expectedTarget": "O aplicativo da plataforma {siteName} já está instalado neste dispositivo.",
+          "target": "O aplicativo da plataforma {siteName} já está instalado neste dispositivo."
+        },
+        {
+          "locale": "pt",
+          "path": "pwa.install.androidHintPrimary",
+          "operation": "confirm",
+          "source": "If an Install {siteName} button is available on this page, use it first.",
+          "previousSource": "If an Install Humanity Union button is available on this page, use it first.",
+          "expectedTarget": "Se houver um botão para instalar {siteName} nesta página, utilize-o primeiro.",
+          "target": "Se houver um botão para instalar {siteName} nesta página, utilize-o primeiro."
+        },
+        {
+          "locale": "pt",
+          "path": "pwa.install.androidStep1",
+          "operation": "confirm",
+          "source": "Open {siteName} in Chrome.",
+          "previousSource": "Open Humanity Union in Chrome.",
+          "expectedTarget": "Abra {siteName} no Chrome.",
+          "target": "Abra {siteName} no Chrome."
+        },
+        {
+          "locale": "pt",
+          "path": "pwa.install.androidStep5",
+          "operation": "confirm",
+          "source": "The {siteName} icon will appear on your Home Screen / app launcher.",
+          "previousSource": "The Humanity Union icon will appear on your Home Screen / app launcher.",
+          "expectedTarget": "O ícone da plataforma {siteName} aparecerá na sua tela inicial / no iniciador de aplicativos.",
+          "target": "O ícone da plataforma {siteName} aparecerá na sua tela inicial / no iniciador de aplicativos."
+        },
+        {
+          "locale": "pt",
+          "path": "pwa.install.appTitle",
+          "operation": "confirm",
+          "source": "{siteName} App",
+          "previousSource": "Humanity Union App",
+          "expectedTarget": "Aplicativo da plataforma {siteName}",
+          "target": "Aplicativo da plataforma {siteName}"
+        },
+        {
+          "locale": "pt",
+          "path": "pwa.install.automaticUnavailable",
+          "operation": "confirm",
+          "source": "Automatic install is not available in this browser session. Use the steps below, or reopen {siteName} in a normal (non-private) browser window if installation does not appear.",
+          "previousSource": "Automatic install is not available in this browser session. Use the steps below, or reopen Humanity Union in a normal (non-private) browser window if installation does not appear.",
+          "expectedTarget": "A instalação automática não está disponível nesta sessão do navegador. Use os passos abaixo ou reabra {siteName} numa janela normal do navegador (não privada), se a instalação não aparecer.",
+          "target": "A instalação automática não está disponível nesta sessão do navegador. Use os passos abaixo ou reabra {siteName} numa janela normal do navegador (não privada), se a instalação não aparecer."
+        },
+        {
+          "locale": "pt",
+          "path": "pwa.install.guideSubtitle",
+          "operation": "confirm",
+          "source": "Add {siteName} to your Home Screen for faster access and an app-like experience.",
+          "previousSource": "Add Humanity Union to your Home Screen for faster access and an app-like experience.",
+          "expectedTarget": "Adicione {siteName} à sua tela inicial para um acesso mais rápido e uma experiência semelhante à de um aplicativo.",
+          "target": "Adicione {siteName} à sua tela inicial para um acesso mais rápido e uma experiência semelhante à de um aplicativo."
+        },
+        {
+          "locale": "pt",
+          "path": "pwa.install.guideTitle",
+          "operation": "confirm",
+          "source": "Install {siteName} App",
+          "previousSource": "Install Humanity Union App",
+          "expectedTarget": "Instalar o aplicativo da plataforma {siteName}",
+          "target": "Instalar o aplicativo da plataforma {siteName}"
+        },
+        {
+          "locale": "pt",
+          "path": "pwa.install.installCta",
+          "operation": "confirm",
+          "source": "Install {siteName}",
+          "previousSource": "Install Humanity Union",
+          "expectedTarget": "Instalar {siteName}",
+          "target": "Instalar {siteName}"
+        },
+        {
+          "locale": "pt",
+          "path": "pwa.install.iosA2hsStandaloneNote",
+          "operation": "confirm",
+          "source": "After you add the icon, {siteName} opens from the Home Screen as an installed app.",
+          "previousSource": "After you add the icon, Humanity Union opens from the Home Screen as an installed app.",
+          "expectedTarget": "Depois de adicionar o ícone, {siteName} abre a partir da tela inicial como um aplicativo instalado.",
+          "target": "Depois de adicionar o ícone, {siteName} abre a partir da tela inicial como um aplicativo instalado."
+        },
+        {
+          "locale": "pt",
+          "path": "pwa.install.iosStep1",
+          "operation": "confirm",
+          "source": "Open {siteName} in Safari.",
+          "previousSource": "Open Humanity Union in Safari.",
+          "expectedTarget": "Abra {siteName} no Safari.",
+          "target": "Abra {siteName} no Safari."
+        },
+        {
+          "locale": "pt",
+          "path": "pwa.install.iosStep6",
+          "operation": "confirm",
+          "source": "Launch {siteName} from the new Home Screen icon.",
+          "previousSource": "Launch Humanity Union from the new Home Screen icon.",
+          "expectedTarget": "Abra {siteName} a partir do novo ícone na tela inicial.",
+          "target": "Abra {siteName} a partir do novo ícone na tela inicial."
+        },
+        {
+          "locale": "pt",
+          "path": "pwa.install.lead",
+          "operation": "confirm",
+          "source": "Take Humanity with you. Install the app for direct access to your Workspace, Initiatives, Notifications and {siteName} Assistant.",
+          "previousSource": "Take Humanity with you. Install the app for direct access to your Workspace, Initiatives, Notifications and Humanity Union Assistant.",
+          "expectedTarget": "Leve a Humanidade consigo. Instale o aplicativo para acesso direto ao seu Espaço de Trabalho, às suas Iniciativas, às Notificações e ao Assistente da plataforma {siteName}.",
+          "target": "Leve a Humanidade consigo. Instale o aplicativo para acesso direto ao seu Espaço de Trabalho, às suas Iniciativas, às Notificações e ao Assistente da plataforma {siteName}."
+        },
+        {
+          "locale": "pt",
+          "path": "pwa.searchLabel",
+          "operation": "confirm",
+          "source": "Search {siteName}",
+          "previousSource": "Search Humanity Union",
+          "expectedTarget": "Pesquisar na plataforma {siteName}",
+          "target": "Pesquisar na plataforma {siteName}"
+        },
+        {
+          "locale": "pt",
+          "path": "pwa.searchPlaceholder",
+          "operation": "confirm",
+          "source": "Search {siteName}",
+          "previousSource": "Search Humanity Union",
+          "expectedTarget": "Pesquisar na plataforma {siteName}",
+          "target": "Pesquisar na plataforma {siteName}"
+        },
+        {
+          "locale": "pt",
+          "path": "volunteerPublic.intro.p1",
+          "operation": "confirm",
+          "source": "The development of the <platform>{siteName} platform</platform> is a personal contribution each of us can make to our own future and to the future of generations to come.",
+          "previousSource": "The development of the <platform>Humanity Union platform</platform> is a personal contribution each of us can make to our own future and to the future of generations to come.",
+          "expectedTarget": "O desenvolvimento da plataforma <platform>{siteName}</platform> é uma contribuição pessoal que cada um de nós pode fazer para o nosso próprio futuro e para o futuro das próximas gerações.",
+          "target": "O desenvolvimento da plataforma <platform>{siteName}</platform> é uma contribuição pessoal que cada um de nós pode fazer para o nosso próprio futuro e para o futuro das próximas gerações."
+        },
+        {
+          "locale": "pt",
+          "path": "volunteerPublic.meaning.p4",
+          "operation": "confirm",
+          "source": "The <platform>{siteName} platform</platform> is being developed as a safe tool for everyone — whether you live in a democratic society with functioning institutions or under an authoritarian and aggressive regime where people may be intimidated, silenced, or forced into rigid social hierarchies.",
+          "previousSource": "The <platform>Humanity Union platform</platform> is being developed as a safe tool for everyone — whether you live in a democratic society with functioning institutions or under an authoritarian and aggressive regime where people may be intimidated, silenced, or forced into rigid social hierarchies.",
+          "expectedTarget": "A plataforma <platform>{siteName}</platform> está sendo desenvolvida como uma ferramenta segura para todos — quer vivam numa sociedade democrática com instituições funcionais, quer sob um regime autoritário e agressivo onde as pessoas possam ser intimidadas, silenciadas ou forçadas a hierarquias sociais rígidas.",
+          "target": "A plataforma <platform>{siteName}</platform> está sendo desenvolvida como uma ferramenta segura para todos — quer vivam numa sociedade democrática com instituições funcionais, quer sob um regime autoritário e agressivo onde as pessoas possam ser intimidadas, silenciadas ou forçadas a hierarquias sociais rígidas."
+        },
+        {
+          "locale": "pt",
+          "path": "volunteerPublic.takePart.p3",
+          "operation": "confirm",
+          "source": "Take the tools of the <platform>{siteName} platform</platform> and use them for good.",
+          "previousSource": "Take the tools of the <platform>Humanity Union platform</platform> and use them for good.",
+          "expectedTarget": "Utilize as ferramentas da plataforma <platform>{siteName}</platform> para o bem.",
+          "target": "Utilize as ferramentas da plataforma <platform>{siteName}</platform> para o bem."
+        },
+        {
+          "locale": "pt",
+          "path": "workspace.accountSubtitle",
+          "operation": "confirm",
+          "source": "Your {siteName} authentication account",
+          "previousSource": "Your Humanity Union authentication account",
+          "expectedTarget": "A sua conta de autenticação na plataforma {siteName}",
+          "target": "A sua conta de autenticação na plataforma {siteName}"
+        },
+        {
+          "locale": "pt",
+          "path": "workspace.initiativesPage.subtitle",
+          "operation": "confirm",
+          "source": "Participation initiatives in {siteName}",
+          "previousSource": "Participation initiatives in Humanity Union",
+          "expectedTarget": "Iniciativas de participação na plataforma {siteName}",
+          "target": "Iniciativas de participação na plataforma {siteName}"
+        },
+        {
+          "locale": "pt",
+          "path": "workspace.publishingPage.editor.seo.distributionCopy",
+          "operation": "confirm",
+          "source": "Choose the {siteName} social channels where this publication may be distributed. This is not access to your personal social accounts.",
+          "previousSource": "Choose the Humanity Union social channels where this publication may be distributed. This is not access to your personal social accounts.",
+          "expectedTarget": "Escolha os canais sociais da plataforma {siteName} onde esta publicação pode ser distribuída. Isto não é acesso às suas contas pessoais nas redes sociais.",
+          "target": "Escolha os canais sociais da plataforma {siteName} onde esta publicação pode ser distribuída. Isto não é acesso às suas contas pessoais nas redes sociais."
+        },
+        {
+          "locale": "pt",
+          "path": "workspace.publishingPage.editor.seo.huShareHelper",
+          "operation": "confirm",
+          "source": "Selecting a channel permits {siteName} to distribute this publication through the official configured channel. A profile URL alone does not auto-post — delivery waits for a real provider integration. Preferences never bypass review, scheduling, or blocks.",
+          "previousSource": "Selecting a channel permits Humanity Union to distribute this publication through the official configured channel. A profile URL alone does not auto-post — delivery waits for a real provider integration. Preferences never bypass review, scheduling, or blocks.",
+          "expectedTarget": "A seleção de um canal permite que a plataforma {siteName} distribua esta publicação através do canal oficial configurado. Um URL de perfil, por si só, não publica automaticamente — a entrega aguarda uma integração real com o provedor. As preferências nunca contornam a revisão, o agendamento ou os bloqueios.",
+          "target": "A seleção de um canal permite que a plataforma {siteName} distribua esta publicação através do canal oficial configurado. Um URL de perfil, por si só, não publica automaticamente — a entrega aguarda uma integração real com o provedor. As preferências nunca contornam a revisão, o agendamento ou os bloqueios."
+        },
+        {
+          "locale": "pt",
+          "path": "workspace.publishingPage.editor.seo.huShareLegend",
+          "operation": "confirm",
+          "source": "{siteName} social distribution",
+          "previousSource": "Humanity Union social distribution",
+          "expectedTarget": "Distribuição nas redes sociais da plataforma {siteName}",
+          "target": "Distribuição nas redes sociais da plataforma {siteName}"
+        },
+        {
+          "locale": "pt",
+          "path": "workspace.publishingPage.editor.seo.lede",
+          "operation": "confirm",
+          "source": "SEO and social metadata stay on this publication. Distribution permissions queue through the platform outbox for official {siteName} channels — they never invent external credentials or claim a successful send.",
+          "previousSource": "SEO and social metadata stay on this publication. Distribution permissions queue through the platform outbox for official Humanity Union channels — they never invent external credentials or claim a successful send.",
+          "expectedTarget": "Os metadados de SEO e de redes sociais permanecem nesta publicação. As permissões de distribuição entram na fila da caixa de saída para os canais oficiais da plataforma {siteName} — nunca inventam credenciais externas nem afirmam um envio bem-sucedido.",
+          "target": "Os metadados de SEO e de redes sociais permanecem nesta publicação. As permissões de distribuição entram na fila da caixa de saída para os canais oficiais da plataforma {siteName} — nunca inventam credenciais externas nem afirmam um envio bem-sucedido."
+        }
+      ]
+    },
+    {
+      "id": "reading-language-copy",
+      "title": "Updated reading-language guidance",
+      "reviewNote": "These proposed translations follow the current English. The application can show saved localized comments to eligible readers, so the English original-language claim is not universal. Decide whether to correct English before approving this group.",
+      "entries": [
+        {
+          "locale": "ar",
+          "path": "initiativeExperience.collaboration.discussion.originalLanguageNote",
+          "operation": "replace",
+          "source": "Comments are shown in the language they were written in. Your browser can translate them if needed.",
+          "previousSource": "Comments may appear in your reading language when a translation is available. The original is always preserved.",
+          "expectedTarget": "قد تظهر التعليقات بلغة القراءة الخاصة بك عند توفر الترجمة. النص الأصلي محفوط دائماً.",
+          "target": "تُعرض التعليقات باللغة التي كُتبت بها، ويمكن لمتصفحك ترجمتها عند الحاجة."
+        },
+        {
+          "locale": "ar",
+          "path": "preferences.language.preferredReadingHelp",
+          "operation": "replace",
+          "source": "Select the language for the platform interface. Content written by participants stays in its original language; your browser can translate it if needed.",
+          "previousSource": "Select the language you prefer to read the platform in. For the best experience, match it with your browser’s translation language.",
+          "expectedTarget": "حدد اللغة التي تفضل قراءة المنصة بها. للحصول على أفضل تجربة، طابقها مع لغة ترجمة متصفحك.",
+          "target": "اختر لغة واجهة المنصة. يبقى المحتوى الذي يكتبه المشاركون بلغته الأصلية، ويمكن لمتصفحك ترجمته عند الحاجة."
+        },
+        {
+          "locale": "es",
+          "path": "initiativeExperience.collaboration.discussion.originalLanguageNote",
+          "operation": "replace",
+          "source": "Comments are shown in the language they were written in. Your browser can translate them if needed.",
+          "previousSource": "Comments may appear in your reading language when a translation is available. The original is always preserved.",
+          "expectedTarget": "Los comentarios pueden aparecer en tu idioma de lectura cuando hay una traducción disponible. El original se conserva siempre.",
+          "target": "Los comentarios se muestran en el idioma en que se escribieron. Tu navegador puede traducirlos si lo necesitas."
+        },
+        {
+          "locale": "es",
+          "path": "preferences.language.preferredReadingHelp",
+          "operation": "replace",
+          "source": "Select the language for the platform interface. Content written by participants stays in its original language; your browser can translate it if needed.",
+          "previousSource": "Select the language you prefer to read the platform in. For the best experience, match it with your browser’s translation language.",
+          "expectedTarget": "Seleccione el idioma en el que prefiere leer la plataforma. Para obtener la mejor experiencia, haga que coincida con el idioma de traducción de su navegador.",
+          "target": "Seleccione el idioma de la interfaz de la plataforma. El contenido que escriben los participantes se mantiene en su idioma original; su navegador puede traducirlo si lo necesita."
+        },
+        {
+          "locale": "pt",
+          "path": "initiativeExperience.collaboration.discussion.originalLanguageNote",
+          "operation": "replace",
+          "source": "Comments are shown in the language they were written in. Your browser can translate them if needed.",
+          "previousSource": "Comments may appear in your reading language when a translation is available. The original is always preserved.",
+          "expectedTarget": "Os comentários podem aparecer no seu idioma de leitura quando houver uma tradução disponível. O original é sempre preservado.",
+          "target": "Os comentários são apresentados no idioma em que foram escritos. O seu navegador pode traduzi-los, se necessário."
+        },
+        {
+          "locale": "pt",
+          "path": "preferences.language.preferredReadingHelp",
+          "operation": "replace",
+          "source": "Select the language for the platform interface. Content written by participants stays in its original language; your browser can translate it if needed.",
+          "previousSource": "Select the language you prefer to read the platform in. For the best experience, match it with your browser’s translation language.",
+          "expectedTarget": "Selecione o idioma em que prefere ler a plataforma. Para a melhor experiência, corresponda-o ao idioma de tradução do seu navegador.",
+          "target": "Selecione o idioma da interface da plataforma. O conteúdo escrito pelos participantes mantém-se no idioma original; o seu navegador pode traduzi-lo, se necessário."
+        }
+      ]
+    }
+  ]
+}
