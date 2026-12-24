@@ -68,6 +68,18 @@ export function fetchLocalizationSynchronizationPlan(
   );
 }
 
+export async function prepareAdminLocalizationWithGemini(
+  token: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  await apiRequest<unknown>(`${LOCALIZATION_SYNCHRONIZATION_PLAN_PATH}/prepare-with-gemini`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token }),
+    signal,
+  });
+}
+
 export async function approveAdminLocalizationReviewBatch(
   batchId: string,
   reviewToken: string,

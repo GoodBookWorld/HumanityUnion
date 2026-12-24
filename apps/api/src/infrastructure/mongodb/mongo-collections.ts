@@ -158,6 +158,8 @@ export const MONGO_COLLECTIONS = {
   webUiMessagePacks: "web_ui_message_packs",
   /** Singleton WEB_UI discovery catalog baseline, advanced by verified API startup. */
   webUiDiscoveryBaseline: "web_ui_discovery_baseline",
+  /** Singleton WEB_UI preparation ledger for runs, leases, reservations, and prepared outputs. */
+  webUiPreparationLedger: "web_ui_preparation_ledger",
   /** Immutable WEB_UI translation review receipts, keyed by evidence digest. */
   webUiTranslationReviewApprovals: "web_ui_translation_review_approvals",
   /** Durable Admin language localization activation jobs (one active generation per locale). */

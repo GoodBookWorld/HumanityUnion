@@ -27,7 +27,11 @@ import {
   resolveLanguageRegistryLocale,
 } from "../language/language-registry/language-registry.repository.js";
 import { LanguageRegistryNotFoundError } from "../language/language-registry/language-registry.errors.js";
-import { planLocalizationSynchronization } from "../language/localization-synchronization-plan.service.js";
+import {
+  inspectLocalizationSynchronization,
+  planLocalizationSynchronization,
+} from "../language/localization-synchronization-plan.service.js";
+import { executeWebUiPreparation } from "./web-ui-preparation.js";
 import { assessWebUiCatalogReadinessForLocale } from "../language/language-localization-activation/assess-web-ui-catalog-readiness.js";
 import { getLatestLanguageActivationJobByLocale } from "../language/language-localization-activation/language-activation-job.repository.js";
 import {
@@ -788,6 +792,23 @@ const translationReviewApprovalDependencies = {
   readPlan: planLocalizationSynchronization,
   recordApproval: recordTranslationReviewApproval,
 };
+
+export async function prepareAdminWebUiTranslationsWithGemini(input: {
+  readonly actorUserId: string;
+  readonly body: unknown;
+}) {
+  const admin = await assertAdminActor(input.actorUserId);
+  if (!input.body || typeof input.body !== "object" || Object.keys(input.body).length !== 1 ||
+    !("token" in input.body) || typeof input.body.token !== "string" ||
+    !/^[a-f0-9]{64}$/.test(input.body.token)) {
+    throw new AdministrationValidationError("A valid Gemini preparation token is required.");
+  }
+  return executeWebUiPreparation({
+    token: input.body.token,
+    approvedBy: admin.participantId,
+    readScope: async () => (await inspectLocalizationSynchronization({ actorUserId: input.actorUserId })).scope,
+  });
+}
 
 /** Explicit approval records an immutable receipt; it does not touch any catalog. */
 export async function approveAdminTranslationReview(

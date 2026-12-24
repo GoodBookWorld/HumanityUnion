@@ -156,6 +156,30 @@ export interface LocalizationRuntimeDiscovery {
   }[];
 }
 
+export interface LocalizationGeminiPreparation {
+  readonly status: "unavailable" | "idle" | "running" | "complete" | "failed" | "uncertain";
+  readonly offer?: {
+    readonly token: string;
+    readonly languages: readonly { locale: string; count: number }[];
+    readonly model: string;
+    readonly inputTokenLimit: number;
+    readonly outputTokenLimit: number;
+    readonly thinkingTokenLimit: number;
+    readonly maxAttempts: number;
+    readonly maxCostMicros: number;
+    readonly estimatedCostMicros: number | null;
+    readonly priceBasis: string;
+    readonly expiresAt: string;
+  };
+  readonly result?: {
+    readonly completed: number;
+    readonly attempts: number;
+    readonly reservedMicros: number;
+    readonly reportedUsage: { inputTokens: number; outputTokens: number; thinkingTokens: number } | null;
+    readonly actualCostMicros: number | null;
+  };
+}
+
 export interface LocalizationCoverageRow {
   readonly kind: string;
   readonly owner: "content_translation" | "published_presentation";
@@ -232,4 +256,5 @@ export interface LocalizationSynchronizationPlan {
   readonly reviewBatches?: readonly LocalizationTranslationReviewBatch[];
   readonly reviewUnavailable?: string;
   readonly runtimeDiscovery?: LocalizationRuntimeDiscovery;
+  readonly geminiPreparation?: LocalizationGeminiPreparation;
 }

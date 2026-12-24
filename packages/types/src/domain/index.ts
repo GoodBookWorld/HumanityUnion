@@ -136,6 +136,7 @@ export type {
 export type {
   LocalizationCatalogCounts,
   LocalizationCoverageRow,
+  LocalizationGeminiPreparation,
   LocalizationIssueType,
   LocalizationLanguagePlan,
   LocalizationPreparedPublicationPlan,

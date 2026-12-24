@@ -11,6 +11,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   approveAdminLocalizationReviewBatch,
   fetchLocalizationSynchronizationPlan,
+  prepareAdminLocalizationWithGemini,
   publishAdminPreparedLocalization,
 } from "../admin-languages-api";
 import {
@@ -19,6 +20,7 @@ import {
   summarizeLocalization,
   type LocalizationRun,
 } from "../localization-synchronization-run";
+import { LocalizationGeminiPreparationPanel } from "./LocalizationGeminiPreparationPanel";
 import {
   LocalizationTranslationReview,
   reviewApprovalToken,
@@ -651,6 +653,8 @@ export function LocalizationCenter() {
   const [reportWarning, setReportWarning] = useState<string | null>(null);
   const [approving, setApproving] = useState(false);
   const [reviewNotice, setReviewNotice] = useState<{ ok: boolean; message: string } | null>(null);
+  const [preparing, setPreparing] = useState(false);
+  const [preparationNotice, setPreparationNotice] = useState<string | null>(null);
   const [run, setRun] = useState<LocalizationRun | null>(null);
   // State disables controls after rendering; this also guards clicks before that render.
   const requestInFlight = useRef(false);
@@ -665,6 +669,7 @@ export function LocalizationCenter() {
       setPlan(report);
       setCheckedLanguages({});
       setReportWarning(null);
+      setPreparationNotice(null);
     }
     return report;
   }, []);
@@ -810,9 +815,55 @@ export function LocalizationCenter() {
     }
   }
 
+  async function prepareWithGemini(token: string) {
+    if (requestInFlight.current || reportWarning || plan?.geminiPreparation?.offer?.token !== token) {
+      return;
+    }
+
+    requestInFlight.current = true;
+    const controller = new AbortController();
+    mutationController.current = controller;
+    setPreparing(true);
+    setPreparationNotice(null);
+    setContentError(null);
+    try {
+      // The response can be lost after work starts. Only the refreshed plan reports durable state.
+      const acknowledged = await prepareAdminLocalizationWithGemini(
+        token,
+        AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]),
+      ).then(() => true, () => false);
+      if (controller.signal.aborted) return;
+      const report = await refreshReport(controller.signal);
+      if (controller.signal.aborted) return;
+      const preparation = report.geminiPreparation;
+      if (
+        !preparation ||
+        preparation.status === "idle" ||
+        preparation.status === "unavailable" ||
+        preparation.offer?.token === token
+      ) {
+        setPreparationNotice("The latest report did not confirm that Gemini preparation started.");
+      } else if (!acknowledged) {
+        setPreparationNotice(
+          "The request was not acknowledged. The status shown is from the latest report.",
+        );
+      }
+    } catch {
+      if (!controller.signal.aborted) {
+        setReportWarning(
+          "Could not verify Gemini preparation. Check synchronization status before retrying or publishing.",
+        );
+      }
+    } finally {
+      requestInFlight.current = false;
+      mutationController.current = null;
+      setPreparing(false);
+    }
+  }
+
   const summary = plan ? summarizeLocalization(plan) : null;
   const running = run != null && run.phase !== "finished";
-  const busy = checking || checkingContentId != null || running || approving;
+  const busy = checking || checkingContentId != null || running || approving || preparing;
   const supportsReview =
     plan?.reviewBatches != null ||
     (plan?.languages.some(({ catalog }) => catalog.preparedPublication?.operationCounts != null) ??
@@ -870,6 +921,15 @@ export function LocalizationCenter() {
               ) ?? false
             }
           />
+          <LocalizationGeminiPreparationPanel
+            preparation={plan.geminiPreparation}
+            busy={busy || reportWarning != null}
+            preparing={preparing}
+            onPrepare={(token) => void prepareWithGemini(token)}
+          />
+          {preparationNotice ? (
+            <p role="status" className="hu-caption">{preparationNotice}</p>
+          ) : null}
           <LocalizationTranslationReview
             batches={reviewBatches}
             unavailable={plan.reviewUnavailable}
@@ -913,7 +973,7 @@ export function LocalizationCenter() {
         <LocalizationCenterReport
           plan={plan}
           checkedLanguages={checkedLanguages}
-          checking={checking || approving}
+          checking={checking || approving || preparing}
           checkingContentId={checkingContentId}
           run={run}
           publicationNeedsRefresh={reportWarning != null}

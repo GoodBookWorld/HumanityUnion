@@ -19,6 +19,7 @@ import {
   observeLocaleTranslationReview,
   readTranslationReviewContext,
   summarizeTranslationReviewBatches,
+  translationReviewDigest,
   type ObservedTranslationReview,
   type TranslationReviewContext,
 } from "../web-ui-message-packs/plan-translation-review.js";
@@ -42,6 +43,19 @@ import { measureLiveActivationCtCoverage } from "./live-residual-ct-coverage.js"
 import { observeMediaEditorialPresentation } from "./media-hu-localization-integrity.js";
 import { listPlpAutoBuildWorkForLocale } from "./published-localized-presentation/universal/plp-auto-build-work.repository.js";
 import { listPersistedTerminologyConcepts } from "./terminology-glossary/terminology-glossary.repository.js";
+import { formatProviderTerminologyContext } from "./terminology-glossary/terminology-glossary.provider-context.js";
+import { HUMANITY_UNION_TRANSLATION_TERMINOLOGY } from "./hu-terminology-glossary.js";
+import { buildWebUiDraftTerminologyContext } from "../web-ui-message-packs/web-ui-draft-builder.js";
+import {
+  inspectWebUiPreparation,
+  reportWebUiPreparation,
+  type WebUiPreparationDependencies,
+  type WebUiPreparationScope,
+} from "../web-ui-message-packs/web-ui-preparation.js";
+import type {
+  WebUiMissingPreparation,
+  WebUiPreparedOutput,
+} from "../web-ui-message-packs/web-ui-preparation-contract.js";
 import { isContentTranslationFrozen } from "./translation.config.js";
 
 function measurePlannerCoverage({ locale }: { readonly locale: string }) {
@@ -128,11 +142,13 @@ async function planLanguage(input: {
   readonly deps: typeof readers;
   readonly runtimeBaseline: WebUiDiscoveryBaseline | null;
   readonly mergeRuntime: typeof mergeFrozenRuntimeReviews;
+  readonly outputs: readonly WebUiPreparedOutput[];
 }): Promise<{
   language: LocalizationLanguagePlan;
   review: ObservedTranslationReview[];
   context: TranslationReviewContext;
   discoveryCounts?: LocalizationRuntimeDiscoveryCounts;
+  missing?: readonly WebUiMissingPreparation[];
 }> {
   const { record, deps, catalogInputs, reviewContext, measureContent, contentFrozen } = input;
   const { locale } = record;
@@ -185,6 +201,7 @@ async function planLanguage(input: {
         runtimeDiscoveryHistory(input.runtimeBaseline),
         frozenReview,
         new Set(prepared?.operations.map(({ path }) => path)),
+        packaged.status === "unavailable" ? [] : input.outputs,
       )
     : null;
   const context = discoveries
@@ -549,22 +566,35 @@ async function planLanguage(input: {
   };
   return {
     language, review, context,
-    ...(discoveries ? { discoveryCounts: { ...discoveries.counts, ready: prepared?.plan.eligibleCount ?? 0 } } : {}),
+    ...(discoveries ? {
+      discoveryCounts: { ...discoveries.counts, ready: prepared?.plan.eligibleCount ?? 0 },
+      missing: packaged.status === "unavailable" ? [] : discoveries.missing,
+    } : {}),
   };
 }
 
+type SynchronizationInput = { readonly actorUserId: string; readonly contentLanguageId?: unknown };
+type SynchronizationDependencies = typeof readers & {
+  readonly reviewContext?: typeof readTranslationReviewContext;
+  readonly runtimeBaseline?: typeof readWebUiDiscoveryBaseline;
+  readonly mergeRuntime?: typeof mergeFrozenRuntimeReviews;
+  readonly preparation?: WebUiPreparationDependencies;
+  readonly glossary?: typeof listPersistedTerminologyConcepts;
+};
+
 /** Admin-only observations; no seeding, status refresh, generation, or queue calls. */
 export async function planLocalizationSynchronization(
-  input: {
-    readonly actorUserId: string;
-    readonly contentLanguageId?: unknown;
-  },
-  deps: typeof readers & {
-    readonly reviewContext?: typeof readTranslationReviewContext;
-    readonly runtimeBaseline?: typeof readWebUiDiscoveryBaseline;
-    readonly mergeRuntime?: typeof mergeFrozenRuntimeReviews;
-  } = readers,
+  input: SynchronizationInput,
+  deps: SynchronizationDependencies = readers,
 ): Promise<LocalizationSynchronizationPlan> {
+  return (await inspectLocalizationSynchronization(input, deps)).plan;
+}
+
+/** Shares the authoritative missing-work enumeration with the explicit execution endpoint. */
+export async function inspectLocalizationSynchronization(
+  input: SynchronizationInput,
+  deps: SynchronizationDependencies = readers,
+): Promise<{ plan: LocalizationSynchronizationPlan; scope: WebUiPreparationScope | null }> {
   const active = (await deps.listLanguages(input.actorUserId)).filter((record) => record.enabled);
   if (
     input.contentLanguageId !== undefined &&
@@ -595,6 +625,10 @@ export async function planLocalizationSynchronization(
   const runtimeBaseline = input.contentLanguageId == null && (deps === readers || deps.runtimeBaseline)
     ? await (deps.runtimeBaseline ?? readWebUiDiscoveryBaseline)()
     : null;
+  const preparation = runtimeBaseline?.status === "ready" && !reviewContext.unavailable &&
+    (deps === readers || deps.preparation)
+    ? await inspectWebUiPreparation(deps.preparation) : null;
+  const missingByLocale = new Map<string, readonly WebUiMissingPreparation[]>();
   const reviewBatchIndex = new Map<string, TranslationReviewEvidenceBatch>(
     reviewContext.batches.map((batch) => [batch.id, batch]),
   );
@@ -613,22 +647,53 @@ export async function planLocalizationSynchronization(
           measureContent: input.contentLanguageId != null,
           runtimeBaseline,
           mergeRuntime: deps.mergeRuntime ?? mergeFrozenRuntimeReviews,
+          outputs: preparation?.ledger?.outputs ?? [],
         }),
       ),
     );
-    for (const { language, review, context, discoveryCounts } of planned) {
+    for (const { language, review, context, discoveryCounts, missing } of planned) {
       languages.push(language);
       observations.push(...review);
       for (const batch of context.batches) reviewBatchIndex.set(batch.id, batch);
       for (const [digest, approval] of context.approvals) approvals.set(digest, approval);
       if (discoveryCounts) discoveryLanguages.push({ locale: language.locale, counts: discoveryCounts });
+      if (missing?.length) missingByLocale.set(language.locale, missing);
     }
   }
   const reviewBatches = summarizeTranslationReviewBatches(
     { ...reviewContext, batches: [...reviewBatchIndex.values()], approvals },
     observations,
   );
-  return {
+  let scope: WebUiPreparationScope | null = null;
+  if (preparation && runtimeBaseline?.catalogIdentity) {
+    // Never seed the glossary on discovery. A failed read cannot authorize work.
+    const glossary = missingByLocale.size > 0 && preparation.provider
+      ? await observe(deps.glossary ?? listPersistedTerminologyConcepts)
+      : null;
+    scope = {
+      catalogIdentity: runtimeBaseline.catalogIdentity,
+      batches: glossary?.ok ? selected.flatMap((record) => {
+        const items = missingByLocale.get(record.locale);
+        if (!items) return [];
+        const context = buildWebUiDraftTerminologyContext({
+          locale: record.locale, englishName: record.englishName, nativeName: record.nativeName,
+          textDirection: record.textDirection,
+          glossary: formatProviderTerminologyContext(glossary.value, record.locale) ||
+            HUMANITY_UNION_TRANSLATION_TERMINOLOGY,
+        });
+        if (Buffer.byteLength(context, "utf8") > 16_384) return [];
+        return [{
+          locale: record.locale, context, glossaryVersion: translationReviewDigest(context),
+          items: [...items].sort((a, b) => a.path.localeCompare(b.path)),
+        }];
+      }).sort((a, b) => a.locale.localeCompare(b.locale)) : [],
+    };
+  }
+  const geminiPreparation = scope && preparation
+    ? reportWebUiPreparation(scope, preparation.ledger, preparation.provider, deps.preparation?.now())
+      ?? (missingByLocale.size ? { status: "unavailable" as const } : undefined)
+    : undefined;
+  return { scope, plan: {
     checkedAt: new Date().toISOString(),
     health:
       parity?.ok === false || reviewBatches.some(({ state }) => state !== "completed") ||
@@ -653,5 +718,6 @@ export async function planLocalizationSynchronization(
         languages: discoveryLanguages,
       },
     } : {}),
-  };
+    ...(geminiPreparation ? { geminiPreparation } : {}),
+  } };
 }

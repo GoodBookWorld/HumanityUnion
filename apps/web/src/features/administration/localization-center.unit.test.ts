@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import type {
+  LocalizationGeminiPreparation,
   LocalizationLanguagePlan,
   LocalizationPreparedPublicationPlan,
   LocalizationPreparedPublicationResult,
@@ -13,6 +14,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import {
   approveAdminLocalizationReviewBatch,
+  prepareAdminLocalizationWithGemini,
   publishAdminPreparedLocalization,
 } from "./admin-languages-api";
 import {
@@ -21,6 +23,7 @@ import {
   LocalizationRunReport,
   LocalizationRuntimeDiscovery,
 } from "./components/LocalizationCenter";
+import { LocalizationGeminiPreparationPanel } from "./components/LocalizationGeminiPreparationPanel";
 import { LocalizationTranslationReview } from "./components/LocalizationTranslationReview";
 
 const language: LocalizationLanguagePlan = {
@@ -90,7 +93,88 @@ const prepared: LocalizationPreparedPublicationPlan = {
   translationProviderCalls: 0,
 };
 
+function renderGeminiPreparation(preparation?: LocalizationGeminiPreparation) {
+  return renderToStaticMarkup(
+    createElement(LocalizationGeminiPreparationPanel, {
+      preparation,
+      busy: false,
+      preparing: false,
+      onPrepare: () => assert.fail("Rendering must not send a provider request."),
+    }),
+  );
+}
+
 describe("Localization Center local rendering", () => {
+  it("omits preparation on older plans and never offers a provider call without a server offer", () => {
+    assert.equal(renderGeminiPreparation(), "");
+    for (const [status, message] of [
+      ["unavailable", /Gemini preparation is unavailable/],
+      ["idle", /No Gemini preparation is running/],
+      ["running", /Gemini preparation is running/],
+      ["complete", /Gemini preparation completed/],
+      ["failed", /Gemini preparation failed/],
+      ["uncertain", /The outcome of Gemini preparation is uncertain/],
+    ] as const) {
+      const html = renderGeminiPreparation({ status });
+      assert.match(html, message);
+      assert.doesNotMatch(html, /<button|type="checkbox"/);
+    }
+  });
+
+  it("shows consolidated offer terms and requires consent before preparing unsigned drafts", () => {
+    const html = renderGeminiPreparation({
+      status: "idle",
+      offer: {
+        token: "opaque-preparation-token",
+        languages: [{ locale: "ar", count: 2 }, { locale: "fr", count: 1 }],
+        model: "test-gemini",
+        inputTokenLimit: 80,
+        outputTokenLimit: 60,
+        thinkingTokenLimit: 0,
+        maxAttempts: 3,
+        maxCostMicros: 125_001,
+        estimatedCostMicros: 0,
+        priceBasis: "test price basis",
+        expiresAt: plan.checkedAt,
+      },
+    });
+    assert.match(html, /These UI strings are missing translations and have no usable packaged or prepared wording/);
+    assert.match(html, /3 UI strings across 2 locale batches/);
+    assert.match(html, /<bdi>ar<\/bdi>: 2 strings/);
+    assert.match(html, /<bdi>fr<\/bdi>: 1 string/);
+    assert.match(html, /Model: <bdi>test-gemini<\/bdi>.*80 input · 60 output · 0 thinking/);
+    assert.match(html, /Maximum attempts: 3. Spending limit: \$0\.125001 USD. Estimated cost: \$0\.00 USD/);
+    assert.match(html, /Pricing basis: <bdi>test price basis<\/bdi>/);
+    assert.match(html, /<time dateTime="2026-03-01T10:30:00Z">/i);
+    assert.match(html, /I consent to send the English source UI text for all listed locale batches to Gemini/);
+    assert.match(html, /Preparation does not approve or publish anything/);
+    assert.equal(html.match(/type="checkbox"/g)?.length, 1);
+    assert.match(html, /<button[^>]*hu-button--secondary[^>]*disabled=""[^>]*>Prepare with Gemini/);
+    assert.doesNotMatch(html, /opaque-preparation-token/);
+  });
+
+  it("distinguishes reserved budget, unknown billing, and explicit zero reported cost", () => {
+    const result = {
+      completed: 1,
+      attempts: 2,
+      reservedMicros: 120_000,
+      reportedUsage: null,
+      actualCostMicros: null,
+    };
+    const uncertain = renderGeminiPreparation({ status: "uncertain", result });
+    assert.match(uncertain, /UI strings prepared: 1. Attempts recorded: 2. Budget reserved: \$0\.12 USD/);
+    assert.match(uncertain, /Actual cost: unknown. Provider-reported token usage: unknown/);
+    const complete = renderGeminiPreparation({
+      status: "complete",
+      result: {
+        ...result,
+        actualCostMicros: 0,
+        reportedUsage: { inputTokens: 3, outputTokens: 2, thinkingTokens: 0 },
+      },
+    });
+    assert.match(complete, /Actual cost: \$0\.00 USD. Provider-reported token usage: 3 input · 2 output · 0 thinking/);
+  });
+
   it("summarizes automatic discoveries and keeps per-language counts and identity collapsed", () => {
     const html = renderToStaticMarkup(
       createElement(LocalizationRuntimeDiscovery, {
@@ -433,5 +517,22 @@ it("posts only the token to the selected review group and accepts an empty appro
     return new Response(null, { status: 204 });
   });
   await approveAdminLocalizationReviewBatch("ui/review", "opaque-review");
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
+it("posts only the Gemini offer token and leaves the outcome to the plan refresh", async (t) => {
+  const signal = new AbortController().signal;
+  const fetch = t.mock.method(globalThis, "fetch", async (input: string, init?: RequestInit) => {
+    assert.equal(
+      new URL(input).pathname,
+      "/api/v1/admin/languages/localization-synchronization-plan/prepare-with-gemini",
+    );
+    assert.equal(init?.method, "POST");
+    assert.equal(new Headers(init?.headers).get("Content-Type"), "application/json");
+    assert.equal(init?.signal, signal);
+    assert.deepEqual(JSON.parse(String(init?.body)), { token: "opaque-preparation-token" });
+    return Response.json({ success: true, data: { state: "complete" } });
+  });
+  assert.equal(await prepareAdminLocalizationWithGemini("opaque-preparation-token", signal), undefined);
   assert.equal(fetch.mock.callCount(), 1);
 });

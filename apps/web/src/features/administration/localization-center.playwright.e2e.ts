@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type {
+  LocalizationGeminiPreparation,
   LocalizationLanguagePlan,
   LocalizationPreparedPublicationResult,
   LocalizationSynchronizationPlan,
@@ -113,6 +114,31 @@ const publish = (locale: string, planToken: string): ApiCall => ({
   path: `${path}/lang-${locale}/publish-prepared`,
   body: { planToken },
 });
+
+const prepare = (token: string): ApiCall => ({
+  method: "POST",
+  path: `${path}/prepare-with-gemini`,
+  body: { token },
+});
+
+function geminiOffer(token: string): LocalizationGeminiPreparation {
+  return {
+    status: "idle",
+    offer: {
+      token,
+      languages: [{ locale: "ar", count: 2 }, { locale: "fr", count: 1 }],
+      model: "test-gemini",
+      inputTokenLimit: 80,
+      outputTokenLimit: 60,
+      thinkingTokenLimit: 20,
+      maxAttempts: 3,
+      maxCostMicros: 125_000,
+      estimatedCostMicros: null,
+      priceBasis: "fixture rates",
+      expiresAt: "2099-03-01T10:00:00Z",
+    },
+  };
+}
 
 async function mockApi(
   page: Page,
@@ -449,4 +475,166 @@ test("displays discovery read-only and requires separate approval and synchroniz
   await expect(historical).toHaveText("Historical labels · 1 entry · Completed");
   await expect(center.getByText("0 inserted · 1 confirmed · 0 replaced.", { exact: true })).toBeVisible();
   expect(calls).toEqual(expectedCalls);
+});
+
+test("requires consolidated consent, trusts refreshed Gemini status over the acknowledgement, and leaves drafts for review", async ({ page }) => {
+  const ready = plan(language("de", "German", { planToken: "de-ready" }));
+  const refresh = holdResponse();
+  const result = {
+    completed: 1,
+    attempts: 2,
+    reservedMicros: 110_000,
+    reportedUsage: null,
+    actualCostMicros: null,
+  };
+  const completed: LocalizationSynchronizationPlan = {
+    ...ready,
+    geminiPreparation: { status: "complete", result },
+    reviewBatches: [{
+      id: "gemini-review",
+      title: "Gemini-generated drafts",
+      evidenceDigest: "generated-evidence",
+      state: "review",
+      reviewToken: "review-only",
+      approvedAt: null,
+      entries: [{
+        locale: "ar",
+        path: "workspace.messages",
+        operation: "insert",
+        source: "Messages",
+        expectedTarget: null,
+        target: "الرسائل",
+        sourceFingerprint: "source-id",
+        targetFingerprint: "target-id",
+        validation: "passed",
+        state: "review",
+        reason: null,
+      }],
+    }],
+  };
+  const steps = [
+    { call: checkPlan, response: { ...ready, geminiPreparation: geminiOffer("offer-1") } },
+    { call: prepare("offer-1"), response: { state: "complete" } },
+    {
+      call: checkPlan,
+      response: { ...ready, geminiPreparation: { status: "running" as const, result } },
+      wait: refresh.wait,
+    },
+    { call: checkPlan, response: completed },
+    { call: checkPlan, response: completed },
+  ];
+  const expectedCalls = steps.map(({ call }) => call);
+  const calls = await mockApi(page, steps);
+  const center = await openCenter(page);
+  const panel = center.getByRole("region", { name: "Gemini preparation" });
+  const consent = panel.getByRole("checkbox", { name: /I consent to send the English source UI text/ });
+  const start = panel.getByRole("button", { name: "Prepare with Gemini" });
+  const check = center.getByRole("button", { name: "Check synchronization status", exact: true });
+  const sync = center.getByRole("button", { name: "Synchronize all languages", exact: true });
+  const diagnostics = detailToggle(center, /^Language details and diagnostics$/).locator("..");
+
+  await expect(panel.getByText(/Estimated cost: unknown/)).toBeVisible();
+  await expect(diagnostics).toHaveJSProperty("open", false);
+  await expect(sync).toHaveClass(/hu-button--primary/);
+  await expect(sync).toBeEnabled();
+  await expect(start).toBeDisabled();
+  await consent.check();
+  await expect(start).toBeEnabled();
+  expect(calls).toEqual(expectedCalls.slice(0, 1));
+
+  try {
+    await start.evaluate((button: HTMLButtonElement) => {
+      button.click();
+      button.click();
+    });
+    await expect.poll(() => [...calls]).toEqual(expectedCalls.slice(0, 3));
+    await expect(panel.getByRole("status")).toContainText("refreshing its status");
+    await expect(panel.getByRole("status")).not.toContainText("completed");
+    await expect(sync).toBeDisabled();
+    await expect(check).toBeDisabled();
+  } finally {
+    refresh.release();
+  }
+  await expect(panel.getByRole("status")).toContainText("Gemini preparation is running");
+  await expect(start).toHaveCount(0);
+  await expect(panel.getByText(/Actual cost: unknown. Provider-reported token usage: unknown/)).toBeVisible();
+
+  await check.click();
+  await expect(panel.getByRole("status")).toHaveText("Gemini preparation completed.");
+  await expect(start).toHaveCount(0);
+  const review = detailToggle(center, /^Gemini-generated drafts/);
+  await expect(review).toHaveText("Gemini-generated drafts · 1 entry · Needs review");
+  await expect(review.locator("..")).toHaveJSProperty("open", false);
+  await review.click();
+  await expect(review.locator("..").getByRole("button", { name: "Approve entire review group" })).toBeDisabled();
+  await expect(sync).toBeEnabled();
+
+  await page.reload();
+  await expect(panel.getByRole("status")).toHaveText("Gemini preparation completed.");
+  await expect(review).toContainText("Needs review");
+  expect(calls).toEqual(expectedCalls);
+});
+
+test("invalidates old Gemini consent and blocks stale offers until status can be refreshed", async ({ page }) => {
+  const report = plan(language("ar", "Arabic"));
+  const steps = [
+    { call: checkPlan, response: { ...report, geminiPreparation: geminiOffer("offer-1") } },
+    { call: checkPlan, response: { ...report, geminiPreparation: geminiOffer("offer-2") } },
+    { call: prepare("offer-2"), response: null },
+    { call: checkPlan, response: null },
+    { call: checkPlan, response: { ...report, geminiPreparation: { status: "uncertain" as const } } },
+  ];
+  const expectedCalls = steps.map(({ call }) => call);
+  const calls = await mockApi(page, steps);
+  const center = await openCenter(page);
+  const panel = center.getByRole("region", { name: "Gemini preparation" });
+  const consent = panel.getByRole("checkbox");
+  const start = panel.getByRole("button", { name: "Prepare with Gemini" });
+  const check = center.getByRole("button", { name: "Check synchronization status", exact: true });
+
+  await consent.check();
+  await expect(start).toBeEnabled();
+  await check.click();
+  await expect.poll(() => [...calls]).toEqual(expectedCalls.slice(0, 2));
+  await expect(consent).toBeEnabled();
+  await expect(consent).not.toBeChecked();
+  await expect(start).toBeDisabled();
+  await consent.check();
+  await start.click();
+  const warning = center.getByRole("alert").filter({ hasText: "Could not verify Gemini preparation" });
+  await expect(warning).toBeVisible();
+  await expect(consent).toBeDisabled();
+  await expect(start).toBeDisabled();
+  await expect(panel.getByRole("status")).not.toContainText("completed");
+
+  await check.click();
+  await expect(panel.getByRole("status")).toContainText("outcome of Gemini preparation is uncertain");
+  await expect(panel.getByText(/Actual cost: unknown/)).toBeVisible();
+  await expect(start).toHaveCount(0);
+  await expect(warning).toHaveCount(0);
+  expect(calls).toEqual(expectedCalls);
+});
+
+test("does not mistake the prior Gemini run for a new run after a lost response", async ({ page }) => {
+  const report: LocalizationSynchronizationPlan = {
+    ...plan(language("ar", "Arabic")),
+    geminiPreparation: { ...geminiOffer("still-available"), status: "complete" },
+  };
+  const steps = [
+    { call: checkPlan, response: report },
+    { call: prepare("still-available"), response: null },
+    { call: checkPlan, response: report },
+  ];
+  const calls = await mockApi(page, steps);
+  const center = await openCenter(page);
+  const panel = center.getByRole("region", { name: "Gemini preparation" });
+  const consent = panel.getByRole("checkbox");
+  const start = panel.getByRole("button", { name: "Prepare with Gemini" });
+  await consent.check();
+  await start.click();
+  await expect(center.getByText("The latest report did not confirm that Gemini preparation started.")).toBeVisible();
+  await expect(panel.getByRole("status")).toHaveText("Gemini preparation completed.");
+  await expect(consent).not.toBeChecked();
+  await expect(start).toBeDisabled();
+  expect(calls).toEqual(steps.map(({ call }) => call));
 });

@@ -49,6 +49,7 @@ import {
 } from "../../web-ui-message-packs/web-ui-message-pack.errors.js";
 import {
   approveAdminTranslationReview,
+  prepareAdminWebUiTranslationsWithGemini,
   publishAdminPreparedWebUiTranslations,
 } from "../../web-ui-message-packs/web-ui-message-pack.service.js";
 
@@ -132,6 +133,29 @@ adminLanguagesRouter.get(
       const status = resolveErrorStatus(error);
       if (status >= 500) {
         res.status(status).json(createFailureResponse("Could not check localization synchronization status."));
+      } else {
+        handleError(res, error);
+      }
+    }
+  },
+);
+
+adminLanguagesRouter.post(
+  "/localization-synchronization-plan/prepare-with-gemini",
+  requireJwtAuthenticationMiddleware,
+  async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    try {
+      const result = await prepareAdminWebUiTranslationsWithGemini({
+        actorUserId: req.auth!.id,
+        body: req.body,
+      });
+      res.json(createSuccessResponse(result, "Preparation checked. No translations were published."));
+    } catch (error) {
+      if (resolveErrorStatus(error) >= 500) {
+        res.status(503).json(createFailureResponse(
+          "Gemini preparation could not be confirmed. Check synchronization status before taking further action.",
+        ));
       } else {
         handleError(res, error);
       }

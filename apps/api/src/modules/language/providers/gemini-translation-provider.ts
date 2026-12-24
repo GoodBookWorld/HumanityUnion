@@ -18,7 +18,7 @@ import type {
 interface GeminiGenerateContentResponse {
   candidates?: Array<{
     content?: {
-      parts?: Array<{ text?: string }>;
+      parts?: Array<{ text?: string; thought?: boolean }>;
     };
     finishReason?: string;
   }>;
@@ -29,6 +29,27 @@ interface GeminiGenerateContentResponse {
     message?: string;
     status?: string;
     code?: number;
+  };
+  usageMetadata?: unknown;
+}
+
+export interface GeminiTranslationUsage {
+  readonly inputTokens: number | null;
+  readonly outputTokens: number | null;
+  readonly thinkingTokens: number | null;
+}
+
+function readGeminiTranslationUsage(raw: unknown): GeminiTranslationUsage | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return null;
+  }
+  const usage = raw as Record<string, unknown>;
+  const count = (value: unknown) =>
+    typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
+  return {
+    inputTokens: count(usage.promptTokenCount),
+    outputTokens: count(usage.candidatesTokenCount),
+    thinkingTokens: count(usage.thoughtsTokenCount),
   };
 }
 
@@ -125,6 +146,28 @@ export function buildGeminiTranslationSystemInstruction(input: {
     terminology,
     structured,
   ].join("\n");
+}
+
+export function buildGeminiTranslationContents(
+  request: TranslationProviderRequest,
+  sourceLanguageName: string,
+  targetLanguageName: string,
+) {
+  return {
+    systemInstruction: {
+      parts: [{
+        text: buildGeminiTranslationSystemInstruction({
+          sourceLanguage: request.sourceLanguage,
+          targetLanguage: request.targetLanguage,
+          sourceLanguageName,
+          targetLanguageName,
+          terminologyContext: request.terminologyContext,
+          contentType: request.contentType,
+        }),
+      }],
+    },
+    contents: [{ role: "user", parts: [{ text: request.text }] }],
+  };
 }
 
 /**
@@ -224,6 +267,29 @@ export class GeminiTranslationProvider implements TranslationProvider {
       resolveTranslationLanguageEnglishName(request.targetLanguage),
     ]);
 
+    const body = JSON.stringify({
+      ...buildGeminiTranslationContents(request, sourceLanguageName, targetLanguageName),
+      generationConfig: buildGeminiGenerationConfig({
+        maxOutputTokens: this.config.maxOutputTokens,
+        responseSchema: request.responseSchema,
+      }),
+    });
+    return (await this.sendGenerateContent(body, false)).result;
+  }
+
+  /** Caller has already validated this exact serialized, bounded generateContent request. */
+  async translatePreparedRequest(body: string): Promise<{
+    result: TranslationProviderResult;
+    usage: GeminiTranslationUsage | null;
+  }> {
+    assertGeminiTranslationConfigured(this.config);
+    return this.sendGenerateContent(body, true);
+  }
+
+  private async sendGenerateContent(serializedBody: string, bounded: boolean): Promise<{
+    result: TranslationProviderResult;
+    usage: GeminiTranslationUsage | null;
+  }> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.config.timeoutMs);
 
@@ -239,33 +305,9 @@ export class GeminiTranslationProvider implements TranslationProvider {
             "Content-Type": "application/json",
             "x-goog-api-key": this.config.geminiApiKey!,
           },
-          body: JSON.stringify({
-            systemInstruction: {
-              parts: [
-                {
-                  text: buildGeminiTranslationSystemInstruction({
-                    sourceLanguage: request.sourceLanguage,
-                    targetLanguage: request.targetLanguage,
-                    sourceLanguageName,
-                    targetLanguageName,
-                    terminologyContext: request.terminologyContext,
-                    contentType: request.contentType,
-                  }),
-                },
-              ],
-            },
-            contents: [
-              {
-                role: "user",
-                parts: [{ text: request.text }],
-              },
-            ],
-            generationConfig: buildGeminiGenerationConfig({
-              maxOutputTokens: this.config.maxOutputTokens,
-              responseSchema: request.responseSchema,
-            }),
-          }),
+          body: serializedBody,
           signal: controller.signal,
+          ...(bounded ? { redirect: "error" as const } : {}),
         });
       } catch (error) {
         if (error instanceof Error && error.name === "AbortError") {
@@ -273,7 +315,7 @@ export class GeminiTranslationProvider implements TranslationProvider {
         }
         throw new TranslationProviderError(
           "network_failure",
-          error instanceof Error ? error.message : "Gemini network failure",
+          !bounded && error instanceof Error ? error.message : "Gemini network failure",
         );
       }
 
@@ -281,15 +323,26 @@ export class GeminiTranslationProvider implements TranslationProvider {
       try {
         body = (await response.json()) as GeminiGenerateContentResponse;
       } catch {
+        if (bounded && controller.signal.aborted) {
+          throw new TranslationProviderError("timeout", "Gemini translation timed out");
+        }
+        if (bounded && !response.ok) {
+          throw classifyGeminiHttpFailure(response.status, {});
+        }
         throw new TranslationProviderError("malformed_response", "Gemini response was not JSON");
       }
 
       if (!response.ok) {
-        throw classifyGeminiHttpFailure(response.status, body);
+        throw classifyGeminiHttpFailure(response.status, body ?? {});
+      }
+
+      if (bounded && (!body || typeof body !== "object" || Array.isArray(body))) {
+        throw new TranslationProviderError("malformed_response", "Gemini response was not an object");
       }
 
       const joined =
-        body.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("") ?? "";
+        body.candidates?.[0]?.content?.parts
+          ?.map((part) => bounded && part.thought ? "" : part.text ?? "").join("") ?? "";
       const trimmed = joined.trim();
       const envelope = safeGeminiResponseEnvelope(body, trimmed);
 
@@ -314,20 +367,33 @@ export class GeminiTranslationProvider implements TranslationProvider {
         );
       }
 
+      if (bounded && (envelope.finishReason !== "STOP" || envelope.candidateCount !== 1)) {
+        throw new TranslationProviderError(
+          "malformed_response",
+          "Gemini did not return a single complete translation",
+          envelope.failureSubtype ?? undefined,
+          undefined,
+          envelope,
+        );
+      }
+
       const cleaned = trimmed
         .replace(/^```(?:json)?\s*/i, "")
         .replace(/\s*```$/i, "")
         .trim();
 
       return {
-        translatedText: cleaned,
-        providerId: this.providerId,
-        isPlaceholder: false,
-        envelope: {
-          ...envelope,
-          extractedLength: cleaned.length,
-          failureSubtype: null,
+        result: {
+          translatedText: cleaned,
+          providerId: this.providerId,
+          isPlaceholder: false,
+          envelope: {
+            ...envelope,
+            extractedLength: cleaned.length,
+            failureSubtype: null,
+          },
         },
+        usage: bounded ? readGeminiTranslationUsage(body.usageMetadata) : null,
       };
     } finally {
       clearTimeout(timeout);

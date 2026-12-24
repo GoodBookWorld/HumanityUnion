@@ -1,0 +1,11 @@
+# Bounded Gemini UI preparation pilot
+
+Localization Center can offer **Prepare with Gemini** only for discovery-classified gaps in active, published catalogs. It never schedules a replacement, a blocked activation, or historical evidence work. The offer binds the exact source, locale, missing path, published pack revision, packaged evidence, glossary context, model, price basis, ceilings, and approval expiry. Status checks do not authorize execution or call a provider.
+
+The pilot takes up to three keys across two sequential locale batches, with at most one missing-key recovery request per batch and four outbound attempts total. Mongo uses a single revision-CAS ledger for the lease, exact scope, reservations, attempt evidence, and output cache. Each attempt reserves its worst-case allowance before dispatch. Interrupted or failed attempts are not automatically resent; an unacknowledged attempt is treated as potentially billed. The ledger retains up to 128 runs and then stops offering new work without deleting deduplication evidence.
+
+The existing WEB_UI translator restores protected ICU syntax, rich text and placeholders, using the locale-specific published terminology context. Validated output is reused only for the exact current English string and missing key. It is an unsigned candidate; separate administrator review and **Synchronize all languages** still use the existing receipt and atomic publisher. Reserved allowance, provider-reported token usage, and actual billing are distinct; absent provider usage is never reported as zero, and actual billing is unknown.
+
+## Real-provider gate
+
+The real provider remains disabled: the existing Gemini transport cannot enforce a per-request input cap, and no vetted local token bound for the full serialized request has been wired. Credentials alone cannot enable it. A future owner-authorized pilot can use the existing `gemini-3.5-flash-lite` model with an 8,000-token input cap, 2,048 combined output/thinking tokens at `MINIMAL`, no more than four attempts, and a USD 0.05 absolute run ceiling. The lower per-run offer cap is calculated from the approved model's price basis. Confirm the price and the complete-request token bound before enabling paid use. There is no production migration or new environment variable in this phase.

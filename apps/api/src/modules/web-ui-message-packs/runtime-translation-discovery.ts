@@ -28,6 +28,11 @@ import {
 import { fingerprintWebUiEnglishLeaf } from "./web-ui-draft-builder.js";
 import { catalogParityDiscrepancies } from "./observe-web-ui-synchronization.js";
 import type { WebUiDiscoveryBaseline } from "./web-ui-discovery-baseline.js";
+import {
+  WEB_UI_PREPARATION_VALIDATION_VERSION,
+  type WebUiMissingPreparation,
+  type WebUiPreparedOutput,
+} from "./web-ui-preparation-contract.js";
 
 /** Undefined packaged fingerprint means unknown history; null means observed absence. */
 export interface RuntimeDiscoveryHistory {
@@ -72,6 +77,7 @@ const noWrites = "Reviewing records the exact wording; Synchronize all languages
 function prepareGroups(
   pack: WebUiMessagePackRecord,
   candidates: readonly TranslationReviewCandidate[],
+  generated = false,
 ) {
   const runtimeSnapshot = { packId: pack.packId, revision: pack.revision, updatedAt: pack.updatedAt };
   const titles = { insert: "Packaged translations for missing keys", confirm: "Confirm existing wording", replace: "Review changed wording" };
@@ -81,7 +87,7 @@ function prepareGroups(
       const selected = entries.slice(i * GROUP_LIMIT, (i + 1) * GROUP_LIMIT);
       return {
         id: `runtime-${translationReviewDigest([pack.locale, runtimeSnapshot, selected])}`,
-        title: `${titles[operation]} — ${pack.locale}`,
+        title: `${generated ? "Gemini preparation — review wording" : titles[operation]} — ${pack.locale}`,
         reviewNote: noWrites,
         runtimeSnapshot,
         entries: selected,
@@ -96,10 +102,20 @@ export function discoverRuntimeTranslationReviews(
   history: RuntimeDiscoveryHistory,
   owned: readonly ObservedTranslationReview[],
   readyPaths: ReadonlySet<string> = new Set(),
-): { counts: LocalizationRuntimeDiscoveryCounts; batches: readonly TranslationReviewEvidenceBatch[] } {
+  outputs: readonly WebUiPreparedOutput[] = [],
+): {
+  counts: LocalizationRuntimeDiscoveryCounts;
+  batches: readonly TranslationReviewEvidenceBatch[];
+  missing: readonly WebUiMissingPreparation[];
+} {
   const { catalogs, published, packaged, locale, activation } = input;
   const counts = emptyRuntimeDiscoveryCounts();
   const candidates: TranslationReviewCandidate[] = [];
+  const generated: TranslationReviewCandidate[] = [];
+  const missing: WebUiMissingPreparation[] = [];
+  const preparedByPath = new Map(outputs
+    .filter((row) => row.locale === locale && row.validationVersion === WEB_UI_PREPARATION_VALIDATION_VERSION)
+    .map((row) => [JSON.stringify([row.path, row.source]), row]));
   const ownersByPath = new Map<string, ObservedTranslationReview[]>();
   for (const observation of owned) {
     const path = observation.entry.path;
@@ -160,6 +176,45 @@ export function discoverRuntimeTranslationReviews(
     if (live !== null && stored === fingerprint &&
         (!packageChanged || live === packageTarget)) continue;
 
+    if (live === null) {
+      const pack = published!;
+      const candidate = (target: unknown) => prepareTranslationReviewCandidate({
+        locale, path, source, previousSource, published: pack.messages, target,
+      }).candidate;
+      const packagedCandidate = candidate(packageTarget);
+      if (packagedCandidate) {
+        counts.packaged++;
+        candidates.push({ ...packagedCandidate, packagedFingerprint });
+        continue;
+      }
+      const reviewedSource = inspectTranslationCatalogPath(catalogs.englishPackage.messages, path);
+      if (reviewedSource.kind !== "present" || reviewedSource.value !== source || !source.trim()) {
+        counts.blocked++;
+        continue;
+      }
+      const output = preparedByPath.get(JSON.stringify([path, source]));
+      const generatedCandidate = output && candidate(output.target);
+      if (generatedCandidate) {
+        generated.push({ ...generatedCandidate, packagedFingerprint });
+        continue;
+      }
+      if (ownersByPath.get(path)?.some(({ entry }) =>
+        entry.operation === "insert" && entry.source === source && entry.validation === "passed",
+      )) {
+        counts.blocked++;
+        continue;
+      }
+      counts.needsPreparation++;
+      // Larger strings remain visible for diagnostics but are outside the pilot.
+      if (Buffer.byteLength(source, "utf8") <= 1_024 && stored === undefined) {
+        missing.push({
+          locale, path, source, sourceFingerprint: fingerprint, packagedFingerprint,
+          snapshot: { packId: pack.packId, revision: pack.revision, updatedAt: pack.updatedAt },
+        });
+      }
+      continue;
+    }
+
     // Only propose replacing an existing target when it matches the previously
     // observed packaged value and carries source evidence. Preserve unknown or
     // locally corrected wording; a changed English source can still prompt a
@@ -169,24 +224,26 @@ export function discoverRuntimeTranslationReviews(
       liveFingerprint === priorPackagedFingerprint;
     const proposeReplacement = packageChanged && packageTarget !== null && packageTarget !== live &&
       priorPackageMatchesLive && hasStamp;
-    const target = live === null || proposeReplacement ? packageTarget : sourceChanged && stored !== fingerprint ? live : null;
+    const target = proposeReplacement ? packageTarget : sourceChanged && stored !== fingerprint ? live : null;
     if (target === null) {
-      if (live === null) counts.needsPreparation++;
-      else if (packageChanged && live !== packageTarget) counts.blocked++;
+      if (packageChanged && live !== packageTarget) counts.blocked++;
       else if (!hasStamp) counts.historical++;
       continue;
     }
     const result = prepareTranslationReviewCandidate({ locale, path, source, previousSource, published: published!.messages, target });
     if (!result.candidate) {
-      if (live === null) counts.needsPreparation++;
-      else counts.blocked++;
+      counts.blocked++;
       continue;
     }
     const entry = { ...result.candidate, packagedFingerprint };
     counts[entry.operation === "insert" ? "packaged" : entry.operation]++;
     candidates.push(entry);
   }
-  return { counts, batches: usablePack ? prepareGroups(published, candidates) : [] };
+  return {
+    counts,
+    missing,
+    batches: usablePack ? [...prepareGroups(published, candidates), ...prepareGroups(published, generated, true)] : [],
+  };
 }
 
 /**

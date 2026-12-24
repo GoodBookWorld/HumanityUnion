@@ -415,7 +415,7 @@ describe("localization synchronization planner", () => {
 function request<T = LocalizationSynchronizationPlan>(
   role?: "admin" | "member",
   query: Request["query"] = {},
-  publication?: { readonly languageId: string; readonly body: unknown },
+  operation?: { readonly languageId: string; readonly body: unknown } | { readonly body: unknown },
 ) {
   const token =
     role &&
@@ -431,18 +431,20 @@ function request<T = LocalizationSynchronizationPlan>(
     data: T | null;
     cacheControl?: string;
   }>((resolve, reject) => {
-    const url = publication
-      ? `/localization-synchronization-plan/${publication.languageId}/publish-prepared`
+    const url = operation
+      ? "languageId" in operation
+        ? `/localization-synchronization-plan/${operation.languageId}/publish-prepared`
+        : "/localization-synchronization-plan/prepare-with-gemini"
       : "/localization-synchronization-plan";
     let status = 200;
     let cacheControl: string | undefined;
     const req = {
-      method: publication ? "POST" : "GET",
+      method: operation ? "POST" : "GET",
       path: url,
       url,
       headers: token ? { authorization: `Bearer ${token}` } : {},
       query,
-      body: publication?.body,
+      body: operation?.body,
     } as Request;
     const res = {
       status(code: number) {
@@ -498,6 +500,25 @@ describe("Admin synchronization plan route", () => {
     assert.equal(response.cacheControl, "private, no-store");
     assert.deepEqual(response.data?.languages, []);
     assert.deepEqual(await listPersistedLanguageRegistry(), []);
+  });
+
+  it("rejects unauthorized and unoffered Gemini preparation before any provider or catalog work", async () => {
+    setAuthUserLookupOverrideForTests(async (id) => ({
+      userId: id, status: "active", role: id === "admin" ? "admin" : "member",
+      memberId: `person-${id}`, email: `${id}@example.test`, displayName: id,
+      passwordHash: "", emailVerificationStatus: "verified", createdAt: now, updatedAt: now,
+    }));
+    setWebUiMessagePackForceMemoryForTests(true);
+    setWebUiMessagePackAdminAssertOverrideForTests(async (id) => {
+      if (id !== "admin") throw new AdministrationForbiddenError();
+      return { userId: id, participantId: "person-admin" };
+    });
+    const operation = { body: { token: "1".repeat(64) } };
+    assert.equal((await request(undefined, {}, operation)).status, 401);
+    assert.equal((await request("member", {}, operation)).status, 403);
+    assert.equal((await request("admin", {}, { body: { ...operation.body, surprise: true } })).status, 400);
+    assert.equal((await request("admin", {}, operation)).status, 409);
+    assert.deepEqual(await listWebUiMessagePacks(), []);
   });
 
   it("authorizes sequential publication of only the eligible locales in a real overview", async (t) => {
