@@ -200,6 +200,35 @@ describe("WEB_UI add missing from packaged catalog", () => {
     );
   });
 
+  it("does not overwrite a concurrent fingerprint stamp at the same revision", async () => {
+    const observed = await upsertWebUiMessagePack({
+      locale: LOCALE,
+      status: "published",
+      messages: PARTIAL_EXISTING,
+      sourceFingerprintsByPath: { "common.save": "old-evidence" },
+    });
+    const localeKey = normalizeLanguageRegistryLocaleKey(LOCALE);
+    const concurrent = { ...observed, sourceFingerprintsByPath: { "common.save": "new-evidence" } };
+    upsertWebUiMessagePackMemory({
+      ...observed,
+      get sourceFingerprintsByPath() {
+        upsertWebUiMessagePackMemory(concurrent, localeKey);
+        return observed.sourceFingerprintsByPath;
+      },
+    }, localeKey);
+    const apply = () => applyAdminAddMissingWebUiFromPackaged({
+      actorUserId: "admin-1",
+      locale: LOCALE,
+      body: { expectedRevision: observed.revision },
+    });
+
+    await assert.rejects(apply, WebUiMessagePackRevisionConflictError);
+    assert.deepEqual(await getPublishedWebUiMessagePackByLocale(LOCALE), concurrent);
+    const retry = await apply();
+    assert.equal(retry.pack.revision, observed.revision + 1);
+    assert.deepEqual(retry.pack.sourceFingerprintsByPath, concurrent.sourceFingerprintsByPath);
+  });
+
   it("no-op when nothing missing does not increment revision", async () => {
     await upsertWebUiMessagePack({
       locale: LOCALE,

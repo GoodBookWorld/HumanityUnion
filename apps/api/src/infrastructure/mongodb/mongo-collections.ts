@@ -156,6 +156,8 @@ export const MONGO_COLLECTIONS = {
   legalLocalization: "legal_localization",
   /** Admin/persisted WEB_UI message packs for arbitrary Registry locales. */
   webUiMessagePacks: "web_ui_message_packs",
+  /** Shared per-locale fence for catalog and fingerprint writes. */
+  webUiCatalogWriteGuards: "web_ui_catalog_write_guards",
   /** Singleton WEB_UI discovery catalog baseline, advanced by verified API startup. */
   webUiDiscoveryBaseline: "web_ui_discovery_baseline",
   /** Singleton WEB_UI preparation ledger for runs, leases, reservations, and prepared outputs. */

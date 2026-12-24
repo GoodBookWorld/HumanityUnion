@@ -189,6 +189,27 @@ const testReaders = (overrides: Partial<Readers> = {}): Readers => ({
 });
 
 describe("localization synchronization planner", () => {
+  it("reports catalog ownership independently of a waiting parent and its content work", async () => {
+    const request = { actorUserId: "admin", contentLanguageId: registry.languageId };
+    const job = activation("waiting_for_data");
+    const legacy = (await planLocalizationSynchronization(request, testReaders({
+      activation: async () => job,
+      writeMode: () => "legacy",
+      writeAvailability: async () => assert.fail("Legacy catalog planning must not inspect ownership"),
+    }))).languages[0]!;
+    const guarded = (await planLocalizationSynchronization(request, testReaders({
+      activation: async () => job,
+      writeMode: () => "guarded",
+      writeAvailability: async () => ({ state: "available", epoch: 0 }),
+    }))).languages[0]!;
+    assert.deepEqual(legacy.catalog.writeAvailability, { mode: "legacy", state: "activation_blocked" });
+    assert.deepEqual(guarded.catalog.writeAvailability, { mode: "guarded", state: "available" });
+    assert.deepEqual(guarded.activation, legacy.activation);
+    assert.equal(guarded.activation.status, "waiting_for_data");
+    assert.deepEqual(guarded.content, legacy.content);
+    assert.deepEqual(guarded.catalog.counts, legacy.catalog.counts);
+  });
+
   it("reports evidence-backed currentness without overwriting manual wording or running coverage on overview", async () => {
     const different = {
       workspace: { a: "إبقاء", b: "أضيف", c: "{limit, number}", d: "تغير", e: "OK", f: "مفقود" },

@@ -1484,6 +1484,10 @@ const MODULE_INDEXES: ReadonlyArray<{
         key: { phase: 1 },
         name: "language_activation_web_ui_checkpoints_phase",
       },
+      {
+        key: { locale: 1, phase: 1 },
+        name: "language_activation_web_ui_checkpoints_locale_phase",
+      },
     ],
   },
   {

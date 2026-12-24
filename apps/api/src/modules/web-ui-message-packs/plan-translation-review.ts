@@ -60,6 +60,8 @@ export type LocaleTranslationReviewInput = {
   readonly catalogs: CatalogInputs;
   readonly published: WebUiMessagePackRecord | null;
   readonly activation: LanguageActivationJobStatus | "unavailable" | null;
+  readonly writeBlockedReason?: string;
+  readonly writeEpoch?: number;
   readonly packaged?: WebUiMessageTree | null;
 };
 
@@ -69,6 +71,8 @@ export type ObservedTranslationReview = {
   readonly operationKey?: string;
   /** Observed catalog identity, not approval evidence. Approval is portable across unrelated edits. */
   readonly observation: readonly [number | null, string | null, string | null];
+  /** Changes the review offer, never the persisted evidence digest. */
+  readonly writeEpoch?: number;
 };
 
 export function translationReviewDigest(value: unknown): string {
@@ -78,7 +82,7 @@ export function translationReviewDigest(value: unknown): string {
 /** Discovery and validation never supply approval; only a matching receipt does. */
 export function observeLocaleTranslationReview(
   context: TranslationReviewContext,
-  { locale, catalogs, published, activation, packaged }: LocaleTranslationReviewInput,
+  { locale, catalogs, published, activation, packaged, writeBlockedReason, writeEpoch }: LocaleTranslationReviewInput,
 ): ObservedTranslationReview[] {
   const localeKey = normalizeLanguageRegistryLocaleKey(locale);
   const candidates = context.batches.flatMap((batch) =>
@@ -161,7 +165,7 @@ export function observeLocaleTranslationReview(
     ) {
       reason = "The published wording changed. Preserve it and prepare a new review.";
     } else if (activation !== null && activation !== "completed") {
-      reason = "An unresolved language activation may also write this catalog.";
+      reason = writeBlockedReason ?? "An unresolved language activation may also write this catalog.";
     } else {
       state = context.approvals.has(batch.evidenceDigest) ? "approved" : "review";
       reason = null;
@@ -180,6 +184,7 @@ export function observeLocaleTranslationReview(
         reason,
       },
       observation: [published?.revision ?? null, published?.updatedAt ?? null, currentStamp],
+      ...(writeEpoch !== undefined && { writeEpoch }),
     };
   });
   const runtimeIds = new Set(context.batches.filter(({ runtimeSnapshot }) => runtimeSnapshot).map(({ id }) => id));
@@ -247,7 +252,9 @@ export function summarizeTranslationReviewBatches(
           ? translationReviewDigest([
               "web-ui-review-snapshot-v1",
               batch.evidenceDigest,
-              rows.map(({ entry, observation }) => [entry.state, observation]),
+              rows.map(({ entry, observation, writeEpoch }) => writeEpoch === undefined
+                ? [entry.state, observation]
+                : [entry.state, observation, writeEpoch]),
             ])
           : null,
       entries,

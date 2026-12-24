@@ -44,6 +44,12 @@ import { projectPublishedWebUiCatalog } from "./published-web-ui-catalog-export.
 import { loadPackagedWebUiCatalog } from "./packaged-web-ui-catalog.js";
 import { readCatalogInputs, readPackagedCatalog } from "./observe-web-ui-synchronization.js";
 import {
+  inspectLocalizationCatalogWriteGate,
+  readLocalizationCatalogWriteMode,
+  type LocalizationCatalogWriteGateDependencies,
+} from "./localization-catalog-write-gate.js";
+import { runWithExpectedWebUiCatalogEpoch } from "./web-ui-catalog-write-guard.js";
+import {
   countTranslationOperations,
   createReviewedTargetTree,
   planReviewedWebUiPublication,
@@ -256,6 +262,7 @@ export async function upsertAdminWebUiMessagePack(input: {
     status,
     sourceNote: typeof body.sourceNote === "string" ? body.sourceNote : null,
     updatedByParticipantId: admin.participantId,
+    auditAdministrativeWrite: true,
     expectedRevision,
     ...(previous && {
       // Import is not a semantic review. A changed target must not inherit the
@@ -436,13 +443,17 @@ export async function applyAdminAddMissingWebUiFromPackaged(input: {
       );
     }
 
+    // A source-evidence stamp can change without advancing the pack revision.
+    const observedFingerprints = published.sourceFingerprintsByPath ?? null;
     const pack = await compareAndSetWebUiMessagePack({
       locale: published.locale,
       messages: merge.messages,
       status: published.status,
       sourceNote: published.sourceNote ?? null,
       updatedByParticipantId: admin.participantId,
-      sourceFingerprintsByPath: published.sourceFingerprintsByPath ?? null,
+      auditAdministrativeWrite: true,
+      sourceFingerprintsByPath: observedFingerprints,
+      expectedSourceFingerprintsByPath: observedFingerprints,
       expectedRevision,
       preserveExistingPublishedLeaves: true,
     });
@@ -496,6 +507,7 @@ export async function applyAdminAddMissingWebUiFromPackaged(input: {
     status: "published",
     sourceNote: "admin-add-missing-from-packaged",
     updatedByParticipantId: admin.participantId,
+    auditAdministrativeWrite: true,
     expectedRevision: null,
     preserveExistingPublishedLeaves: true,
   });
@@ -763,6 +775,7 @@ async function publishSelectedWebUiFromPackaged(
     status: published.status,
     sourceNote: published.sourceNote ?? null,
     updatedByParticipantId: input.admin.participantId,
+    auditAdministrativeWrite: true,
     expectedRevision: published.revision,
     expectedSourceFingerprintsByPath: published.sourceFingerprintsByPath ?? null,
     allowedChangedPaths: paths,
@@ -861,10 +874,11 @@ export async function publishAdminPreparedWebUiTranslations(
     readonly languageId: string;
     readonly body: unknown;
   },
-  deps: typeof preparedPublicationDependencies & {
+  deps: typeof preparedPublicationDependencies & LocalizationCatalogWriteGateDependencies & {
     readonly reviewContext?: typeof readTranslationReviewContext;
     readonly runtimeBaseline?: typeof readWebUiDiscoveryBaseline;
     readonly mergeRuntime?: typeof mergeFrozenRuntimeReviews;
+    readonly withExpectedEpoch?: typeof runWithExpectedWebUiCatalogEpoch;
   } = preparedPublicationDependencies,
 ): Promise<LocalizationPreparedPublicationResult> {
   const admin = await assertAdminActor(input.actorUserId);
@@ -882,9 +896,18 @@ export async function publishAdminPreparedWebUiTranslations(
     (language) => language.languageId === input.languageId && language.enabled,
   );
   if (!record) throw new LanguageRegistryNotFoundError("Active language not found.");
-  const [published, job, reviewContext] = await Promise.all([
+  const writeMode = readLocalizationCatalogWriteMode(deps);
+  const parentStatus = writeMode === "legacy"
+    ? (await deps.activation(record.locale))?.status ?? null
+    : null;
+  const writeGate = await inspectLocalizationCatalogWriteGate(writeMode, record.locale, parentStatus, deps);
+  if (writeGate.status.state !== "available") {
+    throw new WebUiMessagePackRevisionConflictError(
+      writeGate.blocker ?? "The prepared publication plan is no longer applicable. Check synchronization status again.",
+    );
+  }
+  const [published, reviewContext] = await Promise.all([
     deps.published(record.locale),
-    deps.activation(record.locale),
     deps === preparedPublicationDependencies || deps.reviewContext
       ? (deps.reviewContext ?? readTranslationReviewContext)()
       : { batches: [], approvals: new Map() } satisfies TranslationReviewContext,
@@ -896,7 +919,7 @@ export async function publishAdminPreparedWebUiTranslations(
     catalogs: deps.catalogInputs(),
     packaged,
     published,
-    activation: job?.status ?? null,
+    activation: writeGate.plannerActivation,
   };
   const staticReview = observeLocaleTranslationReview(reviewContext, target);
   const baseline = !("unavailable" in reviewContext && reviewContext.unavailable) &&
@@ -909,13 +932,14 @@ export async function publishAdminPreparedWebUiTranslations(
         .catch(() => reviewContext)
     : reviewContext;
   const review = context === reviewContext ? staticReview : observeLocaleTranslationReview(context, target);
-  const current = planReviewedWebUiPublication(target, context, review);
+  const current = planReviewedWebUiPublication(target, context, review, writeGate.epoch);
   if (!published || !current?.plan.planToken || current.plan.planToken !== input.body.planToken) {
     throw new WebUiMessagePackRevisionConflictError(
       "The prepared publication plan is no longer applicable. Check synchronization status again.",
     );
   }
   const { operations } = current;
+  const { epoch } = writeGate;
   const pack = await publishSelectedWebUiFromPackaged(
     {
       admin,
@@ -931,7 +955,8 @@ export async function publishAdminPreparedWebUiTranslations(
       })),
       verifiedOperations: new Map(operations.map((operation) => [operation.path, operation])),
     },
-    deps.persist,
+    epoch === undefined ? deps.persist : (write) =>
+      (deps.withExpectedEpoch ?? runWithExpectedWebUiCatalogEpoch)(epoch, () => deps.persist(write)),
   );
   // Verify the exact post-image of the atomic write, not a later read that
   // could already reflect another administrator's valid publication.

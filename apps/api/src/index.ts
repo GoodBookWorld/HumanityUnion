@@ -39,6 +39,8 @@ async function start(): Promise<void> {
   const { resumeIncompleteWebUiActivationJobsOnBoot } = await import(
     "./modules/language/language-localization-activation/language-activation-job.service.js"
   );
+  const { getWebUiCatalogWriteMode } = await import("./modules/web-ui-message-packs/web-ui-catalog-write-guard.js");
+  console.log(`WEB_UI catalog write mode: ${getWebUiCatalogWriteMode()}`);
   const webUiResume = await resumeIncompleteWebUiActivationJobsOnBoot();
   if (webUiResume.scheduled > 0) {
     console.log(

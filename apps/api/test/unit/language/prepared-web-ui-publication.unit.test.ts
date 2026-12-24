@@ -186,6 +186,81 @@ it("revalidates 30 exact entries in each of the nine locales with the WEB ICU pa
   }
 });
 
+it("keeps the legacy gate and refreshes the phase-03B token on guarded ownership changes", async () => {
+  const { record, published, request } = await setup();
+  let mode: "legacy" | "guarded" | "frozen" = "legacy";
+  let epoch = 0;
+  let available: "available" | "activation_owned" | "unknown" = "available";
+  let loseEpochAtCas = false;
+  let guardReads = 0;
+  let parentReads = 0;
+  const guardedDeps = {
+    ...deps,
+    activation: async (): ReturnType<typeof deps.activation> => {
+      parentReads++;
+      throw new Error("Parent diagnostics unavailable");
+    },
+    writeMode: () => mode,
+    writeAvailability: async (target: string) => {
+      assert.equal(target, locale);
+      guardReads++;
+      return available === "available" ? { state: available, epoch } : { state: available };
+    },
+    withExpectedEpoch: <T>(expected: number, work: () => Promise<T>): Promise<T> => {
+      if (loseEpochAtCas) epoch++;
+      if (expected !== epoch) return Promise.reject(new WebUiMessagePackRevisionConflictError("Epoch changed"));
+      return work();
+    },
+  };
+  const overview = async () => (await planLocalizationSynchronization({ actorUserId: actor.userId }, {
+    ...guardedDeps,
+    listLanguages: async () => [{ ...record, enabled: true }],
+    measureCoverage: async () => assert.fail("Unexpected CT diagnostics"),
+    plpJobs: async () => assert.fail("Unexpected PLP diagnostics"),
+    isFrozen: () => false,
+  })).languages[0]!;
+  const legacy = await overview();
+  assert.equal(legacy.catalog.preparedPublication?.planToken, null);
+  assert.equal(legacy.activation.status, "unavailable");
+  assert.equal(guardReads, 0);
+
+  mode = "guarded";
+  const free = await overview();
+  const guardedToken = free.catalog.preparedPublication?.planToken;
+  assert.ok(guardedToken);
+  assert.notEqual(guardedToken, request.body.planToken);
+  assert.equal(free.activation.status, "unavailable");
+  assert.deepEqual(free.catalog.writeAvailability, { mode, state: "available" });
+  const parentReadsBeforePublish = parentReads;
+  await assert.rejects(() => publishAdminPreparedWebUiTranslations(request, guardedDeps), WebUiMessagePackRevisionConflictError);
+  const guardedRequest = { ...request, body: { planToken: guardedToken } };
+  for (const blocked of ["activation_owned", "unknown"] as const) {
+    available = blocked;
+    await assert.rejects(() => publishAdminPreparedWebUiTranslations(guardedRequest, guardedDeps), WebUiMessagePackRevisionConflictError);
+  }
+  available = "available";
+  loseEpochAtCas = true;
+  await assert.rejects(() => publishAdminPreparedWebUiTranslations(guardedRequest, guardedDeps), /Epoch changed/);
+  loseEpochAtCas = false;
+  await assert.rejects(() => publishAdminPreparedWebUiTranslations(guardedRequest, guardedDeps), WebUiMessagePackRevisionConflictError);
+  assert.equal(parentReads, parentReadsBeforePublish);
+  assert.deepEqual(await getPublishedWebUiMessagePackByLocale(locale), published);
+
+  const refreshed = (await overview()).catalog.preparedPublication?.planToken;
+  assert.ok(refreshed && refreshed !== guardedToken);
+  mode = "frozen";
+  const readsBeforeFreeze = guardReads;
+  const frozen = await overview();
+  assert.deepEqual(frozen.catalog.writeAvailability, { mode, state: "frozen" });
+  assert.equal(frozen.catalog.preparedPublication?.planToken, null);
+  const retry = { ...request, body: { planToken: refreshed } };
+  await assert.rejects(() => publishAdminPreparedWebUiTranslations(retry, guardedDeps), WebUiMessagePackRevisionConflictError);
+  assert.equal(guardReads, readsBeforeFreeze);
+  mode = "guarded";
+  const result = await publishAdminPreparedWebUiTranslations(retry, guardedDeps);
+  assert.equal(result.publishedRevision, published.revision + 1);
+});
+
 it("publishes 30 keys atomically for one locale and verifies values, stamps and report without provider calls", async (t) => {
   const { request, published, row } = await setup();
   await upsertWebUiMessagePack({ locale: "es", messages: { workspace: { messages: "Mensajes" } } });

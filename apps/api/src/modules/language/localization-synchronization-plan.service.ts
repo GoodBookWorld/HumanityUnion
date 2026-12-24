@@ -9,6 +9,11 @@ import {
 
 import { AdministrationValidationError } from "../administration/administration.errors.js";
 import {
+  inspectLocalizationCatalogWriteGate,
+  readLocalizationCatalogWriteMode,
+  type LocalizationCatalogWriteGateDependencies,
+} from "../web-ui-message-packs/localization-catalog-write-gate.js";
+import {
   catalogParityDiscrepancies,
   observeCatalogLeaves,
   readCatalogInputs,
@@ -139,7 +144,8 @@ async function planLanguage(input: {
   readonly reviewContext: TranslationReviewContext;
   readonly measureContent: boolean;
   readonly contentFrozen: boolean;
-  readonly deps: typeof readers;
+  readonly deps: SynchronizationDependencies;
+  readonly writeMode: ReturnType<typeof readLocalizationCatalogWriteMode>;
   readonly runtimeBaseline: WebUiDiscoveryBaseline | null;
   readonly mergeRuntime: typeof mergeFrozenRuntimeReviews;
   readonly outputs: readonly WebUiPreparedOutput[];
@@ -149,6 +155,7 @@ async function planLanguage(input: {
   context: TranslationReviewContext;
   discoveryCounts?: LocalizationRuntimeDiscoveryCounts;
   missing?: readonly WebUiMissingPreparation[];
+  writeEpoch?: number;
 }> {
   const { record, deps, catalogInputs, reviewContext, measureContent, contentFrozen } = input;
   const { locale } = record;
@@ -177,13 +184,18 @@ async function planLanguage(input: {
   ]);
   const published = pack.ok ? pack.value : null;
   const job = activationRead.ok ? activationRead.value : null;
+  const activationStatus = activationRead.ok ? (job?.status ?? null) : "unavailable";
+  const writeGate = canonicalEnglish ? null
+    : await inspectLocalizationCatalogWriteGate(input.writeMode, locale, activationStatus, deps);
   const target = {
     languageId: record.languageId,
     locale,
     catalogs: catalogInputs,
     packaged: packaged.messages,
     published,
-    activation: activationRead.ok ? (job?.status ?? null) : "unavailable" as const,
+    activation: writeGate ? writeGate.plannerActivation : activationStatus,
+    writeBlockedReason: writeGate?.blocker,
+    writeEpoch: writeGate?.epoch,
   };
   const staticReview = canonicalEnglish ? [] : observeLocaleTranslationReview(reviewContext, target);
   const discover = !canonicalEnglish && !reviewContext.unavailable && input.runtimeBaseline?.status === "ready";
@@ -194,7 +206,7 @@ async function planLanguage(input: {
   const frozenReview = runtime?.ok ? observeLocaleTranslationReview(frozenContext, target) : staticReview;
   const prepared = canonicalEnglish
     ? null
-    : planReviewedWebUiPublication(target, frozenContext, frozenReview);
+    : planReviewedWebUiPublication(target, frozenContext, frozenReview, writeGate?.epoch);
   const discoveries = runtime?.ok && input.runtimeBaseline
     ? discoverRuntimeTranslationReviews(
         target,
@@ -544,6 +556,7 @@ async function planLanguage(input: {
       publishedRevision: published?.revision ?? null,
       publishedUpdatedAt: published?.updatedAt ?? null,
       counts,
+      writeAvailability: writeGate?.status ?? { mode: "not_applicable", state: "not_applicable" },
       ...(prepared ? { preparedPublication: prepared.plan } : {}),
     },
     activation: {
@@ -568,13 +581,15 @@ async function planLanguage(input: {
     language, review, context,
     ...(discoveries ? {
       discoveryCounts: { ...discoveries.counts, ready: prepared?.plan.eligibleCount ?? 0 },
-      missing: packaged.status === "unavailable" ? [] : discoveries.missing,
+      missing: packaged.status !== "unavailable" && writeGate?.status.state === "available"
+        ? discoveries.missing : [],
     } : {}),
+    ...(writeGate?.epoch !== undefined ? { writeEpoch: writeGate.epoch } : {}),
   };
 }
 
 type SynchronizationInput = { readonly actorUserId: string; readonly contentLanguageId?: unknown };
-type SynchronizationDependencies = typeof readers & {
+type SynchronizationDependencies = typeof readers & LocalizationCatalogWriteGateDependencies & {
   readonly reviewContext?: typeof readTranslationReviewContext;
   readonly runtimeBaseline?: typeof readWebUiDiscoveryBaseline;
   readonly mergeRuntime?: typeof mergeFrozenRuntimeReviews;
@@ -615,6 +630,7 @@ export async function inspectLocalizationSynchronization(
   const catalogInputs = deps.catalogInputs();
   const { source, parity } = catalogInputs;
   const contentFrozen = deps.isFrozen();
+  const writeMode = readLocalizationCatalogWriteMode(deps);
   const languages: LocalizationLanguagePlan[] = [];
   const observations: ObservedTranslationReview[] = [];
   // A scoped content check is not a second review overview.
@@ -629,6 +645,7 @@ export async function inspectLocalizationSynchronization(
     (deps === readers || deps.preparation)
     ? await inspectWebUiPreparation(deps.preparation) : null;
   const missingByLocale = new Map<string, readonly WebUiMissingPreparation[]>();
+  const writeEpochsByLocale = new Map<string, number>();
   const reviewBatchIndex = new Map<string, TranslationReviewEvidenceBatch>(
     reviewContext.batches.map((batch) => [batch.id, batch]),
   );
@@ -644,6 +661,7 @@ export async function inspectLocalizationSynchronization(
           reviewContext,
           contentFrozen,
           deps,
+          writeMode,
           measureContent: input.contentLanguageId != null,
           runtimeBaseline,
           mergeRuntime: deps.mergeRuntime ?? mergeFrozenRuntimeReviews,
@@ -651,13 +669,16 @@ export async function inspectLocalizationSynchronization(
         }),
       ),
     );
-    for (const { language, review, context, discoveryCounts, missing } of planned) {
+    for (const { language, review, context, discoveryCounts, missing, writeEpoch } of planned) {
       languages.push(language);
       observations.push(...review);
       for (const batch of context.batches) reviewBatchIndex.set(batch.id, batch);
       for (const [digest, approval] of context.approvals) approvals.set(digest, approval);
       if (discoveryCounts) discoveryLanguages.push({ locale: language.locale, counts: discoveryCounts });
-      if (missing?.length) missingByLocale.set(language.locale, missing);
+      if (missing?.length) {
+        missingByLocale.set(language.locale, missing);
+        if (writeEpoch !== undefined) writeEpochsByLocale.set(language.locale, writeEpoch);
+      }
     }
   }
   const reviewBatches = summarizeTranslationReviewBatches(
@@ -672,6 +693,7 @@ export async function inspectLocalizationSynchronization(
       : null;
     scope = {
       catalogIdentity: runtimeBaseline.catalogIdentity,
+      ...(writeEpochsByLocale.size > 0 && { catalogWriteEpochs: writeEpochsByLocale }),
       batches: glossary?.ok ? selected.flatMap((record) => {
         const items = missingByLocale.get(record.locale);
         if (!items) return [];

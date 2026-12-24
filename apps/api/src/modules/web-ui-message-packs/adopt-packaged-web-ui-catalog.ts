@@ -12,16 +12,22 @@ import {
   assertCompletePublicWebUiDraft,
   hashWebUiEnglishFlatMap,
   loadPublicWebUiEnglishCorpus,
+  unflattenWebUiMessageMap,
+  WebUiDraftBuilderError,
 } from "./web-ui-draft-builder.js";
 import { loadPackagedWebUiCatalog, resolvePackagedWebUiCatalog } from "./packaged-web-ui-catalog.js";
+import { getWebUiCatalogWriteMode, requireWebUiActivationCatalogOwner } from "./web-ui-catalog-write-guard.js";
 import { WebUiMessagePackRevisionConflictError } from "./web-ui-message-pack.errors.js";
 import {
   compareAndSetWebUiMessagePack,
   getWebUiMessagePackByLocale,
 } from "./web-ui-message-pack.repository.js";
-import { validateWebUiMessageTreeAgainstEnglish } from "./web-ui-message-pack.validate.js";
+import {
+  readWebUiStringLeaf,
+  validateWebUiMessageTreeAgainstEnglish,
+} from "./web-ui-message-pack.validate.js";
 
-type ObservedPack = Pick<WebUiMessagePackRecord, "revision" | "sourceFingerprintsByPath"> | null;
+type ObservedPack = WebUiMessagePackRecord | null;
 
 export type AdoptPackagedWebUiCatalogDeps = {
   readonly loadPackagedWebUiCatalog?: (locale: string) => WebUiMessageTree | null;
@@ -50,6 +56,21 @@ export async function tryAdoptPackagedWebUiCatalog(input: {
   readonly observedPack?: ObservedPack;
   readonly deps?: AdoptPackagedWebUiCatalogDeps;
 }): Promise<AdoptPackagedWebUiCatalogResult> {
+  if (getWebUiCatalogWriteMode() !== "legacy") {
+    return { outcome: "rejected", reason: "Packaged WEB_UI adoption requires an activation tick." };
+  }
+  return tryAdoptPackagedWebUiCatalogInTick({ ...input, guarded: false });
+}
+
+/** In guarded mode this must be called with the tick's owned pack observation. */
+export async function tryAdoptPackagedWebUiCatalogInTick(input: {
+  readonly locale: string;
+  readonly generation?: number;
+  readonly observedPack?: ObservedPack;
+  readonly guarded: boolean;
+  readonly deps?: AdoptPackagedWebUiCatalogDeps;
+}): Promise<AdoptPackagedWebUiCatalogResult> {
+  requireWebUiActivationCatalogOwner(input.locale);
   const locale = input.locale.trim();
   if (!locale) {
     return { outcome: "absent" };
@@ -71,6 +92,7 @@ export async function tryAdoptPackagedWebUiCatalog(input: {
       observedPack,
       generation: input.generation,
       includePaths: input.deps.includePaths,
+      guarded: input.guarded,
     });
   }
 
@@ -91,7 +113,63 @@ export async function tryAdoptPackagedWebUiCatalog(input: {
     observedPack,
     generation: input.generation,
     includePaths: input.deps?.includePaths,
+    guarded: input.guarded,
   });
+}
+
+function addMissingActivationLeaf(
+  tree: WebUiMessageTree,
+  segments: readonly string[],
+  index: number,
+  value: string,
+): WebUiMessageTree {
+  const key = segments[index]!;
+  const hasKey = Object.hasOwn(tree, key);
+  if (index === segments.length - 1) {
+    return hasKey ? tree : { ...tree, [key]: value };
+  }
+  const branch = hasKey ? tree[key] : {};
+  if (branch == null || typeof branch !== "object" || Array.isArray(branch)) {
+    return tree;
+  }
+  const next = addMissingActivationLeaf(branch, segments, index + 1, value);
+  return next === branch ? tree : { ...tree, [key]: next };
+}
+
+/** Add required leaves only. Preserve the observed tree, including empty branches. */
+export function mergeMissingWebUiActivationLeaves(input: {
+  readonly existing: WebUiMessagePackRecord;
+  readonly candidate: WebUiMessageTree;
+  readonly requiredPaths: readonly string[];
+}): { readonly messages: WebUiMessageTree; readonly addedPaths: readonly string[] } {
+  if (input.existing.status !== "published") {
+    throw new WebUiDraftBuilderError("WEB_UI activation cannot publish an existing draft.");
+  }
+  let messages = input.existing.messages;
+  const addedPaths: string[] = [];
+  for (const path of input.requiredPaths) {
+    const value = readWebUiStringLeaf(input.candidate, path);
+    if (value === undefined) {
+      continue;
+    }
+    const next = addMissingActivationLeaf(messages, path.split("."), 0, value);
+    if (next !== messages) {
+      addedPaths.push(path);
+      messages = next;
+    }
+  }
+  try {
+    const requiredMessages = unflattenWebUiMessageMap(Object.fromEntries(
+      input.requiredPaths.map((path) => [path, readWebUiStringLeaf(messages, path) ?? ""]),
+    ));
+    assertCompletePublicWebUiDraft({ messages: requiredMessages, requiredPaths: input.requiredPaths });
+  } catch (error) {
+    if (!(error instanceof WebUiDraftBuilderError)) throw error;
+    throw new WebUiDraftBuilderError(
+      "WEB_UI activation cannot make the existing catalog ready without changing stored values.",
+    );
+  }
+  return { messages, addedPaths };
 }
 
 async function adoptValidatedPackagedCatalog(input: {
@@ -100,6 +178,7 @@ async function adoptValidatedPackagedCatalog(input: {
   readonly observedPack: ObservedPack;
   readonly generation?: number;
   readonly includePaths?: readonly string[];
+  readonly guarded: boolean;
 }): Promise<AdoptPackagedWebUiCatalogResult> {
   const packaged = input.packaged;
   const { flat, requiredPaths } = loadPublicWebUiEnglishCorpus(input.includePaths);
@@ -160,18 +239,36 @@ async function adoptValidatedPackagedCatalog(input: {
   }
 
   const generation = input.generation ?? 0;
+  const existing = input.guarded ? input.observedPack : null;
   try {
+    const merge = existing
+      ? mergeMissingWebUiActivationLeaves({ existing, candidate: packaged, requiredPaths })
+      : null;
+    if (merge && merge.addedPaths.length === 0) {
+      return { outcome: "absent" };
+    }
     await compareAndSetWebUiMessagePack({
       locale: input.locale,
       expectedRevision: input.observedPack?.revision ?? null,
       expectedSourceFingerprintsByPath: input.observedPack?.sourceFingerprintsByPath ?? null,
-      messages: packaged,
+      messages: merge?.messages ?? packaged,
       status: "published",
-      sourceNote: `Language activation packaged catalog adoption; generation ${generation}; sourceHash=${sourceHash}`,
+      ...(existing
+        ? {
+            preserveExistingPublishedLeaves: true,
+            sourceNote: existing.sourceNote,
+            updatedByParticipantId: existing.updatedByParticipantId,
+          }
+        : {
+            sourceNote: `Language activation packaged catalog adoption; generation ${generation}; sourceHash=${sourceHash}`,
+          }),
     });
   } catch (error) {
     if (error instanceof WebUiMessagePackRevisionConflictError) {
       return { outcome: "conflict" };
+    }
+    if (error instanceof WebUiDraftBuilderError) {
+      return { outcome: "rejected", reason: error.message };
     }
     throw error;
   }

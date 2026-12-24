@@ -1,4 +1,4 @@
-import type { ClientSession } from "mongodb";
+import type { ClientSession, TransactionOptions } from "mongodb";
 
 import { connectMongoClient, getMongoClient } from "../mongodb/mongo-connection.js";
 import { isMongoConfigured } from "../mongodb/mongo-config.js";
@@ -18,6 +18,7 @@ export class MongoTransactionUnavailableError extends Error {
 
 export async function runMongoTransaction<T>(
   callback: (session: ClientSession) => Promise<T>,
+  options?: TransactionOptions,
 ): Promise<T> {
   if (!isMongoConfigured()) {
     throw new MongoTransactionUnavailableError();
@@ -33,7 +34,7 @@ export async function runMongoTransaction<T>(
     try {
       await session.withTransaction(async () => {
         result = await callback(session);
-      });
+      }, options);
     } catch (error) {
       discardOutboxDispatcherWake(session);
       throw error;

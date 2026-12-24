@@ -228,6 +228,13 @@ export interface LocalizationCoverageRow {
   } | null;
 }
 
+/** Catalog write ownership is independent of coverage and parent activation progress. */
+export type LocalizationCatalogWriteAvailability =
+  | { readonly mode: "legacy"; readonly state: "available" | "activation_blocked" | "unknown" }
+  | { readonly mode: "guarded"; readonly state: "available" | "activation_owned" | "unknown" | "frozen" }
+  | { readonly mode: "frozen"; readonly state: "frozen" }
+  | { readonly mode: "not_applicable"; readonly state: "not_applicable" };
+
 export interface LocalizationLanguagePlan {
   readonly languageId: string;
   readonly locale: string;
@@ -239,6 +246,8 @@ export interface LocalizationLanguagePlan {
     readonly publishedRevision: number | null;
     readonly publishedUpdatedAt: string | null;
     readonly counts: LocalizationCatalogCounts | null;
+    /** Absent on synchronization responses from older servers. */
+    readonly writeAvailability?: LocalizationCatalogWriteAvailability;
     readonly preparedPublication?: LocalizationPreparedPublicationPlan;
   };
   readonly activation: {

@@ -8,6 +8,7 @@
 
 import { randomUUID } from "node:crypto";
 
+import { normalizeLanguageRegistryLocaleKey } from "@hu/types";
 import type {
   LanguageActivationJobRecord,
   LanguageActivationWebUiDomainProgress,
@@ -94,13 +95,26 @@ import {
 import {
   assessWebUiMessageTreeReadiness,
 } from "../language/language-localization-activation/assess-web-ui-catalog-readiness.js";
-import { tryAdoptPackagedWebUiCatalog } from "./adopt-packaged-web-ui-catalog.js";
-import { collectStringPaths, loadBundledWebUiMessagePackFromFs } from "./web-ui-message-pack.validate.js";
+import {
+  mergeMissingWebUiActivationLeaves,
+  tryAdoptPackagedWebUiCatalogInTick,
+} from "./adopt-packaged-web-ui-catalog.js";
+import {
+  collectStringPaths,
+  loadBundledWebUiMessagePackFromFs,
+  readWebUiStringLeaf,
+} from "./web-ui-message-pack.validate.js";
 import {
   classifyWebUiCatalogLeaves,
+  type WebUiLeafReuseDecision,
   WEB_UI_PARTIAL_REUSE_CONTRACT,
 } from "./web-ui-leaf-reuse.js";
 import { loadPackagedWebUiCatalog } from "./packaged-web-ui-catalog.js";
+import {
+  catalogWriteBasis,
+  getWebUiCatalogWriteMode,
+  runWithWebUiActivationCatalogOwner,
+} from "./web-ui-catalog-write-guard.js";
 
 export type WebUiActivationTickResult = {
   readonly done: boolean;
@@ -272,7 +286,20 @@ async function loadWebUiLeafReuseDecisions(input: {
   readonly locale: string;
   readonly flat: Readonly<Record<string, string>>;
   readonly deps: WebUiActivationPreparationDeps;
+  readonly guardedPack?: WebUiMessagePackRecord | null;
 }): Promise<ReturnType<typeof classifyWebUiCatalogLeaves>> {
+  if (input.guardedPack !== undefined) {
+    const decisions = new Map<string, WebUiLeafReuseDecision>();
+    for (const key of Object.keys(input.flat)) {
+      const value = input.guardedPack ? readWebUiStringLeaf(input.guardedPack.messages, key) : undefined;
+      if (value !== undefined) {
+        // Guarded preparation has already validated these values. They are
+        // carried through verbatim, not treated as source-current at publication.
+        decisions.set(key, { classification: "REUSE_CURRENT", value, source: "MONGO_PUBLISHED" });
+      }
+    }
+    return decisions;
+  }
   const deps = input.deps;
   const published = await getPublishedWebUiMessagePackByLocale(input.locale);
   const packaged = deps.loadPackagedWebUiCatalog
@@ -299,12 +326,14 @@ async function seedPartiallyReusableWebUiBatches(input: {
   readonly flat: Readonly<Record<string, string>>;
   readonly locale: string;
   readonly deps: WebUiActivationPreparationDeps;
+  readonly guardedPack?: WebUiMessagePackRecord | null;
 }): Promise<{ readonly seededBatchCount: number; readonly totalBatchCount: number }> {
   const deps = input.deps;
   const decisions = await loadWebUiLeafReuseDecisions({
     locale: input.locale,
     flat: input.flat,
     deps,
+    guardedPack: input.guardedPack,
   });
   const batches = planWebUiDraftBatches(input.flat);
   const stamp = nowIso(deps);
@@ -367,6 +396,9 @@ export async function rebaseWebUiCheckpointForCatalogExpansion(input: {
   readonly requiredPaths: readonly string[];
   readonly deps?: WebUiActivationPreparationDeps;
 }): Promise<WebUiActivationCheckpointRecord> {
+  if (getWebUiCatalogWriteMode() !== "legacy") {
+    throw new WebUiDraftBuilderError(GUARDED_CHECKPOINT_STALE_DETAIL);
+  }
   const deps = input.deps ?? {};
   const batches = planWebUiDraftBatches(input.flat);
   const seeded = await seedWebUiActivationBatchesFromPublishedPack({
@@ -704,6 +736,17 @@ function assessPublishedOrdinaryWebUiCatalogReadiness(pack: WebUiMessagePackReco
     requiredKeyCount:
       publicReadiness.requiredKeyCount + participantReadiness.requiredKeyCount,
   };
+}
+
+function guardedPackReadiness(
+  pack: WebUiMessagePackRecord | null,
+  deps: WebUiActivationPreparationDeps,
+): ReturnType<typeof assessPublishedOrdinaryWebUiCatalogReadiness> {
+  if (pack?.status === "published" && deps.includePaths) {
+    const { requiredPaths } = loadPublicWebUiEnglishCorpus(deps.includePaths);
+    return assessWebUiMessageTreeReadiness({ messages: pack.messages, requiredPaths });
+  }
+  return assessPublishedOrdinaryWebUiCatalogReadiness(pack);
 }
 
 /**
@@ -1089,12 +1132,63 @@ function batchKeysMatch(left: readonly string[], right: readonly string[]): bool
   return true;
 }
 
+const GUARDED_CHECKPOINT_STALE_DETAIL =
+  "Public interface source catalog changed or its pack basis is unknown. Retry activation to start a new preparation.";
+export const WEB_UI_ACTIVATION_FROZEN_DETAIL = "Public interface activation is paused while WEB_UI catalog writes are frozen.";
+
+function guardedCheckpointSourceMatches(
+  checkpoint: WebUiActivationCheckpointRecord,
+  corpus: ReturnType<typeof loadPublicWebUiEnglishCorpus>,
+): boolean {
+  return (
+    checkpoint.sourceHash === hashWebUiEnglishFlatMap(corpus.flat) &&
+    checkpoint.preparationContract === WEB_UI_PARTIAL_REUSE_CONTRACT &&
+    checkpoint.leafCount === corpus.requiredPaths.length &&
+    checkpoint.batchCount === planWebUiDraftBatches(corpus.flat).length
+  );
+}
+
+function guardedCheckpointBasisMatches(
+  checkpoint: WebUiActivationCheckpointRecord,
+  observedPack: WebUiMessagePackRecord | null,
+): boolean {
+  return checkpoint.catalogWriteBasis !== undefined &&
+    checkpoint.catalogWriteBasis === catalogWriteBasis(observedPack);
+}
+
 /**
  * Reopen one failed WEB_UI checkpoint when the open batch failed because the
  * provider returned the wrong payload shape. Same generation and same rows.
  * Source, plan, configuration, and checkpoint defects stay closed.
  */
 export async function tryReopenRecoverableFailedWebUiCheckpoint(input: {
+  readonly jobId: string;
+  readonly deps?: WebUiActivationPreparationDeps;
+}): Promise<{
+  readonly checkpoint: WebUiActivationCheckpointRecord;
+  readonly webUi: LanguageActivationWebUiDomainProgress;
+} | null> {
+  const mode = getWebUiCatalogWriteMode();
+  if (mode === "frozen") return null;
+  const checkpoint = await getWebUiActivationCheckpointByJobId(input.jobId);
+  if (!checkpoint || checkpoint.phase !== "failed") return null;
+  if (mode === "legacy") {
+    return tryReopenRecoverableFailedWebUiCheckpointInOwner(input);
+  }
+  // An unbound checkpoint cannot resume even if the provider error is recoverable.
+  if (!checkpoint.catalogWriteBasis) return null;
+  return runWithWebUiActivationCatalogOwner(checkpoint, async () => {
+    const current = await getWebUiActivationCheckpointByJobId(input.jobId);
+    if (!current || current.checkpointId !== checkpoint.checkpointId ||
+      !guardedCheckpointSourceMatches(current, loadPublicWebUiEnglishCorpus(input.deps?.includePaths)) ||
+      !guardedCheckpointBasisMatches(current, await getWebUiMessagePackByLocale(current.locale))) {
+      return null;
+    }
+    return tryReopenRecoverableFailedWebUiCheckpointInOwner(input);
+  });
+}
+
+async function tryReopenRecoverableFailedWebUiCheckpointInOwner(input: {
   readonly jobId: string;
   readonly deps?: WebUiActivationPreparationDeps;
 }): Promise<{
@@ -1194,6 +1288,20 @@ export async function evaluateFailedWebUiActivationResume(input: {
     }
   | { readonly kind: "not_applicable" }
 > {
+  const mode = getWebUiCatalogWriteMode();
+  if (mode === "frozen") return { kind: "not_applicable" };
+  if (mode === "guarded") {
+    const checkpoint = await getWebUiActivationCheckpointByJobId(input.job.jobId);
+    if (!checkpoint || checkpoint.phase !== "failed") return { kind: "not_applicable" };
+    return runWithWebUiActivationCatalogOwner(input.job, () => evaluateFailedWebUiActivationResumeInOwner(input, true));
+  }
+  return evaluateFailedWebUiActivationResumeInOwner(input, false);
+}
+
+async function evaluateFailedWebUiActivationResumeInOwner(
+  input: Parameters<typeof evaluateFailedWebUiActivationResume>[0],
+  guarded: boolean,
+): ReturnType<typeof evaluateFailedWebUiActivationResume> {
   const deps = input.deps ?? {};
   const checkpoint = await getWebUiActivationCheckpointByJobId(input.job.jobId);
   if (!checkpoint || checkpoint.phase !== "failed") {
@@ -1201,7 +1309,11 @@ export async function evaluateFailedWebUiActivationResume(input: {
   }
   const { flat, requiredPaths } = loadPublicWebUiEnglishCorpus(deps.includePaths);
   const sourceHash = hashWebUiEnglishFlatMap(flat);
-  if (checkpoint.sourceHash !== sourceHash) {
+  const staleGuardedCheckpoint = guarded && (
+    !guardedCheckpointSourceMatches(checkpoint, { flat, requiredPaths }) ||
+    !guardedCheckpointBasisMatches(checkpoint, await getWebUiMessagePackByLocale(input.job.locale))
+  );
+  if (!guarded && checkpoint.sourceHash !== sourceHash) {
     // Public corpus fingerprint changed (e.g. required-scope expansion).
     // Rebase the same checkpoint and reuse published values for covered batches.
     const rebased = await rebaseWebUiCheckpointForCatalogExpansion({
@@ -1226,13 +1338,15 @@ export async function evaluateFailedWebUiActivationResume(input: {
     };
   }
   if (
+    staleGuardedCheckpoint ||
     !isFailedWebUiCheckpointResumable({
       checkpoint,
       currentSourceHash: sourceHash,
     })
   ) {
-    const detail =
-      "Public interface source catalog changed. Retry activation to start a new preparation.";
+    const detail = staleGuardedCheckpoint
+      ? GUARDED_CHECKPOINT_STALE_DETAIL
+      : "Public interface source catalog changed. Retry activation to start a new preparation.";
     const failed: WebUiActivationCheckpointRecord = {
       ...checkpoint,
       phase: "failed",
@@ -1274,53 +1388,81 @@ export async function evaluateFailedWebUiActivationResume(input: {
   };
 }
 
-export async function ensureWebUiActivationCheckpoint(input: {
+type EnsureWebUiActivationCheckpointInput = {
   readonly job: LanguageActivationJobRecord;
   readonly deps?: WebUiActivationPreparationDeps;
   /** Reuse the current tick's snapshot; null means that no pack was observed. */
   readonly observedPack?: WebUiMessagePackRecord | null;
-}): Promise<{
+};
+
+type EnsureWebUiActivationCheckpointResult = {
   readonly checkpoint: WebUiActivationCheckpointRecord | null;
   readonly skipped: boolean;
   readonly webUi: LanguageActivationWebUiDomainProgress;
   /** True when a packaged catalog was published on this call (zero provider). */
   readonly adoptedFromPackaged?: boolean;
-}> {
+};
+
+export async function ensureWebUiActivationCheckpoint(
+  input: EnsureWebUiActivationCheckpointInput,
+): Promise<EnsureWebUiActivationCheckpointResult> {
+  const mode = getWebUiCatalogWriteMode();
+  if (mode === "frozen") throw new WebUiDraftBuilderError(WEB_UI_ACTIVATION_FROZEN_DETAIL);
+  if (mode === "guarded") {
+    return runWithWebUiActivationCatalogOwner(input.job, () =>
+      ensureWebUiActivationCheckpointInOwner({ job: input.job, deps: input.deps, guarded: true }),
+    );
+  }
+  return ensureWebUiActivationCheckpointInOwner({ ...input, guarded: false });
+}
+
+async function ensureWebUiActivationCheckpointInOwner(
+  input: EnsureWebUiActivationCheckpointInput & { readonly guarded: boolean },
+): Promise<EnsureWebUiActivationCheckpointResult> {
   const locale = input.job.locale;
   const deps = input.deps ?? {};
   const observedPack =
     input.observedPack === undefined
       ? await getWebUiMessagePackByLocale(locale)
       : input.observedPack;
-  const readiness = assessPublishedOrdinaryWebUiCatalogReadiness(observedPack);
+  const readiness = input.guarded
+    ? guardedPackReadiness(observedPack, deps)
+    : assessPublishedOrdinaryWebUiCatalogReadiness(observedPack);
+  const guardedExisting = input.guarded ? await getWebUiActivationCheckpointByJobId(input.job.jobId) : null;
+  if (guardedExisting) {
+    const corpus = loadPublicWebUiEnglishCorpus(deps.includePaths);
+    if (!guardedCheckpointSourceMatches(guardedExisting, corpus) ||
+      !guardedCheckpointBasisMatches(guardedExisting, observedPack)) {
+      throw new WebUiDraftBuilderError(GUARDED_CHECKPOINT_STALE_DETAIL);
+    }
+  }
 
   if (readiness.dataReady) {
     return {
       checkpoint: null,
       skipped: true,
       adoptedFromPackaged: false,
-      webUi: webUiProgressFromCheckpoint({
-        readinessDataReady: true,
-        missingKeyCount: readiness.missingKeyCount,
-        emptyKeyCount: readiness.emptyKeyCount,
-        requiredKeyCount: readiness.requiredKeyCount,
-        effectiveSource: "remote",
-        checkpoint: null,
-      }),
+      webUi: alreadyReadyWebUiTick(readiness).webUi,
     };
   }
 
   // Step 15D.12.4 — adopt packaged catalog into canonical published authority
   // before opening the provider-generation checkpoint path.
-  const adopted = await tryAdoptPackagedWebUiCatalog({
+  const adopted = guardedExisting ? { outcome: "absent" as const } : await tryAdoptPackagedWebUiCatalogInTick({
     locale,
     generation: input.job.generation,
     observedPack,
+    guarded: input.guarded,
     deps: {
       loadPackagedWebUiCatalog: deps.loadPackagedWebUiCatalog,
       includePaths: deps.includePaths,
     },
   });
+  if (input.guarded && adopted.outcome === "conflict") {
+    throw new WebUiMessagePackRevisionConflictError(
+      `WEB_UI publication changed while preparing packaged adoption for ${locale}.`,
+    );
+  }
   if (adopted.outcome === "adopted" || adopted.outcome === "conflict") {
     const after = assessPublishedOrdinaryWebUiCatalogReadiness(
       await getWebUiMessagePackByLocale(locale),
@@ -1350,6 +1492,9 @@ export async function ensureWebUiActivationCheckpoint(input: {
         `WEB_UI publication changed while preparing packaged adoption for ${locale}.`,
       );
     }
+    if (input.guarded) {
+      throw new WebUiDraftBuilderError("The committed packaged WEB_UI catalog did not satisfy readiness.");
+    }
     // The adopted pack did not satisfy authoritative READY — fall through to provider.
   }
 
@@ -1358,7 +1503,7 @@ export async function ensureWebUiActivationCheckpoint(input: {
   // same checkpoint and seeds reusable published values — no pack delete.
   const { flat, requiredPaths } = loadPublicWebUiEnglishCorpus(deps.includePaths);
   const sourceHash = hashWebUiEnglishFlatMap(flat);
-  const existing = await getWebUiActivationCheckpointByJobId(input.job.jobId);
+  const existing = input.guarded ? guardedExisting : await getWebUiActivationCheckpointByJobId(input.job.jobId);
   if (existing) {
     if (existing.sourceHash !== sourceHash) {
       const rebased = await rebaseWebUiCheckpointForCatalogExpansion({
@@ -1401,7 +1546,7 @@ export async function ensureWebUiActivationCheckpoint(input: {
         }),
       };
     }
-    if (existing.phase === "ready") {
+    if (existing.phase === "ready" && !input.guarded) {
       // Pack readiness already false above — reopen under the same hash.
       const reopened: WebUiActivationCheckpointRecord = {
         ...existing,
@@ -1437,6 +1582,15 @@ export async function ensureWebUiActivationCheckpoint(input: {
     };
   }
 
+  if (input.guarded && observedPack) {
+    // Detect draft, existing invalid values, and path collisions before any
+    // provider work. English is only a probe; it is never published here.
+    mergeMissingWebUiActivationLeaves({
+      existing: observedPack,
+      candidate: unflattenWebUiMessageMap(flat),
+      requiredPaths,
+    });
+  }
   const metadata = await resolveLanguagePreparationLocaleMetadata({
     locale,
   });
@@ -1447,6 +1601,7 @@ export async function ensureWebUiActivationCheckpoint(input: {
     locale,
     generation: input.job.generation,
     sourceHash,
+    ...(input.guarded ? { catalogWriteBasis: catalogWriteBasis(observedPack) } : {}),
     terminologyMode: "live",
     phase: "primary",
     leafCount: requiredPaths.length,
@@ -1470,6 +1625,7 @@ export async function ensureWebUiActivationCheckpoint(input: {
     locale,
     flat,
     deps,
+    guardedPack: input.guarded ? observedPack : undefined,
   });
   const seededCheckpoint: WebUiActivationCheckpointRecord =
     seeded.seededBatchCount > 0
@@ -1605,6 +1761,7 @@ async function yieldWebUiSuccessForProviderPacing(
 async function processPrimaryBatchTick(input: {
   readonly checkpoint: WebUiActivationCheckpointRecord;
   readonly deps: WebUiActivationPreparationDeps;
+  readonly guardedPack?: WebUiMessagePackRecord | null;
 }): Promise<WebUiActivationTickResult> {
   const deps = input.deps;
   const { flat, requiredPaths } = loadPublicWebUiEnglishCorpus(deps.includePaths);
@@ -1612,6 +1769,7 @@ async function processPrimaryBatchTick(input: {
   let checkpoint = input.checkpoint;
 
   if (checkpoint.sourceHash !== sourceHash) {
+    if (input.guardedPack !== undefined) return failGuardedWebUiCheckpoint(checkpoint, deps);
     checkpoint = await rebaseWebUiCheckpointForCatalogExpansion({
       checkpoint,
       sourceHash,
@@ -1683,6 +1841,7 @@ async function processPrimaryBatchTick(input: {
             locale: checkpoint.locale,
             flat,
             deps,
+            guardedPack: input.guardedPack,
           })
         : null;
     for (const row of classification.suspiciousHuman) {
@@ -1743,6 +1902,7 @@ async function processPrimaryBatchTick(input: {
       locale: checkpoint.locale,
       flat,
       deps,
+      guardedPack: input.guardedPack,
     });
     const sources = new Set<WebUiLeafReuseSource>();
     const residual: string[] = [];
@@ -1953,25 +2113,80 @@ async function processPrimaryBatchTick(input: {
   throw new WebUiDraftBuilderError(lastReason);
 }
 
+function qualityBatchPlan(
+  flat: Readonly<Record<string, string>>,
+  translated: Readonly<Record<string, string>>,
+  canReplace: (path: string) => boolean,
+): readonly WebUiDraftBatchPlan[] {
+  const { suspiciousHuman } = classifyEnglishIdenticalWebUiTree({
+    englishFlat: flat,
+    localizedFlat: translated,
+  });
+  return planWebUiDraftBatches(Object.fromEntries(
+    suspiciousHuman.filter(({ path }) => canReplace(path)).map(({ path }) => [path, flat[path]!]),
+  ));
+}
+
+function guardedQualityBatchPlan(
+  flat: Readonly<Record<string, string>>,
+  translated: Readonly<Record<string, string>>,
+  existing: WebUiMessagePackRecord | null,
+): readonly WebUiDraftBatchPlan[] {
+  return qualityBatchPlan(
+    flat,
+    translated,
+    (path) => !existing || readWebUiStringLeaf(existing.messages, path) === undefined,
+  );
+}
+
+async function readGuardedBatchValues(
+  checkpoint: WebUiActivationCheckpointRecord,
+  phase: "primary" | "quality",
+  plan: readonly WebUiDraftBatchPlan[],
+): Promise<Record<string, string>> {
+  const rows = await listWebUiActivationBatches(checkpoint.checkpointId, phase);
+  const rowsById = new Map(rows.map((row) => [row.batchId, row]));
+  const values: Record<string, string> = {};
+  if (rows.length !== plan.length) throw new WebUiDraftBuilderError(GUARDED_CHECKPOINT_STALE_DETAIL);
+  for (const step of plan) {
+    const row = rowsById.get(step.id);
+    if (!row || row.status !== "ok" || row.namespace !== step.namespace ||
+      !batchKeysMatch(row.keys, step.keys) ||
+      Object.keys(row.values).length !== step.keys.length ||
+      !step.keys.every((key) => Object.hasOwn(row.values, key) && typeof row.values[key] === "string")) {
+      throw new WebUiDraftBuilderError(GUARDED_CHECKPOINT_STALE_DETAIL);
+    }
+    Object.assign(values, row.values);
+  }
+  return values;
+}
+
 async function processQualityBatchTick(input: {
   readonly checkpoint: WebUiActivationCheckpointRecord;
   readonly deps: WebUiActivationPreparationDeps;
+  readonly guardedPack?: WebUiMessagePackRecord | null;
 }): Promise<WebUiActivationTickResult> {
   const deps = input.deps;
   let checkpoint = input.checkpoint;
   const { flat, requiredPaths } = loadPublicWebUiEnglishCorpus(deps.includePaths);
-  const translated = await assembleWebUiActivationTranslatedMap(checkpoint.checkpointId);
-  const classification = classifyEnglishIdenticalWebUiTree({
-    englishFlat: flat,
-    localizedFlat: Object.fromEntries(
-      requiredPaths.map((pathKey) => [pathKey, translated[pathKey] ?? ""]),
-    ),
-  });
-  const suspiciousFlat: Record<string, string> = {};
-  for (const row of classification.suspiciousHuman) {
-    suspiciousFlat[row.path] = flat[row.path] ?? "";
+  const guardedPack = input.guardedPack;
+  if (guardedPack !== undefined && !guardedCheckpointSourceMatches(checkpoint, { flat, requiredPaths })) {
+    return failGuardedWebUiCheckpoint(checkpoint, deps);
   }
-  const qualityBatches = planWebUiDraftBatches(suspiciousFlat);
+  const qualityBatches = guardedPack !== undefined
+    ? guardedQualityBatchPlan(
+        flat,
+        await readGuardedBatchValues(checkpoint, "primary", planWebUiDraftBatches(flat)),
+        guardedPack,
+      )
+    : qualityBatchPlan(
+        flat,
+        await assembleWebUiActivationTranslatedMap(checkpoint.checkpointId),
+        () => true,
+      );
+  if (guardedPack !== undefined && qualityBatches.length !== checkpoint.qualityBatchCount) {
+    throw new WebUiDraftBuilderError(GUARDED_CHECKPOINT_STALE_DETAIL);
+  }
 
   let nextBatch: WebUiDraftBatchPlan | null = null;
   for (const batch of qualityBatches) {
@@ -2341,6 +2556,139 @@ async function finalizeValidateAndPublish(input: {
   };
 }
 
+function guardedPublicationBasis(pack: WebUiMessagePackRecord): string {
+  // The repository assigns these at write time. Keep every other field
+  // available for exact comparison with the durable publication intent.
+  return catalogWriteBasis({ ...pack, createdAt: "", updatedAt: "" });
+}
+
+async function finishGuardedWebUiPublication(
+  checkpoint: WebUiActivationCheckpointRecord,
+  deps: WebUiActivationPreparationDeps,
+  published: boolean,
+): Promise<WebUiActivationTickResult> {
+  const ready: WebUiActivationCheckpointRecord = checkpoint.phase === "ready" ? checkpoint : {
+    ...checkpoint,
+    phase: "ready",
+    detail: "Public interface ready",
+    nextAttemptAt: null,
+    updatedAt: nowIso(deps),
+  };
+  if (ready !== checkpoint) await upsertWebUiActivationCheckpoint(ready);
+  return {
+    ...alreadyReadyWebUiTick({
+      dataReady: true,
+      missingKeyCount: 0,
+      emptyKeyCount: 0,
+      requiredKeyCount: ready.leafCount,
+    }),
+    checkpoint: ready,
+    published,
+    webUi: webUiProgressFromCheckpoint({
+      readinessDataReady: true,
+      missingKeyCount: 0,
+      emptyKeyCount: 0,
+      requiredKeyCount: ready.leafCount,
+      effectiveSource: "remote",
+      checkpoint: ready,
+      completedLeaves: ready.leafCount,
+    }),
+  };
+}
+
+async function failGuardedWebUiCheckpoint(
+  checkpoint: WebUiActivationCheckpointRecord,
+  deps: WebUiActivationPreparationDeps,
+  detail = GUARDED_CHECKPOINT_STALE_DETAIL,
+): Promise<WebUiActivationTickResult> {
+  const failed: WebUiActivationCheckpointRecord = {
+    ...checkpoint,
+    phase: "failed",
+    detail,
+    nextAttemptAt: null,
+    updatedAt: nowIso(deps),
+  };
+  await upsertWebUiActivationCheckpoint(failed);
+  return {
+    ...webUiTickFromCheckpoint({ checkpoint: failed, providerCalls: 0, needsAnotherTick: false }),
+    done: true,
+  };
+}
+
+async function finalizeGuardedWebUiPublication(input: {
+  readonly checkpoint: WebUiActivationCheckpointRecord;
+  readonly deps: WebUiActivationPreparationDeps;
+  readonly existing: WebUiMessagePackRecord | null;
+}): Promise<WebUiActivationTickResult> {
+  const { checkpoint, deps, existing } = input;
+  const corpus = loadPublicWebUiEnglishCorpus(deps.includePaths);
+  if (!guardedCheckpointSourceMatches(checkpoint, corpus) ||
+    !guardedCheckpointBasisMatches(checkpoint, existing)) {
+    return failGuardedWebUiCheckpoint(checkpoint, deps);
+  }
+  const { flat, requiredPaths } = corpus;
+  let messages: WebUiMessageTree;
+  let addedPaths: readonly string[];
+  try {
+    const primary = await readGuardedBatchValues(checkpoint, "primary", planWebUiDraftBatches(flat));
+    const quality = await readGuardedBatchValues(checkpoint, "quality", guardedQualityBatchPlan(flat, primary, existing));
+    const candidate = unflattenWebUiMessageMap({ ...primary, ...quality });
+    assertCompletePublicWebUiDraft({ messages: candidate, requiredPaths });
+    const merge = existing
+      ? mergeMissingWebUiActivationLeaves({ existing, candidate, requiredPaths })
+      : { messages: candidate, addedPaths: requiredPaths };
+    ({ messages, addedPaths } = merge);
+  } catch (error) {
+    if (!(error instanceof WebUiDraftBuilderError)) throw error;
+    return failGuardedWebUiCheckpoint(checkpoint, deps, error.message);
+  }
+  if (addedPaths.length === 0) return finishGuardedWebUiPublication(checkpoint, deps, false);
+
+  const sourceFingerprintsByPath = {
+    ...existing?.sourceFingerprintsByPath,
+    ...buildWebUiSourceFingerprintsByPath(flat, addedPaths),
+  };
+  const sourceNote = existing
+    ? existing.sourceNote ?? null
+    : `Language activation generation ${checkpoint.generation}; live terminology; sourceHash=${checkpoint.sourceHash}`;
+  const catalogPublicationBasis = guardedPublicationBasis({
+    packId: existing?.packId ?? `web-ui-pack-${normalizeLanguageRegistryLocaleKey(checkpoint.locale)}`,
+    locale: existing?.locale ?? checkpoint.locale.trim(),
+    revision: (existing?.revision ?? 0) + 1,
+    status: "published",
+    messages,
+    sourceNote,
+    sourceFingerprintsByPath,
+    updatedByParticipantId: existing?.updatedByParticipantId ?? null,
+    appliedTranslationReviewKeys: existing?.appliedTranslationReviewKeys,
+    createdAt: "",
+    updatedAt: "",
+  });
+  if (checkpoint.catalogPublicationBasis && checkpoint.catalogPublicationBasis !== catalogPublicationBasis) {
+    return failGuardedWebUiCheckpoint(checkpoint, deps);
+  }
+  const publishing: WebUiActivationCheckpointRecord = {
+    ...checkpoint,
+    phase: "publishing",
+    detail: "Publishing public interface…",
+    catalogPublicationBasis,
+    updatedAt: nowIso(deps),
+  };
+  await upsertWebUiActivationCheckpoint(publishing);
+  await compareAndSetWebUiMessagePack({
+    locale: checkpoint.locale,
+    expectedRevision: existing?.revision ?? null,
+    expectedSourceFingerprintsByPath: existing?.sourceFingerprintsByPath ?? null,
+    preserveExistingPublishedLeaves: existing != null,
+    status: "published",
+    messages,
+    sourceNote,
+    sourceFingerprintsByPath,
+    updatedByParticipantId: existing?.updatedByParticipantId,
+  });
+  return finishGuardedWebUiPublication(publishing, deps, true);
+}
+
 function structureBlockTickResult(input: {
   readonly checkpoint: WebUiActivationCheckpointRecord;
   readonly deferredUntil?: string | null;
@@ -2499,15 +2847,33 @@ async function settleSameVersionStructureBlock(input: {
 /**
  * Advance WEB_UI activation by at most one provider batch (or finalize validate/publish).
  */
-export async function processWebUiActivationTick(input: {
+type ProcessWebUiActivationTickInput = {
   readonly job: LanguageActivationJobRecord;
   readonly checkpointId?: string | null;
   readonly deps?: WebUiActivationPreparationDeps;
-}): Promise<WebUiActivationTickResult> {
+};
+
+export async function processWebUiActivationTick(
+  input: ProcessWebUiActivationTickInput,
+): Promise<WebUiActivationTickResult> {
+  const mode = getWebUiCatalogWriteMode();
+  if (mode === "frozen") throw new WebUiDraftBuilderError(WEB_UI_ACTIVATION_FROZEN_DETAIL);
+  if (mode === "guarded") {
+    return runWithWebUiActivationCatalogOwner(input.job, () => processWebUiActivationTickInOwner(input, true));
+  }
+  return processWebUiActivationTickInOwner(input, false);
+}
+
+async function processWebUiActivationTickInOwner(
+  input: ProcessWebUiActivationTickInput,
+  guarded: boolean,
+): Promise<WebUiActivationTickResult> {
   const deps = input.deps ?? {};
   const observedPack = await getWebUiMessagePackByLocale(input.job.locale);
-  const readiness = assessPublishedOrdinaryWebUiCatalogReadiness(observedPack);
-  if (readiness.dataReady) {
+  const readiness = guarded
+    ? guardedPackReadiness(observedPack, deps)
+    : assessPublishedOrdinaryWebUiCatalogReadiness(observedPack);
+  if (!guarded && readiness.dataReady) {
     return alreadyReadyWebUiTick(readiness);
   }
 
@@ -2516,14 +2882,20 @@ export async function processWebUiActivationTick(input: {
     input.job.domains.webUi.checkpointId ??
     (await getWebUiActivationCheckpointByJobId(input.job.jobId))?.checkpointId ??
     null;
-  if (!checkpointId) {
-    const ensured = await ensureWebUiActivationCheckpoint({ job: input.job, deps, observedPack });
+  let checkpoint: WebUiActivationCheckpointRecord;
+  if (checkpointId) {
+    const stored = await getWebUiActivationCheckpoint(checkpointId);
+    if (!stored) throw new WebUiDraftBuilderError(`WEB_UI checkpoint not found: ${checkpointId}`);
+    checkpoint = stored;
+  } else {
+    if (readiness.dataReady) return alreadyReadyWebUiTick(readiness);
+    const ensured = await ensureWebUiActivationCheckpointInOwner({ job: input.job, deps, observedPack, guarded });
     const ensuredCheckpoint = ensured.checkpoint;
     if (ensured.skipped || !ensuredCheckpoint) {
       return {
         done: true,
         needsAnotherTick: false,
-        published: false,
+        published: guarded && ensured.adoptedFromPackaged === true,
         providerCalls: 0,
         checkpoint: null,
         webUi: ensured.webUi,
@@ -2539,16 +2911,32 @@ export async function processWebUiActivationTick(input: {
         webUi: ensured.webUi,
       };
     }
-    return processWebUiActivationTick({
-      job: input.job,
-      checkpointId: ensuredCheckpoint.checkpointId,
-      deps,
-    });
+    checkpoint = ensuredCheckpoint;
   }
 
-  let checkpoint = await getWebUiActivationCheckpoint(checkpointId);
-  if (!checkpoint) {
-    throw new WebUiDraftBuilderError(`WEB_UI checkpoint not found: ${checkpointId}`);
+  if (guarded) {
+    if (checkpoint.jobId !== input.job.jobId || checkpoint.generation !== input.job.generation ||
+      normalizeLanguageRegistryLocaleKey(checkpoint.locale) !== normalizeLanguageRegistryLocaleKey(input.job.locale)) {
+      throw new WebUiDraftBuilderError("WEB_UI checkpoint does not belong to this activation.");
+    }
+    if (!checkpoint.catalogWriteBasis) {
+      throw new WebUiMessagePackRevisionConflictError("Legacy WEB_UI checkpoint ownership cannot be verified.");
+    }
+    if (!guardedCheckpointSourceMatches(checkpoint, loadPublicWebUiEnglishCorpus(deps.includePaths))) {
+      return failGuardedWebUiCheckpoint(checkpoint, deps);
+    }
+    if (observedPack?.status === "published" && readiness.dataReady &&
+      (checkpoint.phase === "publishing" || checkpoint.phase === "ready") &&
+      checkpoint.catalogPublicationBasis === guardedPublicationBasis(observedPack)) {
+      // The pack committed but the checkpoint's ready write did not. No batch
+      // is replayed, and a different ready revision is not proof of our commit.
+      return finishGuardedWebUiPublication(checkpoint, deps, false);
+    }
+    if (!guardedCheckpointBasisMatches(checkpoint, observedPack) ||
+      (checkpoint.phase === "ready" && !readiness.dataReady)) {
+      return failGuardedWebUiCheckpoint(checkpoint, deps);
+    }
+    if (readiness.dataReady) return finishGuardedWebUiPublication(checkpoint, deps, false);
   }
 
   if (checkpoint.phase === "ready") {
@@ -2736,11 +3124,12 @@ export async function processWebUiActivationTick(input: {
     }
   }
   if (checkpoint.phase === "primary") {
-    return processPrimaryBatchTick({ checkpoint, deps });
+    return processPrimaryBatchTick({ checkpoint, deps, guardedPack: guarded ? observedPack : undefined });
   }
   if (checkpoint.phase === "quality") {
-    return processQualityBatchTick({ checkpoint, deps });
+    return processQualityBatchTick({ checkpoint, deps, guardedPack: guarded ? observedPack : undefined });
   }
+  if (guarded) return finalizeGuardedWebUiPublication({ checkpoint, deps, existing: observedPack });
   try {
     return await finalizeValidateAndPublish({ checkpoint, deps, observedPack });
   } catch (error) {

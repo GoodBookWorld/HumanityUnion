@@ -41,6 +41,7 @@ export function planPreparedWebUiPublication(input: {
   readonly packaged: WebUiMessageTree | null;
   readonly published: WebUiMessagePackRecord | null;
   readonly activation: LanguageActivationJobStatus | "unavailable" | null;
+  readonly writeBlockedReason?: string;
 }) {
   const { catalogs, packaged, published } = input;
   const localeKey = normalizeLanguageRegistryLocaleKey(input.locale);
@@ -97,9 +98,9 @@ export function planPreparedWebUiPublication(input: {
   }
   if (input.activation !== null && input.activation !== "completed") {
     blockers.push(
-      input.activation === "unavailable"
+      input.writeBlockedReason ?? (input.activation === "unavailable"
         ? "Activation status is unavailable. Check again before publishing."
-        : "An unresolved language activation may also write this catalog. Check Activation diagnostics first.",
+        : "An unresolved language activation may also write this catalog. Check Activation diagnostics first."),
     );
   }
 

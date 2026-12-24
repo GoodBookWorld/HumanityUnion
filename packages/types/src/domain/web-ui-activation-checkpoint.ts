@@ -69,6 +69,10 @@ export type WebUiActivationCheckpointRecord = {
   readonly locale: string;
   readonly generation: number;
   readonly sourceHash: string;
+  /** Exact observed pack (or absence) when guarded preparation began. */
+  readonly catalogWriteBasis?: string;
+  /** Exact intended publication, persisted before CAS for commit recovery. */
+  readonly catalogPublicationBasis?: string;
   readonly terminologyMode: "live";
   readonly phase: WebUiActivationCheckpointPhase;
   readonly leafCount: number;

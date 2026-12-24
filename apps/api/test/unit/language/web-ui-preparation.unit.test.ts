@@ -183,7 +183,7 @@ function bilingualFixture(preparation: WebUiPreparationDependencies) {
   };
   return {
     published,
-    inspect: () => inspectLocalizationSynchronization(actor, deps),
+    inspect: (overrides: Partial<typeof deps> = {}) => inspectLocalizationSynchronization(actor, { ...deps, ...overrides }),
     changeEnglish: (changes: Partial<typeof english>) => {
       messages = { navigation: { ...messages.navigation, ...changes } };
     },
@@ -200,6 +200,42 @@ async function offerFor(scope: WebUiPreparationScope, deps: WebUiPreparationDepe
   assert.ok(offer);
   return offer;
 }
+
+test("guarded preparation omits owned locales and checks the offered epoch before dispatch", async (t) => {
+  let epoch = 0;
+  const translate = t.mock.fn(async () => assert.fail("A changed epoch may not dispatch a provider request"));
+  const { deps } = memory(localProvider({
+    policy,
+    translate,
+    validateRequest: () => { epoch++; },
+  }));
+  const fixture = bilingualFixture(deps);
+  const inspect = () => fixture.inspect({
+    writeMode: () => "guarded",
+    writeAvailability: async (locale) => locale === "ar"
+      ? { state: "activation_owned" }
+      : { state: "available", epoch },
+  });
+  const first = (await inspect()).plan.geminiPreparation?.offer;
+  assert.ok(first);
+  assert.deepEqual(first.languages, [{ locale: "es", count: 2 }]);
+  const frozen = await fixture.inspect({ writeMode: () => "frozen" });
+  assert.equal(frozen.plan.geminiPreparation?.offer, undefined);
+  assert.deepEqual(frozen.scope?.batches, []);
+
+  epoch++;
+  const refreshed = (await inspect()).plan.geminiPreparation?.offer;
+  assert.ok(refreshed && refreshed.token !== first.token);
+  const execute = (token: string) => executeWebUiPreparation({
+    token, approvedBy: "admin-participant", readScope: async () => (await inspect()).scope,
+  }, deps);
+  await assert.rejects(() => execute(first.token), /expired or changed/);
+  assert.equal(await deps.read(), null);
+  const result = await execute(refreshed.token);
+  assert.notEqual(result.status, "complete");
+  assert.equal(translate.mock.callCount(), 0);
+  assert.deepEqual((await deps.read())?.outputs, []);
+});
 
 test("estimated consent prepares three keys sequentially with recovery and preserves unsigned review", { timeout: 5_000 }, async (t) => {
   const responses = [

@@ -18,6 +18,22 @@ export function preparedPublicationDecision(
   language: LocalizationLanguagePlan,
 ): PublicationDecision {
   const { catalog } = language;
+  const writes = catalog.writeAvailability;
+  switch (writes?.state) {
+    case "activation_owned":
+      return { state: "blocked", reasons: ["Activation owns the UI catalog. Refresh after it releases the catalog."] };
+    case "activation_blocked":
+      return { state: "blocked", reasons: ["The legacy activation gate blocks UI publication."] };
+    case "unknown":
+      return {
+        state: "blocked",
+        reasons: [writes.mode === "legacy"
+          ? "Activation status is unavailable. Refresh before publishing."
+          : "UI catalog write ownership could not be verified. Refresh before publishing."],
+      };
+    case "frozen":
+      return { state: "blocked", reasons: ["UI catalog writes are frozen."] };
+  }
   const prepared = catalog.preparedPublication;
   const alreadyPublished =
     prepared != null && prepared.alreadyPublishedCount === prepared.totalKeyCount;

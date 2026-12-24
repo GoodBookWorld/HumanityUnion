@@ -380,6 +380,47 @@ it("discovers, explicitly approves, and atomically applies runtime reviews throu
   await assert.rejects(() => publishAdminPreparedWebUiTranslations(request, publishDeps), WebUiMessagePackRevisionConflictError);
 });
 
+it("rejects stale guarded approval and publication offers without invalidating the evidence receipt", async () => {
+  const entry = insert();
+  await seed("ar", [entry]);
+  const test = workflow([entry]);
+  let epoch = 5;
+  const epochsAtPersist: number[] = [];
+  const guarded = {
+    writeMode: () => "guarded" as const,
+    writeAvailability: async () => ({ state: "available" as const, epoch }),
+    withExpectedEpoch: <T>(expected: number, work: () => Promise<T>): Promise<T> => {
+      epochsAtPersist.push(expected);
+      return work();
+    },
+  };
+  const overview = () => planLocalizationSynchronization(
+    { actorUserId: actor.userId }, { ...test.overviewDeps, ...guarded },
+  );
+  const approve = (reviewToken: string | null) => approveAdminTranslationReview(
+    { actorUserId: actor.userId, batchId, body: { reviewToken } },
+    { readPlan: overview, recordApproval: recordTranslationReviewApproval },
+  );
+  const staleReview = review(await overview()).reviewToken;
+  assert.ok(staleReview);
+  epoch++;
+  await assert.rejects(() => approve(staleReview), WebUiMessagePackRevisionConflictError);
+  await approve(review(await overview()).reviewToken);
+  const legacy = publishRequest(await test.overview(), "ar");
+  const publishDeps = { ...test.publishDeps, ...guarded };
+  const first = publishRequest(await overview(), "ar");
+  assert.notEqual(first.body.planToken, legacy.body.planToken);
+  epoch++;
+  await assert.rejects(() => publishAdminPreparedWebUiTranslations(first, publishDeps), WebUiMessagePackRevisionConflictError);
+  assert.deepEqual(epochsAtPersist, []);
+  const refreshed = await overview();
+  assert.equal(refreshed.reviewBatches?.find(({ id }) => id === batchId)?.state, "approved");
+  const result = await publishAdminPreparedWebUiTranslations(publishRequest(refreshed, "ar"), publishDeps);
+  assert.equal(result.publishedKeyCount, 1);
+  assert.deepEqual(epochsAtPersist, [7]);
+  assert.equal((await overview()).reviewBatches?.find(({ id }) => id === batchId)?.state, "completed");
+});
+
 it("records approval separately, then inserts, confirms, and replaces only the approved leaves", async () => {
   const unchanged = "ادخل إلى مساحة عمل {siteName}.";
   const entries = [

@@ -135,6 +135,7 @@ export type {
 } from "./language-localization-readiness.js";
 export type {
   LocalizationCatalogCounts,
+  LocalizationCatalogWriteAvailability,
   LocalizationCoverageRow,
   LocalizationGeminiPreparation,
   LocalizationGeminiPricingPolicy,

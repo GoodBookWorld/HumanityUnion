@@ -366,6 +366,41 @@ describe("Localization Center local rendering", () => {
     assert.doesNotMatch(html, /Last activation snapshot/);
   });
 
+  it("shows catalog gaps, ownership, activation, and CT/PLP as separate signals", () => {
+    const available: LocalizationLanguagePlan = {
+      ...language,
+      catalog: {
+        ...language.catalog,
+        preparedPublication: prepared,
+        writeAvailability: { mode: "guarded", state: "available" },
+      },
+      activation: { ...language.activation, status: "waiting_for_data" },
+    };
+    const owned: LocalizationLanguagePlan = {
+      ...available,
+      languageId: "lang-fr",
+      locale: "fr",
+      englishName: "French",
+      catalog: {
+        ...available.catalog,
+        counts: { ...available.catalog.counts!, missing: 0, invalid: 0 },
+        writeAvailability: { mode: "guarded", state: "activation_owned" },
+      },
+      activation: { ...available.activation, status: "completed" },
+    };
+    const html = renderToStaticMarkup(createElement(LocalizationCenterReport, {
+      plan: { ...plan, languages: [available, owned] },
+      onCheckContent: () => {},
+      onPublishPrepared: () => {},
+    }));
+    assert.match(html, /UI catalog: coverage gaps · Catalog writes: .*available.*Activation: .*waiting for data/);
+    assert.match(html, /UI catalog: source review needed · Catalog writes: .*owned by activation.*Activation: .*completed/);
+    assert.match(html, /Content Translation \/ Published Localized Presentation/);
+    assert.match(html, /<details[^>]*><summary>Language details and diagnostics/);
+    assert.match(html, /<button[^>]*>Publish prepared translations for Arabic/);
+    assert.doesNotMatch(html, /<button[^>]*>Publish prepared translations for French/);
+  });
+
   it("shows collapsed evidence and requires an explicit attestation for the whole eligible group", () => {
     const batch: LocalizationTranslationReviewBatch = {
       id: "ui-review",

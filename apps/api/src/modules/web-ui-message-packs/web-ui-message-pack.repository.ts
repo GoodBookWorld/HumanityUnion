@@ -13,12 +13,14 @@ import {
   normalizeLanguageRegistryLocaleKey,
 } from "@hu/types";
 
-import type { Document } from "mongodb";
+import type { ClientSession, Document } from "mongodb";
 
 import { MONGO_COLLECTIONS } from "../../infrastructure/mongodb/mongo-collections.js";
 import { isMongoConfigured } from "../../infrastructure/mongodb/mongo-config.js";
 import { connectMongoClient } from "../../infrastructure/mongodb/mongo-connection.js";
 import { getMongoCollection } from "../../infrastructure/mongodb/mongo-database.js";
+import { record } from "../administration/audit.service.js";
+import { getWebUiCatalogWriteMode, withWebUiCatalogWriteAuthority } from "./web-ui-catalog-write-guard.js";
 import {
   WebUiMessagePackNotFoundError,
   WebUiMessagePackPersistenceError,
@@ -30,7 +32,6 @@ import {
   getWebUiMessagePackByLocaleMemory,
   listWebUiMessagePackMemory,
   resetWebUiMessagePackMemoryForTests,
-  upsertWebUiMessagePackMemory,
 } from "./web-ui-message-pack.memory.store.js";
 import {
   fromWebUiMessagePackMongoDocument,
@@ -488,63 +489,25 @@ function isMongoDuplicateKeyError(error: unknown): boolean {
 }
 
 /**
- * Unconditional internal upsert; not exposed through Admin HTTP.
- * Production activation and packaged adoption use compare-and-set instead.
+ * Internal convenience writer; observe once, then use the same guarded CAS as
+ * all other writers. Never retarget a concurrent new revision.
  */
 export async function upsertWebUiMessagePack(
   input: WebUiMessagePackUpsertInput,
 ): Promise<WebUiMessagePackRecord> {
-  const locale = input.locale.trim();
-  const localeKey = normalizeLanguageRegistryLocaleKey(locale);
-  if (!localeKey) {
-    throw new WebUiMessagePackValidationError("locale is required.");
+  const existing = await getWebUiMessagePackByLocale(input.locale);
+  return compareAndSetWebUiMessagePack({
+    ...input,
+    expectedRevision: existing?.revision ?? null,
+    expectedSourceFingerprintsByPath: existing?.sourceFingerprintsByPath ?? null,
+  });
+}
+
+function assertCatalogWriteMode(): void {
+  const mode = getWebUiCatalogWriteMode();
+  if (mode === "frozen" || (mode === "guarded" && shouldUseMemoryAdapter())) {
+    throw new WebUiMessagePackRevisionConflictError("WEB_UI catalog writes are paused or durable ownership is unavailable.");
   }
-
-  const status = input.status ?? "published";
-  if (!isWebUiMessagePackStatus(status)) {
-    throw new WebUiMessagePackValidationError("status must be draft or published.");
-  }
-
-  assertWebUiMessageTreeForUpsert(input.messages);
-
-  const now = new Date().toISOString();
-  const existing = await getWebUiMessagePackByLocale(locale);
-  const record: WebUiMessagePackRecord = {
-    packId: existing?.packId ?? packIdForLocale(locale),
-    locale: existing?.locale ?? locale,
-    revision: (existing?.revision ?? 0) + 1,
-    status,
-    messages: input.messages,
-    createdAt: existing?.createdAt ?? now,
-    updatedAt: now,
-    updatedByParticipantId: input.updatedByParticipantId ?? null,
-    sourceNote: input.sourceNote ?? null,
-    sourceFingerprintsByPath:
-      input.sourceFingerprintsByPath === undefined
-        ? existing?.sourceFingerprintsByPath ?? null
-        : input.sourceFingerprintsByPath,
-    ...(existing?.appliedTranslationReviewKeys && {
-      appliedTranslationReviewKeys: existing.appliedTranslationReviewKeys,
-    }),
-  };
-
-  if (shouldUseMemoryAdapter()) {
-    upsertWebUiMessagePackMemory(record, localeKey);
-    invalidatePublishedWebUiRuntimeCache(localeKey);
-    return record;
-  }
-
-  await ensureMongoReady();
-  const document = toWebUiMessagePackMongoDocument(record, localeKey);
-  // Only the selected compare-and-set path may insert an execution marker.
-  delete document.appliedTranslationReviewKeys;
-  await collection().updateOne(
-    { localeKey },
-    { $set: document },
-    { upsert: true },
-  );
-  invalidatePublishedWebUiRuntimeCache(localeKey);
-  return record;
 }
 
 export type CompareAndSetWebUiMessagePackInput = {
@@ -572,7 +535,21 @@ export type CompareAndSetWebUiMessagePackInput = {
   readonly allowedChangedPaths?: readonly string[];
   /** Private operation receipts, inserted atomically with a selected update. */
   readonly recordTranslationReviewKeys?: readonly string[];
+  /** Set only after the administration service authorizes the actor. */
+  readonly auditAdministrativeWrite?: true;
 };
+
+async function auditGuardedWrite(input: CompareAndSetWebUiMessagePackInput, session?: ClientSession) {
+  if (!session || !input.auditAdministrativeWrite) return;
+  await record({
+    actorParticipantId: input.updatedByParticipantId ?? "",
+    action: "localization.web_ui_catalog.write",
+    targetType: "web_ui_catalog",
+    targetId: normalizeLanguageRegistryLocaleKey(input.locale),
+    beforeSummary: `revision=${input.expectedRevision ?? "none"}`,
+    afterSummary: `revision=${(input.expectedRevision ?? 0) + 1}; status=${input.status ?? "published"}; reviewedOperations=${input.recordTranslationReviewKeys?.length ?? 0}`,
+  }, session);
+}
 
 function expectedWebUiSourceFingerprintsFilter(
   expected: Readonly<Record<string, string>> | null | undefined,
@@ -609,6 +586,7 @@ function expectedWebUiSourceFingerprintsFilter(
 export async function compareAndSetWebUiMessagePack(
   input: CompareAndSetWebUiMessagePackInput,
 ): Promise<WebUiMessagePackRecord> {
+  assertCatalogWriteMode();
   const locale = input.locale.trim();
   const localeKey = normalizeLanguageRegistryLocaleKey(locale);
   if (!localeKey) {
@@ -633,6 +611,10 @@ export async function compareAndSetWebUiMessagePack(
     throw new WebUiMessagePackValidationError(
       "A create-only WEB_UI write cannot expect an existing source fingerprint map.",
     );
+  }
+  if (getWebUiCatalogWriteMode() === "guarded" && input.expectedRevision !== null &&
+      input.sourceFingerprintsByPath !== undefined && input.expectedSourceFingerprintsByPath === undefined) {
+    throw new WebUiMessagePackValidationError("A WEB_UI fingerprint update must compare the observed fingerprint map.");
   }
 
   const now = new Date().toISOString();
@@ -738,7 +720,11 @@ export async function compareAndSetWebUiMessagePack(
 
     await ensureMongoReady();
     try {
-      await collection().insertOne(toWebUiMessagePackMongoDocument(record, localeKey));
+      await withWebUiCatalogWriteAuthority(locale, async session => {
+        const inserted = await collection().insertOne(toWebUiMessagePackMongoDocument(record, localeKey), { session });
+        await auditGuardedWrite(input, session);
+        return inserted;
+      });
     } catch (error) {
       if (isMongoDuplicateKeyError(error)) {
         throw new WebUiMessagePackRevisionConflictError(conflictMessage);
@@ -802,23 +788,24 @@ export async function compareAndSetWebUiMessagePack(
     setFields.sourceFingerprintsByPath = input.sourceFingerprintsByPath;
   }
 
-  const doc = await collection().findOneAndUpdate(
-    {
-      localeKey,
-      revision: expectedRevision,
-      ...expectedWebUiSourceFingerprintsFilter(input.expectedSourceFingerprintsByPath),
-      ...(reviewKeys.length > 0 && { appliedTranslationReviewKeys: { $nin: [...reviewKeys] } }),
-    },
-    {
-      $set: setFields,
-      ...(reviewKeys.length > 0 && { $addToSet: { appliedTranslationReviewKeys: { $each: [...reviewKeys] } } }),
-    },
-    { returnDocument: "after" },
-  );
-
-  if (!doc) {
-    throw new WebUiMessagePackRevisionConflictError(conflictMessage);
-  }
+  const doc = await withWebUiCatalogWriteAuthority(locale, async session => {
+    const updated = await collection().findOneAndUpdate(
+      {
+        localeKey,
+        revision: expectedRevision,
+        ...expectedWebUiSourceFingerprintsFilter(input.expectedSourceFingerprintsByPath),
+        ...(reviewKeys.length > 0 && { appliedTranslationReviewKeys: { $nin: [...reviewKeys] } }),
+      },
+      {
+        $set: setFields,
+        ...(reviewKeys.length > 0 && { $addToSet: { appliedTranslationReviewKeys: { $each: [...reviewKeys] } } }),
+      },
+      { returnDocument: "after", session },
+    );
+    if (!updated) throw new WebUiMessagePackRevisionConflictError(conflictMessage);
+    await auditGuardedWrite(input, session);
+    return updated;
+  });
 
   invalidatePublishedWebUiRuntimeCache(localeKey);
   return fromWebUiMessagePackMongoDocument(doc);
@@ -836,6 +823,10 @@ export async function writePublishedWebUiSourceFingerprints(input: {
   /** Pass the pack the stamp was derived from; omitted callers observe the pack here. */
   readonly expected?: Pick<WebUiMessagePackRecord, "revision" | "sourceFingerprintsByPath">;
 }): Promise<WebUiMessagePackRecord | null> {
+  assertCatalogWriteMode();
+  if (getWebUiCatalogWriteMode() === "guarded" && input.expected === undefined) {
+    throw new WebUiMessagePackValidationError("A WEB_UI stamp must use the pack it was derived from.");
+  }
   const expected = input.expected ?? (await getPublishedWebUiMessagePackByLocale(input.locale));
   if (!expected) {
     return null;
@@ -861,17 +852,26 @@ export async function writePublishedWebUiSourceFingerprints(input: {
     return ok ? next : null;
   }
   await ensureMongoReady();
-  const doc = await collection().findOneAndUpdate(
-    {
-      localeKey,
-      status: "published",
-      revision: expected.revision,
-      ...expectedWebUiSourceFingerprintsFilter(expectedSourceFingerprintsByPath),
-    },
-    { $set: setFields },
-    { returnDocument: "after" },
-  );
-  return doc ? fromWebUiMessagePackMongoDocument(doc) : null;
+  try {
+    const doc = await withWebUiCatalogWriteAuthority(input.locale, async session => {
+      const updated = await collection().findOneAndUpdate(
+        {
+          localeKey,
+          status: "published",
+          revision: expected.revision,
+          ...expectedWebUiSourceFingerprintsFilter(expectedSourceFingerprintsByPath),
+        },
+        { $set: setFields },
+        { returnDocument: "after", session },
+      );
+      if (!updated) throw new WebUiMessagePackRevisionConflictError("WEB_UI fingerprints changed.");
+      return updated;
+    });
+    return fromWebUiMessagePackMongoDocument(doc);
+  } catch (e) {
+    if (e instanceof WebUiMessagePackRevisionConflictError) return null;
+    throw e;
+  }
 }
 
 export async function requireWebUiMessagePackByLocale(

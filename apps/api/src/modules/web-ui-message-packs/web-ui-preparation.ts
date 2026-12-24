@@ -39,6 +39,8 @@ const conflict = () => new WebUiMessagePackRevisionConflictError(
 export type WebUiPreparationScope = {
   readonly catalogIdentity: string;
   readonly batches: readonly WebUiPreparationBatch[];
+  /** Observed authorization snapshot; not part of the durable preparation ledger. */
+  readonly catalogWriteEpochs?: ReadonlyMap<string, number>;
 };
 
 export type WebUiPreparationDependencies = {
@@ -147,9 +149,13 @@ function offered(scope: WebUiPreparationScope, ledger: WebUiPreparationLedger, p
   const maxCostMicros = estimated ? MAX_COST_MICROS : modeledMaxCostMicros;
   const maxCountRequests = maxAttempts * policy.countRequestsPerAttempt;
   const expiresAt = Math.min(policy.priceExpiresAt, (Math.floor(now / APPROVAL_WINDOW_MS) + 1) * APPROVAL_WINDOW_MS);
+  const { catalogWriteEpochs } = scope;
   const token = translationReviewDigest([
     WEB_UI_PREPARATION_VALIDATION_VERSION, ledger.revision, scope.catalogIdentity,
     batches, policyTuple(policy), maxAttempts, maxCostMicros, expiresAt,
+    ...(catalogWriteEpochs ? [
+      ["catalog-write-epochs-v1", batches.map(({ locale }) => [locale, catalogWriteEpochs.get(locale)])],
+    ] : []),
   ]);
   const offer = {
     token,
@@ -280,6 +286,7 @@ export async function executeWebUiPreparation(input: {
   try {
     for (const batch of batches) {
       let batchAttempts = 0;
+      const approvedWriteEpoch = scope.catalogWriteEpochs?.get(batch.locale);
       const byPath = new Map(batch.items.map((row) => [row.path, row]));
       const result = await translateWebUiProviderBatch({
         locale: batch.locale,
@@ -292,6 +299,7 @@ export async function executeWebUiPreparation(input: {
             const currentBatch = currentScope?.batches.find(({ locale }) => locale === batch.locale);
             const currentItems = new Set(currentBatch?.items.map((item) => JSON.stringify(item)));
             if (currentScope?.catalogIdentity !== run.catalogIdentity ||
+                currentScope.catalogWriteEpochs?.get(batch.locale) !== approvedWriteEpoch ||
                 currentBatch?.context !== batch.context ||
                 currentBatch.glossaryVersion !== batch.glossaryVersion ||
                 batch.items.some((item) => !currentItems.has(JSON.stringify(item)))) throw conflict();

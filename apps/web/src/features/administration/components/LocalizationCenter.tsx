@@ -40,6 +40,27 @@ const publicationLabel = {
   unavailable: "Publication status unavailable",
 };
 
+function catalogReadinessLabel({ publication, counts }: LocalizationLanguagePlan["catalog"]) {
+  if (publication === "missing") return "not published";
+  if (counts == null) return "not verified";
+  if (publication === "canonical_source") return "canonical English";
+  if (counts.missing + counts.invalid > 0) return "coverage gaps";
+  if (counts.stale + counts.unverified > 0) return "source review needed";
+  return "current in checked scope";
+}
+
+function catalogOwnershipLabel(writes: LocalizationLanguagePlan["catalog"]["writeAvailability"]) {
+  switch (writes?.state) {
+    case "available": return writes.mode === "legacy" ? "legacy gate open" : "available";
+    case "activation_owned": return "owned by activation";
+    case "activation_blocked": return "blocked by legacy activation gate";
+    case "unknown": return "unknown";
+    case "frozen": return "frozen";
+    case "not_applicable": return "not applicable";
+    default: return "not reported";
+  }
+}
+
 const contentLabel = {
   not_checked: "Not checked",
   disabled: "Disabled for this language",
@@ -439,7 +460,9 @@ function ContentSummary({ language }: { readonly language: LocalizationLanguageP
         Last recorded activation: {activation.status.replaceAll("_", " ")}
         {activation.updatedAt ? ` · ${localDate(activation.updatedAt)}` : ""}
       </p>
-      <p className="hu-caption">Content localization: {contentLabel[content.status]}.</p>
+      <p className="hu-caption">
+        Content Translation / Published Localized Presentation: {contentLabel[content.status]}.
+      </p>
       {last && content.status !== "measured" && content.status !== "partial" ? (
         <p className="hu-caption">
           Last activation snapshot, not current queue totals: Content Translation {last.ct.pending}{" "}
@@ -549,15 +572,16 @@ export function LocalizationCenterReport({
             <details key={languageId} className="localization-center__language">
               <summary>
                 <strong>{language.englishName}</strong> (<bdi>{language.locale}</bdi>) ·{" "}
-                {healthLabel[language.health]}
-                {count && catalog.publication !== "canonical_source" ? (
-                  <span className="hu-caption">
-                    {" "}
-                    · {count.missing} missing, {count.stale} stale, {count.unverified} unverified ·
-                    Unverified packaged candidates: {count.packagedCandidates}
-                  </span>
-                ) : null}
+                UI catalog: {catalogReadinessLabel(catalog)} · Catalog writes:{" "}
+                {catalogOwnershipLabel(catalog.writeAvailability)} · Activation:{" "}
+                {detail.activation.status.replaceAll("_", " ")}
               </summary>
+              {count && catalog.publication !== "canonical_source" ? (
+                <p className="hu-caption">
+                  {count.missing} missing, {count.stale} stale, {count.unverified} unverified ·
+                  Unverified packaged candidates: {count.packagedCandidates}
+                </p>
+              ) : null}
               <p className="hu-caption">
                 {publicationLabel[catalog.publication]}
                 {catalog.publishedRevision != null
@@ -621,7 +645,7 @@ export function LocalizationCenterReport({
                   ))}
                 </ul>
               ) : null}
-              <h3 className="hu-caption">Content localization and language activation</h3>
+              <h3 className="hu-caption">Activation and CT/PLP diagnostics</h3>
               <ContentSummary language={detail} />
               {!["disabled", "frozen", "not_applicable"].includes(detail.content.status) ? (
                 <button
@@ -959,7 +983,7 @@ export function LocalizationCenter() {
       {run ? <LocalizationRunReport run={run} /> : null}
       {summary ? (
         <>
-          <h3 className="hu-caption">Content localization and language activation</h3>
+          <h3 className="hu-caption">Language activation and CT/PLP</h3>
           <p className="hu-caption">
             {summary.contentAttention > 0
               ? `${summary.contentAttention} languages have content notices. `
@@ -967,7 +991,8 @@ export function LocalizationCenter() {
             {summary.activationAttention > 0
               ? `${summary.activationAttention} languages have activation notices. `
               : ""}
-            These aren’t changed by synchronization. See language details below.
+            UI synchronization doesn’t change language activation, Content Translation, or
+            Published Localized Presentation. See language details below.
           </p>
         </>
       ) : null}

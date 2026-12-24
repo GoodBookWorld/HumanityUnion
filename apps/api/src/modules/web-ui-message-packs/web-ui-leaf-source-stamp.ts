@@ -13,6 +13,11 @@ import {
 } from "./web-ui-draft-builder.js";
 import { readWebUiPackSourceHash } from "./web-ui-leaf-reuse.js";
 import {
+  getWebUiCatalogWriteMode,
+  inspectWebUiCatalogWriteAvailability,
+  runWithExpectedWebUiCatalogEpoch,
+} from "./web-ui-catalog-write-guard.js";
+import {
   getPublishedWebUiMessagePackByLocale,
   writePublishedWebUiSourceFingerprints,
 } from "./web-ui-message-pack.repository.js";
@@ -23,6 +28,7 @@ export type WebUiLeafSourceStampReason =
   | "no_published_pack"
   | "hash_mismatch"
   | "hash_absent"
+  | "review_required"
   | "conflict";
 
 export type WebUiLeafSourceStampResult = {
@@ -46,6 +52,11 @@ export async function stampWebUiLeafSourceFingerprintsIfCatalogUnchanged(
   locale: string,
   now: () => string = () => new Date().toISOString(),
 ): Promise<WebUiLeafSourceStampResult> {
+  const mode = getWebUiCatalogWriteMode();
+  const ownership = mode === "guarded" ? await inspectWebUiCatalogWriteAvailability(locale) : null;
+  if (mode === "frozen" || (ownership && ownership.state !== "available")) {
+    return { wrote: false, reason: "conflict" };
+  }
   const published = await getPublishedWebUiMessagePackByLocale(locale);
   if (!published) {
     return { wrote: false, reason: "no_published_pack" };
@@ -63,11 +74,19 @@ export async function stampWebUiLeafSourceFingerprintsIfCatalogUnchanged(
   if (requiredFingerprintsMatch(published.sourceFingerprintsByPath, desired)) {
     return { wrote: false, reason: "already_current" };
   }
-  const updated = await writePublishedWebUiSourceFingerprints({
+  const stamp = () => writePublishedWebUiSourceFingerprints({
     locale: published.locale,
     expected: published,
-    sourceFingerprintsByPath: desired,
+    sourceFingerprintsByPath: mode === "guarded"
+      ? { ...desired, ...published.sourceFingerprintsByPath }
+      : desired,
     updatedAt: now(),
   });
+  if (mode === "guarded" && Object.keys(desired).every(key => published.sourceFingerprintsByPath?.[key] != null)) {
+    return { wrote: false, reason: "review_required" };
+  }
+  const updated = ownership?.state === "available"
+    ? await runWithExpectedWebUiCatalogEpoch(ownership.epoch, stamp)
+    : await stamp();
   return updated ? { wrote: true, reason: "stamped" } : { wrote: false, reason: "conflict" };
 }

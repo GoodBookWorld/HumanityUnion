@@ -54,6 +54,25 @@ export function planReviewedWebUiPublication(
   input: Parameters<typeof planPreparedWebUiPublication>[0],
   context: TranslationReviewContext,
   observations: readonly ObservedTranslationReview[],
+  writeEpoch?: number,
+) {
+  const result = planUnboundPublication(input, context, observations);
+  if (writeEpoch === undefined || !result?.plan.planToken) return result;
+  // Both the legacy-evidence adapter and reviewed publication bind to the
+  // catalog epoch in guarded mode. Approval and operation receipts do not.
+  return {
+    ...result,
+    plan: {
+      ...result.plan,
+      planToken: translationReviewDigest(["web-ui-catalog-publication-epoch-v1", writeEpoch, result.plan.planToken]),
+    },
+  };
+}
+
+function planUnboundPublication(
+  input: Parameters<typeof planPreparedWebUiPublication>[0],
+  context: TranslationReviewContext,
+  observations: readonly ObservedTranslationReview[],
 ): {
   plan: LocalizationPreparedPublicationPlan;
   operations: readonly VerifiedTranslationOperation[];

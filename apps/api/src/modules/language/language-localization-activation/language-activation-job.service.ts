@@ -78,6 +78,7 @@ import {
   listJobsNeedingWebUiActivationResume,
   processWebUiActivationTick,
   tryReopenRecoverableFailedWebUiCheckpoint,
+  WEB_UI_ACTIVATION_FROZEN_DETAIL,
   webUiProgressFromCheckpoint,
   type WebUiActivationPreparationDeps,
 } from "../../web-ui-message-packs/web-ui-activation-preparation.js";
@@ -85,6 +86,8 @@ import {
   getWebUiActivationCheckpoint,
   getWebUiActivationCheckpointByJobId,
 } from "../../web-ui-message-packs/web-ui-activation-checkpoint.repository.js";
+import { getWebUiCatalogWriteMode } from "../../web-ui-message-packs/web-ui-catalog-write-guard.js";
+import { WebUiMessagePackRevisionConflictError } from "../../web-ui-message-packs/web-ui-message-pack.errors.js";
 
 type AdminActor = {
   userId: string;
@@ -574,6 +577,9 @@ export async function ensureWebUiPreparationForUnreadyLocale(input: {
   readonly locale: string;
   readonly scheduleProcess?: boolean;
 }): Promise<WebUiPreparationEnsureResult> {
+  if (getWebUiCatalogWriteMode() === "frozen") {
+    return { action: "skipped", reason: "catalog_writes_frozen", jobId: null, generation: null, locale: input.locale };
+  }
   const requestedKey = normalizeLanguageRegistryLocaleKey(input.locale);
   if (!requestedKey || requestedKey === "en") {
     return {
@@ -680,6 +686,19 @@ async function startOrResumeLanguageActivationJobCore(input: {
   const localeKey = normalizeLanguageRegistryLocaleKey(record.locale);
   const deps = processDeps();
   const evaluate = deps.evaluateReadiness ?? evaluateLanguageLocalizationReadiness;
+
+  if (getWebUiCatalogWriteMode() === "frozen") {
+    return toAdminView({
+      job: await getLatestLanguageActivationJobByLocale(locale),
+      readiness: await evaluate({
+        locale,
+        registryRecord: record,
+        plannerDeps: deps.plannerDeps,
+        skipCorpusPlan: deps.skipCorpusInReadiness === true,
+      }),
+      notes: [WEB_UI_ACTIVATION_FROZEN_DETAIL],
+    });
+  }
 
   const active = await getActiveLanguageActivationJobByLocale(localeKey);
   if (active) {
@@ -951,6 +970,9 @@ export async function processLanguageActivationJob(
     throw new LanguageActivationJobValidationError(`Activation job not found: ${jobId}`);
   }
   if (existing.status === "completed" || existing.status === "failed") {
+    return existing;
+  }
+  if (getWebUiCatalogWriteMode() === "frozen") {
     return existing;
   }
 
@@ -1643,6 +1665,12 @@ export async function processLanguageActivationJob(
 
     return job;
   } catch (error) {
+    if (getWebUiCatalogWriteMode() === "guarded" && error instanceof WebUiMessagePackRevisionConflictError) {
+      // Another worker (or an interrupted durable owner) may still own the
+      // catalog. Keep its parent intact; schedulers must not turn a due
+      // cooldown on a refused claim into an immediate retry loop.
+      throw error;
+    }
     const message = error instanceof Error ? error.message : "Activation failed.";
     job = {
       ...job,
@@ -1781,6 +1809,7 @@ const ownerDelayedTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const ownerDelayedNextAttemptAt = new Map<string, string>();
 
 export function scheduleLanguageActivationJobProcess(jobId: string): void {
+  if (getWebUiCatalogWriteMode() === "frozen") return;
   if (scheduled.has(jobId)) {
     return;
   }
@@ -1788,7 +1817,7 @@ export function scheduleLanguageActivationJobProcess(jobId: string): void {
   queueMicrotask(() => {
     void processLanguageActivationJob(jobId, { reconcileResiduals: true })
       .catch(() => {
-        /* persisted as failed inside process */
+        /* Process persists failures except refused ownership claims. */
       })
       .finally(() => {
         scheduled.delete(jobId);
@@ -1805,6 +1834,7 @@ export function scheduleLanguageActivationJobProcessAt(
   nextAttemptAt: string,
   options?: { readonly notBefore?: boolean },
 ): void {
+  if (getWebUiCatalogWriteMode() === "frozen") return;
   const dueMs = Date.parse(nextAttemptAt);
   if (!Number.isFinite(dueMs)) {
     scheduleLanguageActivationJobProcess(jobId);
@@ -1842,6 +1872,7 @@ export function scheduleLanguageActivationJobProcessAt(
  * flight is remembered and run after the lock is released, not dropped.
  */
 export function scheduleWebUiActivationTick(jobId: string): void {
+  if (getWebUiCatalogWriteMode() === "frozen") return;
   if (scheduledWebUi.has(jobId)) {
     webUiFollowUpRequested.add(jobId);
     return;
@@ -1890,6 +1921,7 @@ export function scheduleWebUiActivationTickAt(
   nextAttemptAt: string,
   options?: { readonly notBefore?: boolean },
 ): void {
+  if (getWebUiCatalogWriteMode() === "frozen") return;
   const dueMs = Date.parse(nextAttemptAt);
   if (!Number.isFinite(dueMs)) {
     scheduleWebUiActivationTick(jobId);
@@ -1945,10 +1977,15 @@ export function getWebUiActivationSchedulerSnapshotForTests(jobId: string): {
 export async function resumeIncompleteWebUiActivationJobsOnBoot(): Promise<{
   readonly scheduled: number;
 }> {
+  const mode = getWebUiCatalogWriteMode();
+  if (mode === "frozen") return { scheduled: 0 };
   const checkpoints = await listJobsNeedingWebUiActivationResume();
   const resumedJobIds = new Set<string>();
   let count = 0;
   for (const checkpoint of checkpoints) {
+    // Cutover cannot prove what a legacy batch was prepared against. Keep its
+    // checkpoint and parent intact; an API restart is not recovery approval.
+    if (mode === "guarded" && !checkpoint.catalogWriteBasis) continue;
     const job = await getLanguageActivationJobById(checkpoint.jobId);
     if (!job) {
       continue;
@@ -1978,6 +2015,10 @@ export async function resumeIncompleteWebUiActivationJobsOnBoot(): Promise<{
     const recovered = await tryReopenRecoverableFailedWebUiCheckpoint({
       jobId: job.jobId,
       deps: processDeps().webUiPreparationDeps,
+    }).catch((error: unknown) => {
+      // Historical failed jobs and interrupted claims need not own the locale.
+      if (mode === "guarded" && error instanceof WebUiMessagePackRevisionConflictError) return null;
+      throw error;
     });
     if (!recovered) {
       continue;
@@ -2021,6 +2062,17 @@ export async function resumeIncompleteWebUiActivationJobsOnBoot(): Promise<{
       continue;
     }
     const webUi = job.domains.webUi;
+    if (mode === "guarded" && webUi.checkpointId) {
+      const checkpoint = await getWebUiActivationCheckpoint(webUi.checkpointId);
+      if (!checkpoint?.catalogWriteBasis) continue;
+      if (!webUi.dataReady && checkpoint.phase === "ready") {
+        // The child reached Ready before the parent's latest projection saved.
+        // The tick verifies the publication receipt; it does not replay batches.
+        scheduleWebUiActivationTick(job.jobId);
+        count += 1;
+        continue;
+      }
+    }
     if (
       webUi.dataReady ||
       webUi.status === "ready" ||
