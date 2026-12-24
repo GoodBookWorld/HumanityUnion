@@ -286,6 +286,52 @@ export class GeminiTranslationProvider implements TranslationProvider {
     return this.sendGenerateContent(body, true);
   }
 
+  /** Count the immutable generation body as a GenerateContentRequest, not just its contents. */
+  async countPreparedRequest(body: string): Promise<number> {
+    assertGeminiTranslationConfigured(this.config);
+    const request = `{"generateContentRequest":${body}}`;
+    const signal = AbortSignal.timeout(Math.min(this.config.timeoutMs, 5_000));
+    const response = await this.post("countTokens", request, signal, true);
+    if (!response.ok) throw classifyGeminiHttpFailure(response.status, {});
+    let count: unknown;
+    try {
+      count = (await response.json())?.totalTokens;
+    } catch {
+      if (signal.aborted) throw new TranslationProviderError("timeout", "Gemini token counting timed out");
+    }
+    if (typeof count !== "number" || !Number.isSafeInteger(count) || count <= 0) {
+      throw new TranslationProviderError("malformed_response", "Gemini did not return a valid token count");
+    }
+    return count;
+  }
+
+  private async post(
+    method: "generateContent" | "countTokens", body: string, signal: AbortSignal, bounded: boolean,
+  ): Promise<Response> {
+    const model = encodeURIComponent(this.config.geminiModel);
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:${method}`;
+    try {
+      return await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": this.config.geminiApiKey!,
+        },
+        body,
+        signal,
+        ...(bounded ? { redirect: "error" as const } : {}),
+      });
+    } catch (error) {
+      if (signal.aborted || (error instanceof Error && error.name === "AbortError")) {
+        throw new TranslationProviderError("timeout", "Gemini request timed out");
+      }
+      throw new TranslationProviderError(
+        "network_failure",
+        !bounded && error instanceof Error ? error.message : "Gemini network failure",
+      );
+    }
+  }
+
   private async sendGenerateContent(serializedBody: string, bounded: boolean): Promise<{
     result: TranslationProviderResult;
     usage: GeminiTranslationUsage | null;
@@ -294,30 +340,7 @@ export class GeminiTranslationProvider implements TranslationProvider {
     const timeout = setTimeout(() => controller.abort(), this.config.timeoutMs);
 
     try {
-      const model = encodeURIComponent(this.config.geminiModel);
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-
-      let response: Response;
-      try {
-        response = await fetch(url, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": this.config.geminiApiKey!,
-          },
-          body: serializedBody,
-          signal: controller.signal,
-          ...(bounded ? { redirect: "error" as const } : {}),
-        });
-      } catch (error) {
-        if (error instanceof Error && error.name === "AbortError") {
-          throw new TranslationProviderError("timeout", "Gemini translation timed out");
-        }
-        throw new TranslationProviderError(
-          "network_failure",
-          !bounded && error instanceof Error ? error.message : "Gemini network failure",
-        );
-      }
+      const response = await this.post("generateContent", serializedBody, controller.signal, bounded);
 
       let body: GeminiGenerateContentResponse;
       try {

@@ -132,6 +132,7 @@ describe("Localization Center local rendering", () => {
         outputTokenLimit: 60,
         thinkingTokenLimit: 0,
         maxAttempts: 3,
+        maxCountRequests: 3,
         maxCostMicros: 125_001,
         estimatedCostMicros: 0,
         priceBasis: "test price basis",
@@ -143,10 +144,10 @@ describe("Localization Center local rendering", () => {
     assert.match(html, /<bdi>ar<\/bdi>: 2 strings/);
     assert.match(html, /<bdi>fr<\/bdi>: 1 string/);
     assert.match(html, /Model: <bdi>test-gemini<\/bdi>.*80 input · 60 output · 0 thinking/);
-    assert.match(html, /Maximum attempts: 3. Spending limit: \$0\.125001 USD. Estimated cost: \$0\.00 USD/);
+    assert.match(html, /Maximum generation attempts: 3. Up to 3 unbilled token counts before generation. Spending limit: \$0\.125001 USD. Estimated cost: \$0\.00 USD/);
     assert.match(html, /Pricing basis: <bdi>test price basis<\/bdi>/);
     assert.match(html, /<time dateTime="2026-03-01T10:30:00Z">/i);
-    assert.match(html, /I consent to send the English source UI text for all listed locale batches to Gemini/);
+    assert.match(html, /I consent to send the English source UI text for all listed locale batches to Gemini for token counting and generation/);
     assert.match(html, /Preparation does not approve or publish anything/);
     assert.equal(html.match(/type="checkbox"/g)?.length, 1);
     assert.match(html, /<button[^>]*hu-button--secondary[^>]*disabled=""[^>]*>Prepare with Gemini/);
@@ -157,12 +158,13 @@ describe("Localization Center local rendering", () => {
     const result = {
       completed: 1,
       attempts: 2,
+      countRequestsReserved: 3,
       reservedMicros: 120_000,
       reportedUsage: null,
       actualCostMicros: null,
     };
     const uncertain = renderGeminiPreparation({ status: "uncertain", result });
-    assert.match(uncertain, /UI strings prepared: 1. Attempts recorded: 2. Budget reserved: \$0\.12 USD/);
+    assert.match(uncertain, /UI strings prepared: 1. Generation attempts reserved: 2. Token counts reserved: 3. Budget reserved: \$0\.12 USD/);
     assert.match(uncertain, /Actual cost: unknown. Provider-reported token usage: unknown/);
     const complete = renderGeminiPreparation({
       status: "complete",

@@ -166,6 +166,7 @@ export interface LocalizationGeminiPreparation {
     readonly outputTokenLimit: number;
     readonly thinkingTokenLimit: number;
     readonly maxAttempts: number;
+    readonly maxCountRequests?: number;
     readonly maxCostMicros: number;
     readonly estimatedCostMicros: number | null;
     readonly priceBasis: string;
@@ -174,6 +175,7 @@ export interface LocalizationGeminiPreparation {
   readonly result?: {
     readonly completed: number;
     readonly attempts: number;
+    readonly countRequestsReserved?: number;
     readonly reservedMicros: number;
     readonly reportedUsage: { inputTokens: number; outputTokens: number; thinkingTokens: number } | null;
     readonly actualCostMicros: number | null;

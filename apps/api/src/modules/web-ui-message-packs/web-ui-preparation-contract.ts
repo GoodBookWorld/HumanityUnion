@@ -30,8 +30,13 @@ export type WebUiPreparationAttempt = {
   readonly items: readonly string[];
   readonly reservedAt: number;
   readonly reservedMicros: number;
-  readonly status: "reserved" | "responded" | "uncertain";
+  readonly status: "counting" | "counted" | "reserved" | "responded" | "uncertain";
   readonly usage: WebUiPreparationUsage | null;
+  readonly requestDigest?: string;
+  readonly count?: {
+    readonly countedTokens: number;
+    readonly uncountedTokenUpperBound: number;
+  } | null; // absent: no count needed; null: count reserved, no result yet
 };
 
 export type WebUiPreparationRun = {
@@ -43,6 +48,9 @@ export type WebUiPreparationRun = {
   readonly catalogIdentity: string;
   readonly model: string;
   readonly priceBasis: string;
+  readonly priceExpiresAt?: number;
+  readonly inputAccountingVersion?: string;
+  readonly maxCountRequests?: number;
   readonly inputTokenLimit: number;
   readonly outputTokenLimit: number;
   readonly thinkingTokenLimit: number;

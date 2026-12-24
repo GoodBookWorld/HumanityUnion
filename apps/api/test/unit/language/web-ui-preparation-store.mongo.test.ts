@@ -21,7 +21,7 @@ const EMPTY: Omit<WebUiPreparationLedger, "revision"> = {
   outputs: [],
 };
 
-test("the Mongo ledger admits one CAS winner and persists it across reconnect", {
+test("the Mongo ledger admits one count reservation and preserves count evidence on generation reservation", {
   skip: getLockedMongoConfigForTests() !== null,
 }, async () => {
   await assert.rejects(readWebUiPreparationLedger(), /not connected/);
@@ -49,8 +49,11 @@ test("the Mongo ledger admits one CAS winner and persists it across reconnect", 
         id: `test-run-${i}`, approvedBy: "test-admin", approvedAt: 1, expiresAt: 100, leaseUntil: 20,
         catalogIdentity: "test-catalog", model: "test-model", priceBasis: "test-price",
         inputTokenLimit: 100, outputTokenLimit: 100, thinkingTokenLimit: 0, validationVersion: 1,
-        maxAttempts: 1, maxCostMicros: 10, estimatedCostMicros: null, batches: [],
-        attempts: [{ items: ["key"], reservedAt: 2, reservedMicros: 10, status: "reserved", usage: null }],
+        maxAttempts: 1, maxCountRequests: 1, maxCostMicros: 10, estimatedCostMicros: null, batches: [],
+        attempts: [{
+          items: ["key"], reservedAt: 2, reservedMicros: 10,
+          requestDigest: `request-${i}`, status: "counting", count: null, usage: null,
+        }],
         status: "running",
       },
       outputs: [{
@@ -64,12 +67,26 @@ test("the Mongo ledger admits one CAS winner and persists it across reconnect", 
     assert.deepEqual([...winners].sort(), [false, true]);
     assert.equal(await compareAndSetWebUiPreparationLedger(1, EMPTY), false);
     assert.equal(await collection.countDocuments(), 1);
+    const winner = candidates[winners.indexOf(true)]!;
+    const reserved: Omit<WebUiPreparationLedger, "revision"> = {
+      ...winner,
+      active: {
+        ...winner.active!,
+        attempts: [{
+          ...winner.active!.attempts[0]!,
+          status: "reserved",
+          count: { countedTokens: 85, uncountedTokenUpperBound: 15 },
+        }],
+      },
+    };
+    assert.equal(await compareAndSetWebUiPreparationLedger(2, reserved), true);
+    assert.equal(await compareAndSetWebUiPreparationLedger(2, winner), false);
     await disconnectMongoClient();
     await assert.rejects(readWebUiPreparationLedger(), /not connected/);
     await connectMongoClient();
     assert.deepEqual(await readWebUiPreparationLedger(), {
-      revision: 2,
-      ...candidates[winners.indexOf(true)],
+      revision: 3,
+      ...reserved,
     });
 
     await assert.rejects(compareAndSetWebUiPreparationLedger(Number.MAX_SAFE_INTEGER, EMPTY), RangeError);

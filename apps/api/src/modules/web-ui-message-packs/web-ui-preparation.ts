@@ -60,12 +60,15 @@ export async function inspectWebUiPreparation(deps = production) {
 function policyTuple(policy: WebUiPreparationProviderPolicy) {
   return [
     policy.model, policy.inputTokenLimit, policy.outputTokenLimit, policy.thinkingTokenLimit,
-    policy.priceBasis, policy.maxAttemptCostMicros, policy.estimatedAttemptCostMicros,
+    policy.priceBasis, policy.priceExpiresAt, policy.inputAccountingVersion, policy.countRequestsPerAttempt,
+    policy.maxAttemptCostMicros, policy.estimatedAttemptCostMicros,
   ];
 }
 
 function safePolicy(policy: WebUiPreparationProviderPolicy) {
   return Boolean(policy.model.trim() && policy.priceBasis.trim()) &&
+    Boolean(policy.inputAccountingVersion.trim()) && Number.isSafeInteger(policy.priceExpiresAt) &&
+    (policy.countRequestsPerAttempt === 0 || policy.countRequestsPerAttempt === 1) &&
     [policy.inputTokenLimit, policy.outputTokenLimit, policy.maxAttemptCostMicros].every(
       (n) => Number.isSafeInteger(n) && n > 0,
     ) &&
@@ -88,7 +91,8 @@ function historicalRun(run: WebUiPreparationRun): WebUiPreparationRun {
   if (run.status !== "running") return run;
   return {
     ...run,
-    status: run.attempts.some(({ status }) => status !== "responded") ? "uncertain" : "failed",
+    status: run.attempts.some(({ status }) => status === "reserved" || status === "uncertain")
+      ? "uncertain" : "failed",
   };
 }
 
@@ -115,13 +119,14 @@ function offered(scope: WebUiPreparationScope, ledger: WebUiPreparationLedger, p
       ledger.outputs.length > WEB_UI_PREPARATION_MAX_OUTPUTS - MAX_KEYS ||
       (ledger.active?.status === "running" && !expired(ledger.active, now))) return null;
   const policy = { ...provider.policy };
-  if (!safePolicy(policy)) return null;
+  if (!safePolicy(policy) || now >= policy.priceExpiresAt) return null;
   const batches = availableBatches(scope, ledger);
   if (!batches.length) return null;
   const maxAttempts = Math.min(MAX_ATTEMPTS, batches.length * 2);
   const maxCostMicros = maxAttempts * policy.maxAttemptCostMicros;
   if (maxCostMicros > MAX_COST_MICROS) return null;
-  const expiresAt = (Math.floor(now / APPROVAL_WINDOW_MS) + 1) * APPROVAL_WINDOW_MS;
+  const maxCountRequests = maxAttempts * policy.countRequestsPerAttempt;
+  const expiresAt = Math.min(policy.priceExpiresAt, (Math.floor(now / APPROVAL_WINDOW_MS) + 1) * APPROVAL_WINDOW_MS);
   const token = translationReviewDigest([
     WEB_UI_PREPARATION_VALIDATION_VERSION, ledger.revision, scope.catalogIdentity,
     batches, policyTuple(policy), maxAttempts, maxCostMicros, expiresAt,
@@ -134,6 +139,7 @@ function offered(scope: WebUiPreparationScope, ledger: WebUiPreparationLedger, p
     outputTokenLimit: policy.outputTokenLimit,
     thinkingTokenLimit: policy.thinkingTokenLimit,
     maxAttempts,
+    ...(maxCountRequests > 0 && { maxCountRequests }),
     maxCostMicros,
     estimatedCostMicros: policy.estimatedAttemptCostMicros === null ? null :
       batches.length * policy.estimatedAttemptCostMicros,
@@ -167,7 +173,10 @@ export function reportWebUiPreparation(
     ...(current && {
       result: {
         completed: ledger?.outputs.filter(({ runId }) => runId === current.id).length ?? 0,
-        attempts: current.attempts.length,
+        attempts: current.attempts.filter(({ status }) => status !== "counting" && status !== "counted").length,
+        ...(current.maxCountRequests && {
+          countRequestsReserved: current.attempts.filter(({ count }) => count !== undefined).length,
+        }),
         reservedMicros: current.attempts.reduce((sum, attempt) => sum + attempt.reservedMicros, 0),
         reportedUsage,
         // The provider response is not a billing receipt.
@@ -201,11 +210,14 @@ export async function executeWebUiPreparation(input: {
   const approved = scope && offered(scope, ledger, provider, now);
   if (!approved || !scope || approved.offer.token !== input.token) throw conflict();
   const policy = { ...provider.policy };
+  const approvedPolicy = JSON.stringify(policyTuple(policy));
   const { offer, batches, expiresAt } = approved;
   let run: WebUiPreparationRun = {
     id: randomUUID(), approvedBy: input.approvedBy, approvedAt: now, expiresAt,
     leaseUntil: now + EXECUTION_LEASE_MS, catalogIdentity: scope.catalogIdentity,
-    model: policy.model, priceBasis: policy.priceBasis, inputTokenLimit: policy.inputTokenLimit,
+    model: policy.model, priceBasis: policy.priceBasis, priceExpiresAt: policy.priceExpiresAt,
+    inputAccountingVersion: policy.inputAccountingVersion, maxCountRequests: offer.maxCountRequests ?? 0,
+    inputTokenLimit: policy.inputTokenLimit,
     outputTokenLimit: policy.outputTokenLimit, thinkingTokenLimit: policy.thinkingTokenLimit,
     validationVersion: WEB_UI_PREPARATION_VALIDATION_VERSION,
     maxAttempts: offer.maxAttempts, maxCostMicros: offer.maxCostMicros,
@@ -224,6 +236,13 @@ export async function executeWebUiPreparation(input: {
   }
   await save(run);
 
+  function assertCurrentPolicy() {
+    const currentProvider = deps.provider();
+    if (!currentProvider || JSON.stringify(policyTuple(currentProvider.policy)) !== approvedPolicy ||
+        expired(run, deps.now())) throw conflict();
+    return currentProvider;
+  }
+
   try {
     for (const batch of batches) {
       let batchAttempts = 0;
@@ -234,37 +253,66 @@ export async function executeWebUiPreparation(input: {
         keys: batch.items.map(({ path }) => path),
         terminologyContext: batch.context,
         translator: async (request) => {
-          const currentScope = await input.readScope();
-          const currentBatch = currentScope?.batches.find(({ locale }) => locale === batch.locale);
-          const currentItems = new Set(currentBatch?.items.map((item) => JSON.stringify(item)));
-          const currentProvider = deps.provider();
-          const attemptTime = deps.now();
-          if (currentScope?.catalogIdentity !== run.catalogIdentity ||
-              currentBatch?.context !== batch.context ||
-              currentBatch.glossaryVersion !== batch.glossaryVersion ||
-              batch.items.some((item) => !currentItems.has(JSON.stringify(item))) ||
-              !currentProvider || JSON.stringify(policyTuple(currentProvider.policy)) !== JSON.stringify(policyTuple(policy)) ||
-              expired(run, attemptTime) || batchAttempts >= 2 || run.attempts.length >= run.maxAttempts ||
-              run.attempts.reduce((sum, attempt) => sum + attempt.reservedMicros, 0) +
-                policy.maxAttemptCostMicros > run.maxCostMicros) throw conflict();
+          async function checkScope() {
+            const currentScope = await input.readScope();
+            const currentBatch = currentScope?.batches.find(({ locale }) => locale === batch.locale);
+            const currentItems = new Set(currentBatch?.items.map((item) => JSON.stringify(item)));
+            if (currentScope?.catalogIdentity !== run.catalogIdentity ||
+                currentBatch?.context !== batch.context ||
+                currentBatch.glossaryVersion !== batch.glossaryVersion ||
+                batch.items.some((item) => !currentItems.has(JSON.stringify(item)))) throw conflict();
+          }
+          const reserved = () => run.attempts.reduce((sum, attempt) => sum + attempt.reservedMicros, 0);
+          await checkScope();
+          const currentProvider = assertCurrentPolicy();
+          if (batchAttempts >= 2 || run.attempts.length >= run.maxAttempts ||
+              reserved() + policy.maxAttemptCostMicros > run.maxCostMicros ||
+              (policy.countRequestsPerAttempt && run.attempts.filter(({ count }) => count !== undefined).length >=
+                (run.maxCountRequests ?? 0))) throw conflict();
           // The shared translator may ask once for omitted keys. Both calls
           // use this same reservation boundary; there is no other retry path.
           const keys: string[] = Object.keys(JSON.parse(request.text) as object);
           if (!keys.length || keys.some((key) => !byPath.has(key)) ||
               (batchAttempts === 0 && keys.length !== batch.items.length)) throw conflict();
-          await currentProvider.validateRequest?.(request);
-          if (expired(run, deps.now())) throw conflict();
+          const prepared = currentProvider.prepare(request);
+          const counted = prepared.countInput !== undefined;
+          if (Number(counted) !== policy.countRequestsPerAttempt || !prepared.digest) throw conflict();
+          assertCurrentPolicy();
           const index = run.attempts.length;
           await save({ ...run, attempts: [...run.attempts, {
             items: keys.map((key) => sourceKey(byPath.get(key)!)),
-            reservedAt: attemptTime, reservedMicros: policy.maxAttemptCostMicros,
-            status: "reserved", usage: null,
+            reservedAt: deps.now(), reservedMicros: policy.maxAttemptCostMicros,
+            status: counted ? "counting" : "reserved", usage: null, requestDigest: prepared.digest,
+            ...(counted && { count: null }),
           }] });
           batchAttempts++;
-          if (expired(run, deps.now())) throw conflict();
-          const { result: translated, usage: rawUsage } = await currentProvider.translate(request, () => {
-            if (expired(run, deps.now())) throw conflict();
-          });
+          async function beforeDispatch(status: "counting" | "reserved") {
+            await checkScope();
+            assertCurrentPolicy();
+            if (run.attempts[index]?.status !== status || run.attempts[index]?.requestDigest !== prepared.digest ||
+                reserved() > run.maxCostMicros) throw conflict();
+          }
+          if (prepared.countInput) {
+            const count = await prepared.countInput(() => beforeDispatch("counting"));
+            const { countedTokens, uncountedTokenUpperBound } = count;
+            if (!Number.isSafeInteger(countedTokens) || countedTokens <= 0 ||
+                !Number.isSafeInteger(uncountedTokenUpperBound) || uncountedTokenUpperBound < 0) throw conflict();
+            await save({
+              ...run, attempts: run.attempts.map((attempt, i) => i === index ? {
+                ...attempt, status: "counted", count,
+              } : attempt),
+            });
+            if (countedTokens > policy.inputTokenLimit - uncountedTokenUpperBound) throw conflict();
+            await checkScope();
+            assertCurrentPolicy();
+            // Record the paid dispatch right before handing off to the governor.
+            await save({
+              ...run, attempts: run.attempts.map((attempt, i) => i === index ? {
+                ...attempt, status: "reserved",
+              } : attempt),
+            });
+          }
+          const { result: translated, usage: rawUsage } = await prepared.generate(() => beforeDispatch("reserved"));
           const usage = observedUsage(rawUsage);
           await save({
             ...run,

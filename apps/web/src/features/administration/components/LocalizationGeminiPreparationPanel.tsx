@@ -55,7 +55,10 @@ function GeminiPreparationOffer({
         {" "}Thinking tokens count toward the output limit.
       </p>
       <p className="hu-caption">
-        Maximum attempts: {offer.maxAttempts}. Spending limit: {formatCost(offer.maxCostMicros)}.
+        Maximum generation attempts: {offer.maxAttempts}.
+        {Boolean(offer.maxCountRequests) &&
+          ` Up to ${offer.maxCountRequests} unbilled token counts before generation.`}
+        {" "}Spending limit: {formatCost(offer.maxCostMicros)}.
         {" "}Estimated cost: {formatCost(offer.estimatedCostMicros)}.
       </p>
       <p className="hu-caption">
@@ -71,7 +74,8 @@ function GeminiPreparationOffer({
             onChange={(event) => setConsented(event.currentTarget.checked)}
           />{" "}
           I consent to send the English source UI text for all listed locale batches to Gemini
-          and authorize provider charges within the displayed limits.
+          {offer.maxCountRequests ? " for token counting and generation" : ""}
+          {" "}and authorize provider charges within the displayed limits.
         </label>
       </p>
       <button
@@ -120,7 +124,8 @@ export function LocalizationGeminiPreparationPanel({
       </p>
       {result ? (
         <p className="hu-caption">
-          UI strings prepared: {result.completed}. Attempts recorded: {result.attempts}.
+          UI strings prepared: {result.completed}. Generation attempts reserved: {result.attempts}.
+          {result.countRequestsReserved !== undefined && ` Token counts reserved: ${result.countRequestsReserved}.`}
           {" "}Budget reserved: {formatCost(result.reservedMicros)}.
         </p>
       ) : null}

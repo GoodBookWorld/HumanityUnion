@@ -20,6 +20,7 @@ import {
   type WebUiPreparationDependencies,
   type WebUiPreparationScope,
 } from "../../../src/modules/web-ui-message-packs/web-ui-preparation.js";
+import type { WebUiPreparedProviderRequest } from "../../../src/modules/web-ui-message-packs/web-ui-preparation-provider.js";
 
 const start = Date.parse("2026-03-01T10:00:00.000Z");
 const stamp = new Date(start).toISOString();
@@ -39,6 +40,9 @@ type Provider = NonNullable<ReturnType<WebUiPreparationDependencies["provider"]>
 const policy: Provider["policy"] = {
   model: "fixture-gemini",
   priceBasis: "fixed fixture pricing",
+  priceExpiresAt: start + 24 * 60 * 60_000,
+  inputAccountingVersion: "fixture-local-bound",
+  countRequestsPerAttempt: 0,
   inputTokenLimit: 256,
   outputTokenLimit: 128,
   thinkingTokenLimit: 32,
@@ -47,10 +51,35 @@ const policy: Provider["policy"] = {
 };
 const usage = { inputTokens: 25, outputTokens: 15, thinkingTokens: 2 };
 
-function providerResult(translations: Record<string, readonly string[]>): Awaited<ReturnType<Provider["translate"]>> {
+function providerResult(translations: Record<string, readonly string[]>): Awaited<ReturnType<WebUiPreparedProviderRequest["generate"]>> {
   return {
     result: { providerId: "gemini", translatedText: JSON.stringify(translations), isPlaceholder: false },
     usage,
+  };
+}
+
+function localProvider(input: {
+  policy: Provider["policy"];
+  translate: (request: TranslationProviderRequest) => ReturnType<WebUiPreparedProviderRequest["generate"]>;
+  validateRequest?: (request: TranslationProviderRequest) => void;
+  count?: (request: TranslationProviderRequest) => ReturnType<NonNullable<WebUiPreparedProviderRequest["countInput"]>>;
+}): Provider {
+  return {
+    policy: input.policy,
+    prepare(request) {
+      input.validateRequest?.(request);
+      return {
+        digest: JSON.stringify([request.targetLanguage, request.text]),
+        ...(input.count && { countInput: async (guard: () => Promise<void>) => {
+          await guard();
+          return input.count!(request);
+        } }),
+        async generate(guard) {
+          await guard();
+          return input.translate(request);
+        },
+      };
+    },
   };
 }
 
@@ -168,6 +197,7 @@ async function offerFor(scope: WebUiPreparationScope, deps: WebUiPreparationDepe
 }
 
 test("prepares three missing keys in sequential locale batches with one recovery; wording is unsigned", { timeout: 5_000 }, async (t) => {
+  const countingPolicy = { ...policy, countRequestsPerAttempt: 1 as const };
   const responses = [
     { locale: "ar", payload: { [plural]: ["One result", " results"] }, targets: { [plural]: ["نتيجة واحدة", " نتائج"] } },
     { locale: "es", payload: { [placeholder]: ["Open "], [plain]: ["Open list"] }, targets: { [plain]: ["Abrir lista"], "navigation.manual": ["DO NOT PUBLISH"] } },
@@ -176,8 +206,15 @@ test("prepares three missing keys in sequential locale batches with one recovery
   let inFlight = 0;
   let dispatches = 0;
   const providerAssertionErrors: unknown[] = [];
-  const translate = t.mock.fn(async (request: TranslationProviderRequest, beforeDispatch?: () => void) => {
-    beforeDispatch?.();
+  const count = t.mock.fn(async (request: TranslationProviderRequest) => {
+    const current = (await deps.read())?.active?.attempts.at(-1);
+    assert.equal(current?.status, "counting");
+    assert.equal(current.count, null);
+    assert.equal(current.requestDigest, JSON.stringify([request.targetLanguage, request.text]));
+    assert.equal(current.reservedMicros, policy.maxAttemptCostMicros);
+    return { countedTokens: 25, uncountedTokenUpperBound: 2 };
+  });
+  const translate = t.mock.fn(async (request: TranslationProviderRequest) => {
     const index = dispatches++;
     ++inFlight;
     try {
@@ -187,6 +224,7 @@ test("prepares three missing keys in sequential locale batches with one recovery
       const current = await deps.read();
       assert.equal(current?.active?.attempts.at(-1)?.status, "reserved");
       assert.equal(current?.active?.attempts.at(-1)?.reservedMicros, policy.maxAttemptCostMicros);
+      assert.deepEqual(current?.active?.attempts.at(-1)?.count, { countedTokens: 25, uncountedTokenUpperBound: 2 });
       assert.equal(current?.active?.attempts.length, index + 1);
       assert.equal(request.targetLanguage, response.locale);
       assert.equal(request.sourceLanguage, "en");
@@ -205,7 +243,7 @@ test("prepares three missing keys in sequential locale batches with one recovery
       --inFlight;
     }
   });
-  const { deps } = memory({ policy, translate });
+  const { deps } = memory(localProvider({ policy: countingPolicy, translate, count }));
   const fixture = bilingualFixture(deps);
   const before = structuredClone(fixture.published);
   const initial = await fixture.inspect();
@@ -213,6 +251,7 @@ test("prepares three missing keys in sequential locale batches with one recovery
   assert.ok(offer);
   assert.deepEqual(offer.languages, [{ locale: "ar", count: 1 }, { locale: "es", count: 2 }]);
   assert.equal(offer.maxAttempts, 4);
+  assert.equal(offer.maxCountRequests, 4);
   assert.equal(offer.maxCostMicros, 40_000);
   assert.equal(offer.estimatedCostMicros, 2_000);
   assert.equal(offer.thinkingTokenLimit, policy.thinkingTokenLimit);
@@ -247,12 +286,13 @@ test("prepares three missing keys in sequential locale batches with one recovery
   assert.equal(loser?.status, "rejected");
   assert.ok(loser.reason instanceof WebUiMessagePackRevisionConflictError);
   assert.equal(translate.mock.callCount(), 3);
+  assert.equal(count.mock.callCount(), 3);
 
   const completed = await fixture.inspect();
   assert.deepEqual(completed.plan.geminiPreparation, {
     status: "complete",
     result: {
-      completed: 3, attempts: 3, reservedMicros: 30_000, actualCostMicros: null,
+      completed: 3, attempts: 3, countRequestsReserved: 3, reservedMicros: 30_000, actualCostMicros: null,
       reportedUsage: { inputTokens: 75, outputTokens: 45, thinkingTokens: 6 },
     },
   });
@@ -313,12 +353,13 @@ test("prepares three missing keys in sequential locale batches with one recovery
   assert.deepEqual(changed.scope?.batches.flatMap(({ items }) => items.map(({ source }) => source)), ["Reopen {page}"]);
   assert.deepEqual(fixture.published, before);
   assert.equal(translate.mock.callCount(), 3);
+  assert.equal(count.mock.callCount(), 3);
 });
 
 test("rejects a structurally invalid response without offering another send for that source", async (t) => {
   const translate = t.mock.fn(async (_: TranslationProviderRequest) =>
     providerResult({ [plural]: ["Only one span instead of two"] }));
-  const { deps } = memory({ policy, translate });
+  const { deps } = memory(localProvider({ policy, translate }));
   const { scope } = await bilingualFixture(deps).inspect();
   assert.ok(scope);
   const arabic = { ...scope, batches: scope.batches.filter(({ locale }) => locale === "ar") };
@@ -336,20 +377,25 @@ test("rejects a structurally invalid response without offering another send for 
 
 test("budget and approval expiry reject locally before acquiring a run or attempting transport", async (t) => {
   const translate = t.mock.fn(async () => assert.fail("Unexpected simulated provider attempt"));
-  const { deps, setNow } = memory({ policy, translate });
+  const { deps, setNow } = memory(localProvider({ policy, translate }));
   const { scope } = await bilingualFixture(deps).inspect();
   assert.ok(scope);
   const offer = await offerFor(scope, deps);
   const request = { token: offer.token, approvedBy: "test-admin", readScope: async () => scope };
   assert.equal((await offerFor(scope, {
-    ...deps, provider: () => ({ policy: { ...policy, maxAttemptCostMicros: 12_500 }, translate }),
+    ...deps, provider: () => localProvider({ policy: { ...policy, maxAttemptCostMicros: 12_500 }, translate }),
   })).maxCostMicros, 50_000);
   const overBudget: WebUiPreparationDependencies = {
-    ...deps, provider: () => ({ policy: { ...policy, maxAttemptCostMicros: 12_501 }, translate }),
+    ...deps, provider: () => localProvider({ policy: { ...policy, maxAttemptCostMicros: 12_501 }, translate }),
   };
   const { ledger, provider } = await inspectWebUiPreparation(overBudget);
   assert.equal(reportWebUiPreparation(scope, ledger, provider, deps.now())?.offer, undefined);
   await assert.rejects(() => executeWebUiPreparation(request, overBudget), WebUiMessagePackRevisionConflictError);
+  const newPricing: WebUiPreparationDependencies = {
+    ...deps, provider: () => localProvider({ policy: { ...policy, priceBasis: "new rates", maxAttemptCostMicros: 10_001 }, translate }),
+  };
+  assert.notEqual((await offerFor(scope, newPricing)).token, offer.token);
+  await assert.rejects(() => executeWebUiPreparation(request, newPricing), WebUiMessagePackRevisionConflictError);
 
   setNow(Date.parse(offer.expiresAt));
   const renewed = await offerFor(scope, deps);
@@ -358,11 +404,63 @@ test("budget and approval expiry reject locally before acquiring a run or attemp
   assert.equal(await deps.read(), null);
 
   const expiresInPreflight: WebUiPreparationDependencies = {
-    ...deps, provider: () => ({ policy, translate, validateRequest: () => setNow(Date.parse(renewed.expiresAt)) }),
+    ...deps, provider: () => localProvider({ policy, translate, validateRequest: () => setNow(Date.parse(renewed.expiresAt)) }),
   };
   assert.deepEqual(await executeWebUiPreparation({ ...request, token: renewed.token }, expiresInPreflight), { status: "failed" });
   assert.deepEqual((await deps.read())?.active?.attempts, []);
   assert.equal(translate.mock.callCount(), 0);
+});
+
+test("count evidence is durable; oversize, changed pricing or expired pricing prevents generation", async (t) => {
+  for (const reason of ["oversize", "price change", "price expiry"] as const) {
+    const countPolicy = { ...policy, countRequestsPerAttempt: 1 as const, priceExpiresAt: start + 1_000 };
+    let activePolicy = countPolicy;
+    const translate = t.mock.fn(async () => assert.fail("Unexpected generation"));
+    const count = t.mock.fn(async () => {
+      if (reason === "price change") activePolicy = { ...countPolicy, priceBasis: "new rates" };
+      if (reason === "price expiry") setNow(countPolicy.priceExpiresAt);
+      return { countedTokens: 250, uncountedTokenUpperBound: reason === "oversize" ? 7 : 6 };
+    });
+    const { deps, setNow } = memory(localProvider({ policy: countPolicy, translate, count }));
+    deps.provider = () => localProvider({ policy: activePolicy, translate, count });
+    const { scope } = await bilingualFixture(deps).inspect();
+    assert.ok(scope);
+    const single = { ...scope, batches: scope.batches.slice(0, 1) };
+    const offer = await offerFor(single, deps);
+    assert.equal(Date.parse(offer.expiresAt), countPolicy.priceExpiresAt);
+    assert.deepEqual(await executeWebUiPreparation({
+      token: offer.token, approvedBy: "test-admin", readScope: async () => single,
+    }, deps), { status: "failed" });
+    const ledger = await deps.read();
+    assert.equal(ledger?.active?.attempts[0]?.status, "counted");
+    assert.equal(ledger.active.attempts[0].count?.countedTokens, 250);
+    assert.equal(reportWebUiPreparation(single, ledger, deps.provider(), deps.now())?.result?.attempts, 0);
+    assert.equal(translate.mock.callCount(), 0);
+    assert.equal(count.mock.callCount(), 1);
+  }
+});
+
+test("uncertain generation after a successful count is not resent and billing stays unknown", async (t) => {
+  const count = t.mock.fn(async () => ({ countedTokens: 250, uncountedTokenUpperBound: 6 }));
+  const translate = t.mock.fn(async () => { throw new Error("Missing generation response"); });
+  const { deps } = memory(localProvider({ policy: { ...policy, countRequestsPerAttempt: 1 }, translate, count }));
+  const { scope } = await bilingualFixture(deps).inspect();
+  assert.ok(scope);
+  const single = { ...scope, batches: scope.batches.slice(0, 1) };
+  const offer = await offerFor(single, deps);
+  const input = { token: offer.token, approvedBy: "test-admin", readScope: async () => single };
+  assert.deepEqual(await executeWebUiPreparation(input, deps), { status: "uncertain" });
+  const ledger = await deps.read();
+  assert.ok(ledger?.active);
+  assert.equal(ledger.active.attempts[0]?.status, "reserved");
+  assert.equal(ledger.active.attempts[0]?.count?.countedTokens, 250);
+  assert.deepEqual(reportWebUiPreparation(single, ledger, deps.provider(), deps.now()), {
+    status: "uncertain",
+    result: { completed: 0, attempts: 1, countRequestsReserved: 1, reservedMicros: 10_000, reportedUsage: null, actualCostMicros: null },
+  });
+  await assert.rejects(() => executeWebUiPreparation(input, deps), WebUiMessagePackRevisionConflictError);
+  assert.equal(count.mock.callCount(), 1);
+  assert.equal(translate.mock.callCount(), 1);
 });
 
 test("an interrupted durable reservation is quarantined; a fresh run only offers unattempted keys", async (t) => {
@@ -370,7 +468,7 @@ test("an interrupted durable reservation is quarantined; a fresh run only offers
   const validateRequest = t.mock.fn((request: TranslationProviderRequest) => {
     if (request.targetLanguage === "es") throw new Error("Fixture preflight blocks the fresh run");
   });
-  const { deps, setNow } = memory({ policy, translate, validateRequest });
+  const { deps, setNow } = memory(localProvider({ policy, translate, validateRequest }));
   const { scope } = await bilingualFixture(deps).inspect();
   assert.ok(scope);
   const before = await offerFor(scope, deps);

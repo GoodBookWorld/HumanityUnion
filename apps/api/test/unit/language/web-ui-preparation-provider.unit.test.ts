@@ -5,9 +5,9 @@ import {
   setLanguageRegistryForceMemoryForTests,
 } from "../../../src/modules/language/language-registry/language-registry.repository.js";
 import {
-  LocalizationProviderPacingDeferredError,
   setLocalizationProviderClockForTests,
   setLocalizationProviderPacingIntervalMsForTests,
+  setLocalizationProviderSleepForTests,
 } from "../../../src/modules/language/localization-provider-governor.js";
 import {
   resetThinGeminiProviderStateForTests,
@@ -51,6 +51,12 @@ const request = {
   responseSchema: webUiProviderResponseSchema({ keys, payload }),
 } as const satisfies TranslationProviderRequest;
 const translatedText = '{"home.title":["Вітаємо ","!"]}';
+const guard = async () => {};
+const proof = (upperBound: number | null) => ({ version: "fixture-proof", upperBound: () => upperBound });
+
+function isCount(url: unknown) {
+  return String(url).endsWith(":countTokens");
+}
 
 function response(usageMetadata?: unknown, finishReason = "STOP"): Response {
   return Response.json({
@@ -81,6 +87,7 @@ afterEach(() => {
   setThinGeminiProviderStateForceMemoryForTests(false);
   setLocalizationProviderClockForTests(null);
   setLocalizationProviderPacingIntervalMsForTests(null);
+  setLocalizationProviderSleepForTests(null);
 });
 
 test("live preparation is unavailable even with the approved model and a configured credential", (t) => {
@@ -99,44 +106,57 @@ test("live preparation is unavailable even with the approved model and a configu
   assert.equal(createWebUiGeminiPreparationProvider({ config }), null);
   assert.equal(createWebUiGeminiPreparationProvider({
     config: { ...config, geminiModel: "gemini-flash-latest" },
-    boundInputTokens: () => 1,
+    uncountedInput: proof(1),
   }), null);
   assert.equal(createWebUiGeminiPreparationProvider({
     config: { ...config, geminiApiKey: null },
-    boundInputTokens: () => 1,
+    uncountedInput: proof(1),
   }), null);
   assert.equal(fetch.mock.callCount(), 0);
 });
 
-test("local preflight checks the exact request sent once through the shared governor", async (t) => {
-  const fetch = t.mock.method(globalThis, "fetch", async () => response({
+test("counting and generation go through the governor with the same full, immutable request", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async (url: string) => isCount(url) ? Response.json({ totalTokens: 7_000 }) : response({
     promptTokenCount: 7_000,
     candidatesTokenCount: 50,
     thoughtsTokenCount: 0,
   }));
-  setLocalizationProviderClockForTests(() => Date.parse("2026-12-24T00:00:00Z"));
+  let now = Date.parse("2026-12-24T00:00:00Z");
+  setLocalizationProviderClockForTests(() => now);
+  const wait = t.mock.fn(async (ms: number) => { now += ms; });
+  setLocalizationProviderSleepForTests(wait);
   setLocalizationProviderPacingIntervalMsForTests(10_000);
   const checkedBodies: string[] = [];
   const provider = createWebUiGeminiPreparationProvider({
     config,
-    boundInputTokens({ model, serializedBody }) {
+    uncountedInput: { version: "fixture-proof", upperBound({ model, serializedBody }) {
       assert.equal(model, config.geminiModel);
       checkedBodies.push(serializedBody);
-      return 8_000;
-    },
-  });
-  assert.ok(provider?.validateRequest);
-  provider.validateRequest(request);
+      return 1_000;
+    } },
+  })!;
+  const mutable = structuredClone(request) as TranslationProviderRequest & { text: string };
+  const prepared = provider.prepare(mutable);
+  await assert.rejects(() => prepared.generate(guard), hasCode("bad_request"));
   assert.equal(fetch.mock.callCount(), 0);
-  const translated = await provider.translate(request);
-  assert.equal(fetch.mock.callCount(), 1);
-  const [url, options] = fetch.mock.calls[0]!.arguments;
+  assert.deepEqual(await prepared.countInput!(guard), { countedTokens: 7_000, uncountedTokenUpperBound: 1_000 });
+  mutable.text = "not counted";
+  Object.assign(mutable.responseSchema!, { description: "not counted" });
+  const translated = await prepared.generate(guard);
+  assert.ok(wait.mock.callCount() > 0);
+  assert.equal(fetch.mock.callCount(), 2);
+  const [countUrl, countOptions] = fetch.mock.calls[0]!.arguments;
+  const [url, options] = fetch.mock.calls[1]!.arguments;
+  assert.equal(countUrl, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:countTokens");
+  assert.equal(countOptions?.redirect, "error");
+  assert.equal(countOptions?.body, `{"generateContentRequest":${options?.body}}`);
   assert.equal(url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent");
   assert.equal(options?.method, "POST");
   assert.equal(options?.redirect, "error");
   assert.equal(new Headers(options?.headers).get("x-goog-api-key"), config.geminiApiKey);
-  assert.deepEqual(checkedBodies, [options?.body, options?.body]);
+  assert.deepEqual(checkedBodies, [options?.body]);
   assert.deepEqual(JSON.parse(checkedBodies[0]!), {
+    model: `models/${config.geminiModel}`,
     systemInstruction: {
       parts: [{ text: buildGeminiTranslationSystemInstruction({
         ...request,
@@ -147,6 +167,7 @@ test("local preflight checks the exact request sent once through the shared gove
     contents: [{ role: "user", parts: [{ text: request.text }] }],
     serviceTier: "standard",
     generationConfig: {
+      candidateCount: 1,
       responseMimeType: "application/json",
       responseSchema: request.responseSchema,
       maxOutputTokens: provider.policy.outputTokenLimit,
@@ -161,66 +182,90 @@ test("local preflight checks the exact request sent once through the shared gove
   assert.equal(translated.result.translatedText, translatedText);
   assert.deepEqual(translated.usage, { inputTokens: 7_000, outputTokens: 50, thinkingTokens: 0 });
 
-  await assert.rejects(() => provider.translate(request), LocalizationProviderPacingDeferredError);
-  assert.equal(fetch.mock.callCount(), 1);
+  await assert.rejects(() => prepared.countInput!(guard), /already attempted/);
+  await assert.rejects(() => prepared.generate(guard), hasCode("bad_request"));
+  assert.equal(fetch.mock.callCount(), 2);
 });
 
 test("the caller's last local guard can stop dispatch after governor admission", async (t) => {
   const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("unexpected fetch"); });
-  const provider = createWebUiGeminiPreparationProvider({ config, boundInputTokens: () => 1_000 })!;
-  await assert.rejects(() => provider.translate(request, () => {
+  const provider = createWebUiGeminiPreparationProvider({ config, uncountedInput: proof(1_000) })!;
+  await assert.rejects(() => provider.prepare(request).countInput!(async () => {
     throw new Error("execution expired");
   }), /execution expired/);
   assert.equal(fetch.mock.callCount(), 0);
 });
 
-test("an absent, invalid or excessive local bound never sends, even if preflight is skipped", async (t) => {
+test("unavailable or excessive schema and framing proof prevents even token counting", async (t) => {
   const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("unexpected fetch"); });
   for (const [bound, code] of [
-    [null, "not_configured"], [0, "not_configured"], [-1, "not_configured"],
+    [null, "not_configured"], [-1, "not_configured"],
     [NaN, "not_configured"], [Infinity, "not_configured"], [1.5, "not_configured"],
-    [8_001, "bad_request"],
+    [8_000, "bad_request"],
   ] as const) {
-    const provider = createWebUiGeminiPreparationProvider({ config, boundInputTokens: () => bound });
-    assert.ok(provider?.validateRequest);
-    assert.throws(() => provider.validateRequest!(request), hasCode(code));
-    await assert.rejects(() => provider.translate(request), hasCode(code));
+    const provider = createWebUiGeminiPreparationProvider({ config, uncountedInput: proof(bound) })!;
+    assert.throws(() => provider.prepare(request), hasCode(code));
   }
-  const provider = createWebUiGeminiPreparationProvider({ config, boundInputTokens: () => 1_000 })!;
-  await assert.rejects(() => provider.translate({ ...request, safetyCleared: false }), hasCode("safety_rejected"));
-  await assert.rejects(() => provider.translate({ ...request, contentType: "plain" }), hasCode("bad_request"));
-  await assert.rejects(() => provider.translate({ ...request, responseSchema: undefined }), hasCode("bad_request"));
+  const provider = createWebUiGeminiPreparationProvider({ config, uncountedInput: proof(1_000) })!;
+  assert.throws(() => provider.prepare({ ...request, safetyCleared: false }), hasCode("safety_rejected"));
+  assert.throws(() => provider.prepare({ ...request, contentType: "plain" }), hasCode("bad_request"));
+  assert.throws(() => provider.prepare({ ...request, responseSchema: undefined }), hasCode("bad_request"));
   assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("missing, malformed or oversized counts fail closed with no generation", async (t) => {
+  let totalTokens: unknown = undefined;
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({ totalTokens }));
+  const provider = createWebUiGeminiPreparationProvider({ config, uncountedInput: proof(800) })!;
+  for (const invalid of [undefined, 0, "999", -1, 0.1]) {
+    totalTokens = invalid;
+    const prepared = provider.prepare(request);
+    await assert.rejects(() => prepared.countInput!(guard), hasCode("malformed_response"));
+    await assert.rejects(() => prepared.generate(guard), hasCode("bad_request"));
+  }
+  totalTokens = 7_201;
+  const prepared = provider.prepare(request);
+  await prepared.countInput!(guard);
+  await assert.rejects(() => prepared.generate(guard), hasCode("bad_request"));
+  assert.equal(fetch.mock.callCount(), 6);
+  assert.ok(fetch.mock.calls.every(({ arguments: [url] }) => isCount(url)));
 });
 
 test("usage preserves unknown counts and refuses observed usage above the hard bounds", async (t) => {
   let nextResponse = response();
-  const fetch = t.mock.method(globalThis, "fetch", async () => nextResponse);
-  const provider = createWebUiGeminiPreparationProvider({ config, boundInputTokens: () => 8_000 })!;
-  assert.equal((await provider.translate(request)).usage, null);
+  let totalTokens = 7_990;
+  const fetch = t.mock.method(globalThis, "fetch", async (url: string) =>
+    isCount(url) ? Response.json({ totalTokens }) : nextResponse);
+  const provider = createWebUiGeminiPreparationProvider({ config, uncountedInput: proof(10) })!;
+  const generate = async () => {
+    const prepared = provider.prepare(request);
+    await prepared.countInput!(guard);
+    return prepared.generate(guard);
+  };
+  assert.equal((await generate()).usage, null);
 
   nextResponse = response({ promptTokenCount: 0, candidatesTokenCount: "4", thoughtsTokenCount: -1 });
-  assert.deepEqual((await provider.translate(request)).usage, { inputTokens: 0, outputTokens: null, thinkingTokens: null });
+  assert.deepEqual((await generate()).usage, { inputTokens: 0, outputTokens: null, thinkingTokens: null });
   nextResponse = response({ promptTokenCount: 500, candidatesTokenCount: 30 });
-  assert.deepEqual((await provider.translate(request)).usage, { inputTokens: 500, outputTokens: 30, thinkingTokens: null });
+  assert.deepEqual((await generate()).usage, { inputTokens: 500, outputTokens: 30, thinkingTokens: null });
 
   nextResponse = response({ promptTokenCount: 8_001 });
-  await assert.rejects(() => provider.translate(request), hasCode("malformed_response"));
+  await assert.rejects(generate, hasCode("malformed_response"));
   nextResponse = response({ candidatesTokenCount: 1_048, thoughtsTokenCount: 1_001 });
-  await assert.rejects(() => provider.translate(request), hasCode("malformed_response"));
+  await assert.rejects(generate, hasCode("malformed_response"));
+  totalTokens = 490;
   nextResponse = response({ promptTokenCount: 501 });
-  const narrowerBound = createWebUiGeminiPreparationProvider({ config, boundInputTokens: () => 500 })!;
-  await assert.rejects(() => narrowerBound.translate(request), hasCode("malformed_response"));
+  await assert.rejects(generate, hasCode("malformed_response"));
   nextResponse = response({}, "MAX_TOKENS");
-  await assert.rejects(() => provider.translate(request), hasCode("malformed_response"));
-  assert.equal(fetch.mock.callCount(), 7);
+  await assert.rejects(generate, hasCode("malformed_response"));
+  assert.equal(fetch.mock.callCount(), 14);
 });
 
 test("a failed request is not retried and arms the shared cooldown", async (t) => {
   const fetch = t.mock.method(globalThis, "fetch", async () => new Response("rate limit", { status: 429 }));
-  const provider = createWebUiGeminiPreparationProvider({ config, boundInputTokens: () => 1_000 })!;
-  await assert.rejects(() => provider.translate(request), hasCode("rate_limited"));
-  await assert.rejects(() => provider.translate(request), (error: unknown) =>
+  const provider = createWebUiGeminiPreparationProvider({ config, uncountedInput: proof(1_000) })!;
+  await assert.rejects(() => provider.prepare(request).countInput!(guard), hasCode("rate_limited"));
+  await assert.rejects(() => provider.prepare(request).countInput!(guard), (error: unknown) =>
     error instanceof TranslationProviderError && error.transport?.errorClass === "PROVIDER_COOLDOWN");
   assert.equal(fetch.mock.callCount(), 1);
 });
