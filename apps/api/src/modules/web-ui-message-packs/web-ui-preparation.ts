@@ -62,6 +62,7 @@ function policyTuple(policy: WebUiPreparationProviderPolicy) {
     policy.model, policy.inputTokenLimit, policy.outputTokenLimit, policy.thinkingTokenLimit,
     policy.priceBasis, policy.priceExpiresAt, policy.inputAccountingVersion, policy.countRequestsPerAttempt,
     policy.maxAttemptCostMicros, policy.estimatedAttemptCostMicros,
+    ...(policy.costMode ? [policy.costMode] : []),
   ];
 }
 
@@ -69,6 +70,8 @@ function safePolicy(policy: WebUiPreparationProviderPolicy) {
   return Boolean(policy.model.trim() && policy.priceBasis.trim()) &&
     Boolean(policy.inputAccountingVersion.trim()) && Number.isSafeInteger(policy.priceExpiresAt) &&
     (policy.countRequestsPerAttempt === 0 || policy.countRequestsPerAttempt === 1) &&
+    (policy.costMode === undefined || (policy.costMode === "estimated-allowance" &&
+      policy.countRequestsPerAttempt === 1 && policy.maxAttemptCostMicros > 0)) &&
     [policy.inputTokenLimit, policy.outputTokenLimit].every(
       (n) => Number.isSafeInteger(n) && n > 0,
     ) &&
@@ -125,8 +128,10 @@ function offered(scope: WebUiPreparationScope, ledger: WebUiPreparationLedger, p
   const batches = availableBatches(scope, ledger);
   if (!batches.length) return null;
   const maxAttempts = Math.min(MAX_ATTEMPTS, batches.length * 2);
-  const maxCostMicros = maxAttempts * policy.maxAttemptCostMicros;
-  if (maxCostMicros > MAX_COST_MICROS) return null;
+  const modeledMaxCostMicros = maxAttempts * policy.maxAttemptCostMicros;
+  if (modeledMaxCostMicros > MAX_COST_MICROS) return null;
+  const estimated = policy.costMode === "estimated-allowance";
+  const maxCostMicros = estimated ? MAX_COST_MICROS : modeledMaxCostMicros;
   const maxCountRequests = maxAttempts * policy.countRequestsPerAttempt;
   const expiresAt = Math.min(policy.priceExpiresAt, (Math.floor(now / APPROVAL_WINDOW_MS) + 1) * APPROVAL_WINDOW_MS);
   const token = translationReviewDigest([
@@ -142,6 +147,7 @@ function offered(scope: WebUiPreparationScope, ledger: WebUiPreparationLedger, p
     thinkingTokenLimit: policy.thinkingTokenLimit,
     maxAttempts,
     ...(maxCountRequests > 0 && { maxCountRequests }),
+    ...(estimated && { costMode: policy.costMode, modeledMaxCostMicros }),
     maxCostMicros,
     estimatedCostMicros: policy.estimatedAttemptCostMicros === null ? null :
       batches.length * policy.estimatedAttemptCostMicros,
@@ -161,21 +167,29 @@ export function reportWebUiPreparation(
   if (!active && !scope.batches.some(({ items }) => items.length)) return undefined;
   const current = active && expired(active, now) ? historicalRun(active) : active;
   const offer = ledger && provider ? offered(scope, ledger, provider, now)?.offer : undefined;
-  const usage = current?.attempts.map((attempt) => attempt.usage) ?? [];
-  const reportedUsage = usage.length > 0 && usage.every((item) =>
+  const generationAttempts = current?.attempts.filter(({ status }) => status !== "counting" && status !== "counted") ?? [];
+  const usage = current?.costMode === "estimated-allowance"
+    ? generationAttempts.map(({ usage }) => usage)
+    : current?.attempts.map(({ usage }) => usage) ?? [];
+  const sumUsage = (key: keyof WebUiPreparationUsage) =>
+    usage.every((item) => item?.[key] != null) ? usage.reduce((sum, item) => sum + item![key]!, 0) : null;
+  const reportedUsage = usage.length > 0 && (current?.costMode === "estimated-allowance"
+    ? usage.some((item) => item !== null)
+    : usage.every((item) =>
     item?.inputTokens != null && item.outputTokens != null && item.thinkingTokens != null,
-  ) ? {
-      inputTokens: usage.reduce((sum, item) => sum + item!.inputTokens!, 0),
-      outputTokens: usage.reduce((sum, item) => sum + item!.outputTokens!, 0),
-      thinkingTokens: usage.reduce((sum, item) => sum + item!.thinkingTokens!, 0),
-    } : null;
+    )) ? {
+    inputTokens: sumUsage("inputTokens"),
+    outputTokens: sumUsage("outputTokens"),
+    thinkingTokens: sumUsage("thinkingTokens"),
+  } : null;
   return {
     status: current?.status ?? (offer ? "idle" : "unavailable"),
     ...(offer && { offer }),
     ...(current && {
       result: {
         completed: ledger?.outputs.filter(({ runId }) => runId === current.id).length ?? 0,
-        attempts: current.attempts.filter(({ status }) => status !== "counting" && status !== "counted").length,
+        attempts: generationAttempts.length,
+        ...(current.costMode && { costMode: current.costMode }),
         ...(current.maxCountRequests && {
           countRequestsReserved: current.attempts.filter(({ count }) => count !== undefined).length,
         }),
@@ -201,6 +215,7 @@ function observedUsage(value: WebUiPreparationUsage | null): WebUiPreparationUsa
 /** Explicit request only. Never resumes an interrupted paid attempt. */
 export async function executeWebUiPreparation(input: {
   readonly token: string;
+  readonly acceptEstimatedAllowance?: true;
   readonly approvedBy: string;
   readonly readScope: () => Promise<WebUiPreparationScope | null>;
 }, deps = production): Promise<{ status: WebUiPreparationRun["status"] }> {
@@ -212,12 +227,15 @@ export async function executeWebUiPreparation(input: {
   const approved = scope && offered(scope, ledger, provider, now);
   if (!approved || !scope || approved.offer.token !== input.token) throw conflict();
   const policy = { ...provider.policy };
+  const estimated = policy.costMode === "estimated-allowance";
+  if (estimated !== (input.acceptEstimatedAllowance === true)) throw conflict();
   const approvedPolicy = JSON.stringify(policyTuple(policy));
   const { offer, batches, expiresAt } = approved;
   let run: WebUiPreparationRun = {
     id: randomUUID(), approvedBy: input.approvedBy, approvedAt: now, expiresAt,
     leaseUntil: now + EXECUTION_LEASE_MS, catalogIdentity: scope.catalogIdentity,
     model: policy.model, priceBasis: policy.priceBasis, priceExpiresAt: policy.priceExpiresAt,
+    ...(policy.costMode && { costMode: policy.costMode }),
     inputAccountingVersion: policy.inputAccountingVersion, maxCountRequests: offer.maxCountRequests ?? 0,
     inputTokenLimit: policy.inputTokenLimit,
     outputTokenLimit: policy.outputTokenLimit, thinkingTokenLimit: policy.thinkingTokenLimit,
@@ -279,6 +297,9 @@ export async function executeWebUiPreparation(input: {
           const prepared = currentProvider.prepare(request);
           const counted = prepared.countInput !== undefined;
           if (Number(counted) !== policy.countRequestsPerAttempt || !prepared.digest) throw conflict();
+          // Recovery can request an omitted subset, but cannot count and send
+          // the same exact body again in estimated mode.
+          if (estimated && run.attempts.some(({ requestDigest }) => requestDigest === prepared.digest)) throw conflict();
           assertCurrentPolicy();
           const index = run.attempts.length;
           await save({ ...run, attempts: [...run.attempts, {
@@ -298,13 +319,15 @@ export async function executeWebUiPreparation(input: {
             const count = await prepared.countInput(() => beforeDispatch("counting"));
             const { countedTokens, uncountedTokenUpperBound } = count;
             if (!Number.isSafeInteger(countedTokens) || countedTokens <= 0 ||
-                !Number.isSafeInteger(uncountedTokenUpperBound) || uncountedTokenUpperBound < 0) throw conflict();
+                (estimated ? uncountedTokenUpperBound !== null :
+                  uncountedTokenUpperBound === null || !Number.isSafeInteger(uncountedTokenUpperBound) ||
+                  uncountedTokenUpperBound < 0)) throw conflict();
             await save({
               ...run, attempts: run.attempts.map((attempt, i) => i === index ? {
                 ...attempt, status: "counted", count,
               } : attempt),
             });
-            if (countedTokens > policy.inputTokenLimit - uncountedTokenUpperBound) throw conflict();
+            if (countedTokens > policy.inputTokenLimit - (uncountedTokenUpperBound ?? 0)) throw conflict();
             await checkScope();
             assertCurrentPolicy();
             // Record the paid dispatch right before handing off to the governor.

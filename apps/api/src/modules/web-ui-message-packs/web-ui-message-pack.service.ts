@@ -798,13 +798,16 @@ export async function prepareAdminWebUiTranslationsWithGemini(input: {
   readonly body: unknown;
 }) {
   const admin = await assertAdminActor(input.actorUserId);
-  if (!input.body || typeof input.body !== "object" || Object.keys(input.body).length !== 1 ||
+  if (!input.body || typeof input.body !== "object" ||
+    Object.keys(input.body).some((key) => key !== "token" && key !== "acceptEstimatedAllowance") ||
+    ("acceptEstimatedAllowance" in input.body && input.body.acceptEstimatedAllowance !== true) ||
     !("token" in input.body) || typeof input.body.token !== "string" ||
     !/^[a-f0-9]{64}$/.test(input.body.token)) {
     throw new AdministrationValidationError("A valid Gemini preparation token is required.");
   }
   return executeWebUiPreparation({
     token: input.body.token,
+    ...("acceptEstimatedAllowance" in input.body && { acceptEstimatedAllowance: true }),
     approvedBy: admin.participantId,
     readScope: async () => (await inspectLocalizationSynchronization({ actorUserId: input.actorUserId })).scope,
   });

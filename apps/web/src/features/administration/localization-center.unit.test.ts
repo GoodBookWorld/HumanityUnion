@@ -143,8 +143,9 @@ describe("Localization Center local rendering", () => {
     assert.match(html, /3 UI strings across 2 locale batches/);
     assert.match(html, /<bdi>ar<\/bdi>: 2 strings/);
     assert.match(html, /<bdi>fr<\/bdi>: 1 string/);
-    assert.match(html, /Model: <bdi>test-gemini<\/bdi>.*80 input · 60 output · 0 thinking/);
-    assert.match(html, /Maximum generation attempts: 3. Up to 3 unbilled token counts before generation. Spending limit: \$0\.125001 USD. Estimated cost: \$0\.00 USD/);
+    assert.match(html, /Model: <bdi>test-gemini<\/bdi>. Maximum generation attempts: 3. Up to 3 unbilled token counts before generation/);
+    assert.match(html, /Spending limit: \$0\.125001 USD. Estimated cost: \$0\.00 USD/);
+    assert.match(html, /<details[^>]*><summary>Token limits and pricing<\/summary><p>Per attempt: 80 input tokens · 60 combined output and thinking tokens/);
     assert.match(html, /Pricing basis: <bdi>test price basis<\/bdi>/);
     assert.match(html, /<time dateTime="2026-03-01T10:30:00Z">/i);
     assert.match(html, /I consent to send the English source UI text for all listed locale batches to Gemini for token counting and generation/);
@@ -164,7 +165,8 @@ describe("Localization Center local rendering", () => {
       actualCostMicros: null,
     };
     const uncertain = renderGeminiPreparation({ status: "uncertain", result });
-    assert.match(uncertain, /UI strings prepared: 1. Generation attempts reserved: 2. Token counts reserved: 3. Budget reserved: \$0\.12 USD/);
+    assert.match(uncertain, /UI strings prepared: 1. Generation attempts reserved: 2. Token counts reserved: 3/);
+    assert.match(uncertain, /<details[^>]*><summary>Preparation accounting<\/summary><p>Budget reserved: \$0\.12 USD/);
     assert.match(uncertain, /Actual cost: unknown. Provider-reported token usage: unknown/);
     const complete = renderGeminiPreparation({
       status: "complete",
@@ -175,6 +177,10 @@ describe("Localization Center local rendering", () => {
       },
     });
     assert.match(complete, /Actual cost: \$0\.00 USD. Provider-reported token usage: 3 input · 2 output · 0 thinking/);
+    assert.match(renderGeminiPreparation({
+      status: "complete",
+      result: { ...result, costMode: "estimated-allowance", reportedUsage: { inputTokens: 3, outputTokens: 2, thinkingTokens: null } },
+    }), /Estimated allowance reserved: \$0\.12 USD. Actual cost: unknown. Provider-reported token usage: 3 input · 2 output · unknown thinking/);
   });
 
   it("summarizes automatic discoveries and keeps per-language counts and identity collapsed", () => {
@@ -522,8 +528,9 @@ it("posts only the token to the selected review group and accepts an empty appro
   assert.equal(fetch.mock.callCount(), 1);
 });
 
-it("posts only the Gemini offer token and leaves the outcome to the plan refresh", async (t) => {
+it("posts separate estimated consent only when given and leaves the outcome to the plan refresh", async (t) => {
   const signal = new AbortController().signal;
+  const bodies: unknown[] = [];
   const fetch = t.mock.method(globalThis, "fetch", async (input: string, init?: RequestInit) => {
     assert.equal(
       new URL(input).pathname,
@@ -532,9 +539,14 @@ it("posts only the Gemini offer token and leaves the outcome to the plan refresh
     assert.equal(init?.method, "POST");
     assert.equal(new Headers(init?.headers).get("Content-Type"), "application/json");
     assert.equal(init?.signal, signal);
-    assert.deepEqual(JSON.parse(String(init?.body)), { token: "opaque-preparation-token" });
+    bodies.push(JSON.parse(String(init?.body)));
     return Response.json({ success: true, data: { state: "complete" } });
   });
   assert.equal(await prepareAdminLocalizationWithGemini("opaque-preparation-token", signal), undefined);
-  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(await prepareAdminLocalizationWithGemini("opaque-estimated-token", signal, true), undefined);
+  assert.equal(fetch.mock.callCount(), 2);
+  assert.deepEqual(bodies, [
+    { token: "opaque-preparation-token" },
+    { token: "opaque-estimated-token", acceptEstimatedAllowance: true },
+  ]);
 });

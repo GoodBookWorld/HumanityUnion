@@ -13,6 +13,7 @@ import type {
   TranslationProviderResult,
 } from "../language/translation-provider.js";
 import { translationReviewDigest } from "./plan-translation-review.js";
+import type { WebUiPreparationCount } from "./web-ui-preparation-contract.js";
 
 export interface WebUiPreparationProviderPolicy {
   readonly model: string;
@@ -25,6 +26,7 @@ export interface WebUiPreparationProviderPolicy {
   readonly countRequestsPerAttempt: 0 | 1;
   readonly maxAttemptCostMicros: number;
   readonly estimatedAttemptCostMicros: number | null;
+  readonly costMode?: "estimated-allowance";
 }
 
 export interface WebUiPreparationProviderResponse {
@@ -35,11 +37,6 @@ export interface WebUiPreparationProviderResponse {
     readonly thinkingTokens: number | null;
   } | null;
 }
-
-export type WebUiPreparationCount = {
-  readonly countedTokens: number;
-  readonly uncountedTokenUpperBound: number;
-};
 
 type DispatchGuard = () => Promise<void>;
 
@@ -85,6 +82,8 @@ interface GeminiUncountedInputBound {
   readonly version: string;
   readonly upperBound: (input: { readonly model: string; readonly serializedBody: string }) => number | null;
 }
+
+type GeminiPreparationConfig = Pick<TranslationConfig, "provider" | "geminiModel" | "geminiApiKey">;
 
 export async function dispatchWebUiGeminiOnce<T>(beforeDispatch: DispatchGuard, send: () => Promise<T>): Promise<T> {
   let dispatched = false;
@@ -134,20 +133,26 @@ export function serializeWebUiGeminiRequest(
 }
 
 export function createWebUiGeminiPreparationProvider(input: {
-  readonly config: Pick<TranslationConfig, "provider" | "geminiModel" | "geminiApiKey">;
+  readonly config: GeminiPreparationConfig;
   readonly uncountedInput?: GeminiUncountedInputBound;
 }): WebUiPreparationProvider | null {
   const { config, uncountedInput } = input;
+  if (!uncountedInput?.version.trim()) return null;
+  return createCountedGeminiProvider(config, {
+    inputAccountingVersion: uncountedInput.version,
+  }, uncountedInput.upperBound);
+}
+
+function createCountedGeminiProvider(
+  config: GeminiPreparationConfig,
+  accounting: Pick<WebUiPreparationProviderPolicy, "inputAccountingVersion" | "costMode">,
+  boundUncountedInput?: GeminiUncountedInputBound["upperBound"],
+): WebUiPreparationProvider | null {
   const policy: WebUiPreparationProviderPolicy = Object.freeze({
-    ...GEMINI_POLICY, inputAccountingVersion: uncountedInput?.version ?? "",
+    ...GEMINI_POLICY, ...accounting,
   });
   const apiKey = config.geminiApiKey?.trim();
-  if (
-    config.provider !== "gemini" || config.geminiModel !== policy.model ||
-    !apiKey || !uncountedInput?.version.trim()
-  ) {
-    return null;
-  }
+  if (config.provider !== "gemini" || config.geminiModel !== policy.model || !apiKey) return null;
   const provider = new GeminiTranslationProvider({
     provider: "gemini",
     geminiModel: policy.model,
@@ -156,16 +161,19 @@ export function createWebUiGeminiPreparationProvider(input: {
     timeoutMs: 25_000,
   });
 
-  const boundUncountedInput = uncountedInput.upperBound;
+  const estimated = policy.costMode === "estimated-allowance";
   function prepare(request: TranslationProviderRequest): WebUiPreparedProviderRequest {
-    const serializedBody = serializeWebUiGeminiRequest(request, "native");
-    const uncountedTokenUpperBound = boundUncountedInput({ model: policy.model, serializedBody });
-    if (uncountedTokenUpperBound === null || !Number.isSafeInteger(uncountedTokenUpperBound) || uncountedTokenUpperBound < 0) {
+    const serializedBody = serializeWebUiGeminiRequest(request, estimated ? "prompt-only" : "native");
+    const uncountedTokenUpperBound = boundUncountedInput?.({ model: policy.model, serializedBody }) ?? null;
+    if (!estimated && (uncountedTokenUpperBound === null ||
+        !Number.isSafeInteger(uncountedTokenUpperBound) || uncountedTokenUpperBound < 0)) {
       throw new TranslationProviderError("not_configured", "WEB_UI uncounted input token bound unavailable");
     }
-    if (uncountedTokenUpperBound >= policy.inputTokenLimit) {
+    if (uncountedTokenUpperBound !== null && uncountedTokenUpperBound >= policy.inputTokenLimit) {
       throw new TranslationProviderError("bad_request", "WEB_UI input token limit exceeded");
     }
+    // Estimated mode checks only the counted input; null is not a bound of zero.
+    const countedInputLimit = policy.inputTokenLimit - (uncountedTokenUpperBound ?? 0);
     let countedTokens: number | null = null;
     let countStarted = false;
     let generationStarted = false;
@@ -178,16 +186,14 @@ export function createWebUiGeminiPreparationProvider(input: {
         return { countedTokens, uncountedTokenUpperBound };
       },
       async generate(beforeDispatch) {
-        if (generationStarted || countedTokens === null ||
-            countedTokens > policy.inputTokenLimit - uncountedTokenUpperBound) {
+        if (generationStarted || countedTokens === null || countedTokens > countedInputLimit) {
           throw new TranslationProviderError("bad_request", "WEB_UI generation has no eligible token count");
         }
         generationStarted = true;
-        const tokenBound = countedTokens + uncountedTokenUpperBound;
         const response = await dispatchWebUiGeminiOnce(beforeDispatch, () => provider.translatePreparedRequest(serializedBody));
         const usage = response.usage;
-        if (usage && (
-          (usage.inputTokens !== null && usage.inputTokens > tokenBound) ||
+        if (uncountedTokenUpperBound !== null && usage && (
+          (usage.inputTokens !== null && usage.inputTokens > countedTokens + uncountedTokenUpperBound) ||
           (usage.outputTokens ?? 0) + (usage.thinkingTokens ?? 0) > policy.outputTokenLimit
         )) {
           throw new TranslationProviderError("malformed_response", "Gemini reported usage above the bounded policy");
@@ -199,9 +205,17 @@ export function createWebUiGeminiPreparationProvider(input: {
   return { policy, prepare };
 }
 
-export function getWebUiPreparationProvider(): WebUiPreparationProvider | null {
-  // countTokens excludes native response-schema steering and is not an upper
-  // bound on server framing. Until that gap is independently bounded, neither
-  // credentials nor consent can enable live counting or generation.
-  return null;
+export function getWebUiPreparationProvider(env = process.env): WebUiPreparationProvider | null {
+  // Strict live mode still requires an independently verified complete-input bound.
+  if (env.WEB_UI_GEMINI_PREPARATION_MODE !== "estimated-allowance") return null;
+  if (env.TRANSLATION_PROVIDER !== "gemini" ||
+      env.TRANSLATION_GEMINI_MODEL !== WEB_UI_PREPARATION_GEMINI_MODEL) return null;
+  return createCountedGeminiProvider({
+    provider: "gemini",
+    geminiModel: env.TRANSLATION_GEMINI_MODEL,
+    geminiApiKey: env.GEMINI_API_KEY ?? null,
+  }, {
+    inputAccountingVersion: "gemini-prompt-only-counted-input-v1",
+    costMode: "estimated-allowance",
+  });
 }

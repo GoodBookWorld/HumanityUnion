@@ -90,19 +90,26 @@ afterEach(() => {
   setLocalizationProviderSleepForTests(null);
 });
 
-test("live preparation is unavailable even with the approved model and a configured credential", (t) => {
+const estimatedEnv = {
+  TRANSLATION_PROVIDER: config.provider,
+  TRANSLATION_GEMINI_MODEL: config.geminiModel,
+  GEMINI_API_KEY: config.geminiApiKey,
+  WEB_UI_GEMINI_PREPARATION_MODE: "estimated-allowance",
+};
+
+test("live preparation requires the explicit estimated mode, approved model and a configured credential", (t) => {
   const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("unexpected fetch"); });
-  const previous = [process.env.TRANSLATION_PROVIDER, process.env.TRANSLATION_GEMINI_MODEL, process.env.GEMINI_API_KEY];
-  const env = ["TRANSLATION_PROVIDER", "TRANSLATION_GEMINI_MODEL", "GEMINI_API_KEY"] as const;
-  t.after(() => env.forEach((key, index) => {
-    const value = previous[index];
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
-  }));
-  process.env.TRANSLATION_PROVIDER = config.provider;
-  process.env.TRANSLATION_GEMINI_MODEL = config.geminiModel;
-  process.env.GEMINI_API_KEY = config.geminiApiKey;
-  assert.equal(getWebUiPreparationProvider(), null);
+  for (const overrides of [
+    { WEB_UI_GEMINI_PREPARATION_MODE: undefined },
+    { WEB_UI_GEMINI_PREPARATION_MODE: "strict" },
+    { TRANSLATION_PROVIDER: undefined },
+    { TRANSLATION_GEMINI_MODEL: undefined },
+    { TRANSLATION_GEMINI_MODEL: "gemini-flash-latest" },
+    { GEMINI_API_KEY: " " },
+  ]) {
+    assert.equal(getWebUiPreparationProvider({ ...estimatedEnv, ...overrides }), null);
+  }
+  assert.equal(getWebUiPreparationProvider(estimatedEnv)?.policy.costMode, "estimated-allowance");
   assert.equal(createWebUiGeminiPreparationProvider({ config }), null);
   assert.equal(createWebUiGeminiPreparationProvider({
     config: { ...config, geminiModel: "gemini-flash-latest" },
@@ -113,6 +120,41 @@ test("live preparation is unavailable even with the approved model and a configu
     uncountedInput: proof(1),
   }), null);
   assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("estimated mode counts the exact schema-free request once, with a threshold and combined output limit", async (t) => {
+  let totalTokens = 8_000;
+  const fetch = t.mock.method(globalThis, "fetch", async (url: string, _init?: RequestInit) =>
+    isCount(url) ? Response.json({ totalTokens }) : response({ promptTokenCount: 8_000, candidatesTokenCount: 10 }));
+  const provider = getWebUiPreparationProvider(estimatedEnv)!;
+  const mutable = structuredClone(request) as TranslationProviderRequest & { text: string };
+  const prepared = provider.prepare(mutable);
+  assert.deepEqual(await prepared.countInput!(guard), { countedTokens: 8_000, uncountedTokenUpperBound: null });
+  mutable.text = "not counted";
+  await assert.rejects(() => prepared.countInput!(guard), /already attempted/);
+  const translated = await prepared.generate(guard);
+  await assert.rejects(() => prepared.generate(guard), hasCode("bad_request"));
+  const [, countOptions] = fetch.mock.calls[0]!.arguments;
+  const [, generateOptions] = fetch.mock.calls[1]!.arguments;
+  const wireBody = JSON.parse(String(generateOptions?.body));
+  assert.equal(countOptions?.body, `{"generateContentRequest":${generateOptions?.body}}`);
+  assert.equal(wireBody.contents[0].parts[0].text, request.text);
+  assert.equal(wireBody.systemInstruction.parts[0].text, buildGeminiTranslationSystemInstruction({
+    ...request, sourceLanguageName: "English", targetLanguageName: "uk",
+  }));
+  assert.deepEqual(wireBody.generationConfig, {
+    candidateCount: 1, responseMimeType: "application/json",
+    maxOutputTokens: 2_048, thinkingConfig: { thinkingLevel: "MINIMAL" },
+  });
+  assert.equal(wireBody.serviceTier, "standard");
+  assert.equal(translated.result.translatedText, translatedText);
+  assert.deepEqual(translated.usage, { inputTokens: 8_000, outputTokens: 10, thinkingTokens: null });
+  assert.equal(provider.policy.maxAttemptCostMicros, 7_520);
+  totalTokens++;
+  const oversized = provider.prepare(request);
+  await oversized.countInput!(guard);
+  await assert.rejects(() => oversized.generate(guard), hasCode("bad_request"));
+  assert.equal(fetch.mock.callCount(), 3);
 });
 
 test("counting and generation go through the governor with the same full, immutable request", async (t) => {

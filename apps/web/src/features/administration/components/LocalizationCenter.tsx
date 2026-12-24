@@ -815,7 +815,7 @@ export function LocalizationCenter() {
     }
   }
 
-  async function prepareWithGemini(token: string) {
+  async function prepareWithGemini(token: string, acceptEstimatedAllowance?: true) {
     if (requestInFlight.current || reportWarning || plan?.geminiPreparation?.offer?.token !== token) {
       return;
     }
@@ -831,6 +831,7 @@ export function LocalizationCenter() {
       const acknowledged = await prepareAdminLocalizationWithGemini(
         token,
         AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]),
+        acceptEstimatedAllowance,
       ).then(() => true, () => false);
       if (controller.signal.aborted) return;
       const report = await refreshReport(controller.signal);
@@ -925,7 +926,7 @@ export function LocalizationCenter() {
             preparation={plan.geminiPreparation}
             busy={busy || reportWarning != null}
             preparing={preparing}
-            onPrepare={(token) => void prepareWithGemini(token)}
+            onPrepare={prepareWithGemini}
           />
           {preparationNotice ? (
             <p role="status" className="hu-caption">{preparationNotice}</p>

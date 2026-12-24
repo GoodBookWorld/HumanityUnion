@@ -49,6 +49,7 @@ test("the Mongo ledger admits one count reservation and preserves count evidence
         id: `test-run-${i}`, approvedBy: "test-admin", approvedAt: 1, expiresAt: 100, leaseUntil: 20,
         catalogIdentity: "test-catalog", model: "test-model", priceBasis: "test-price",
         inputTokenLimit: 100, outputTokenLimit: 100, thinkingTokenLimit: 0, validationVersion: 1,
+        costMode: "estimated-allowance",
         maxAttempts: 1, maxCountRequests: 1, maxCostMicros: 10, estimatedCostMicros: null, batches: [],
         attempts: [{
           items: ["key"], reservedAt: 2, reservedMicros: 10,
@@ -75,7 +76,7 @@ test("the Mongo ledger admits one count reservation and preserves count evidence
         attempts: [{
           ...winner.active!.attempts[0]!,
           status: "reserved",
-          count: { countedTokens: 85, uncountedTokenUpperBound: 15 },
+          count: { countedTokens: 85, uncountedTokenUpperBound: null },
         }],
       },
     };

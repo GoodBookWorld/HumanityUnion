@@ -517,6 +517,8 @@ describe("Admin synchronization plan route", () => {
     assert.equal((await request(undefined, {}, operation)).status, 401);
     assert.equal((await request("member", {}, operation)).status, 403);
     assert.equal((await request("admin", {}, { body: { ...operation.body, surprise: true } })).status, 400);
+    assert.equal((await request("admin", {}, { body: { ...operation.body, acceptEstimatedAllowance: false } })).status, 400);
+    assert.equal((await request("admin", {}, { body: { ...operation.body, acceptEstimatedAllowance: true } })).status, 409);
     assert.equal((await request("admin", {}, operation)).status, 409);
     assert.deepEqual(await listWebUiMessagePacks(), []);
   });

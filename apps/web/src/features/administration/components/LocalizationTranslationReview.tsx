@@ -44,6 +44,9 @@ function ReviewEntry({ entry }: { readonly entry: LocalizationTranslationReviewE
       {operationLabel[entry.operation]} · {stateLabel[entry.state]} ·{" "}
       {entry.validation === "passed" ? "Validation passed" : "Validation failed"}
       {entry.reason ? <p>{entry.reason}</p> : null}
+      {entry.state === "review" && /\{\s*[^,{}]+\s*,\s*(?:plural|selectordinal)\s*,/.test(entry.source) ? (
+        <p>Check representative counts and the target locale’s plural categories before approving.</p>
+      ) : null}
       <dl className="localization-center__review-values">
         <dt>English source for this review</dt>
         <dd dir="auto" lang="en">

@@ -167,6 +167,9 @@ export interface LocalizationGeminiPreparation {
     readonly thinkingTokenLimit: number;
     readonly maxAttempts: number;
     readonly maxCountRequests?: number;
+    readonly costMode?: "estimated-allowance";
+    /** Modeled for all offered attempts at the counted-input and generation limits; not a billing cap. */
+    readonly modeledMaxCostMicros?: number;
     readonly maxCostMicros: number;
     readonly estimatedCostMicros: number | null;
     readonly priceBasis: string;
@@ -176,8 +179,13 @@ export interface LocalizationGeminiPreparation {
     readonly completed: number;
     readonly attempts: number;
     readonly countRequestsReserved?: number;
+    readonly costMode?: "estimated-allowance";
     readonly reservedMicros: number;
-    readonly reportedUsage: { inputTokens: number; outputTokens: number; thinkingTokens: number } | null;
+    readonly reportedUsage: {
+      inputTokens: number | null;
+      outputTokens: number | null;
+      thinkingTokens: number | null;
+    } | null;
     readonly actualCostMicros: number | null;
   };
 }

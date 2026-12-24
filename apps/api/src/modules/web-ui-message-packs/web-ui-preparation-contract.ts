@@ -26,6 +26,12 @@ export type WebUiPreparationUsage = {
   readonly thinkingTokens: number | null;
 };
 
+export type WebUiPreparationCount = {
+  readonly countedTokens: number;
+  /** null explicitly records that estimated mode has no bound for omitted input. */
+  readonly uncountedTokenUpperBound: number | null;
+};
+
 export type WebUiPreparationAttempt = {
   readonly items: readonly string[];
   readonly reservedAt: number;
@@ -33,10 +39,7 @@ export type WebUiPreparationAttempt = {
   readonly status: "counting" | "counted" | "reserved" | "responded" | "uncertain";
   readonly usage: WebUiPreparationUsage | null;
   readonly requestDigest?: string;
-  readonly count?: {
-    readonly countedTokens: number;
-    readonly uncountedTokenUpperBound: number;
-  } | null; // absent: no count needed; null: count reserved, no result yet
+  readonly count?: WebUiPreparationCount | null; // absent: no count needed; null: count reserved, no result yet
 };
 
 export type WebUiPreparationRun = {
@@ -50,6 +53,7 @@ export type WebUiPreparationRun = {
   readonly priceBasis: string;
   readonly priceExpiresAt?: number;
   readonly inputAccountingVersion?: string;
+  readonly costMode?: "estimated-allowance";
   readonly maxCountRequests?: number;
   readonly inputTokenLimit: number;
   readonly outputTokenLimit: number;

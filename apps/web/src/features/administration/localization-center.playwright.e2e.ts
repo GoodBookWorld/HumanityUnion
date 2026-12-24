@@ -115,10 +115,10 @@ const publish = (locale: string, planToken: string): ApiCall => ({
   body: { planToken },
 });
 
-const prepare = (token: string): ApiCall => ({
+const prepare = (token: string, acceptEstimatedAllowance?: true): ApiCall => ({
   method: "POST",
   path: `${path}/prepare-with-gemini`,
-  body: { token },
+  body: { token, ...(acceptEstimatedAllowance && { acceptEstimatedAllowance }) },
 });
 
 function geminiOffer(token: string): LocalizationGeminiPreparation {
@@ -477,13 +477,14 @@ test("displays discovery read-only and requires separate approval and synchroniz
   expect(calls).toEqual(expectedCalls);
 });
 
-test("requires consolidated consent, trusts refreshed Gemini status over the acknowledgement, and leaves drafts for review", async ({ page }) => {
+test("requires explicit estimated consent, trusts refreshed Gemini status, and leaves ICU drafts for review", async ({ page }) => {
   const ready = plan(language("de", "German", { planToken: "de-ready" }));
   const refresh = holdResponse();
   const result = {
     completed: 1,
     attempts: 2,
-    reservedMicros: 110_000,
+    reservedMicros: 15_040,
+    costMode: "estimated-allowance" as const,
     reportedUsage: null,
     actualCostMicros: null,
   };
@@ -501,9 +502,9 @@ test("requires consolidated consent, trusts refreshed Gemini status over the ack
         locale: "ar",
         path: "workspace.messages",
         operation: "insert",
-        source: "Messages",
+        source: "{count, plural, one {One message} other {# messages}}",
         expectedTarget: null,
-        target: "الرسائل",
+        target: "{count, plural, one {رسالة واحدة} other {# رسائل}}",
         sourceFingerprint: "source-id",
         targetFingerprint: "target-id",
         validation: "passed",
@@ -512,9 +513,18 @@ test("requires consolidated consent, trusts refreshed Gemini status over the ack
       }],
     }],
   };
+  const preparation: LocalizationGeminiPreparation = {
+    status: "idle",
+    offer: {
+      ...geminiOffer("offer-1").offer!,
+      costMode: "estimated-allowance", model: "gemini-3.5-flash-lite",
+      maxCostMicros: 50_000, modeledMaxCostMicros: 30_080, maxAttempts: 4, maxCountRequests: 4,
+      inputTokenLimit: 8_000, outputTokenLimit: 2_048, thinkingTokenLimit: 2_048,
+    },
+  };
   const steps = [
-    { call: checkPlan, response: { ...ready, geminiPreparation: geminiOffer("offer-1") } },
-    { call: prepare("offer-1"), response: { state: "complete" } },
+    { call: checkPlan, response: { ...ready, geminiPreparation: preparation } },
+    { call: prepare("offer-1", true), response: { state: "complete" } },
     {
       call: checkPlan,
       response: { ...ready, geminiPreparation: { status: "running" as const, result } },
@@ -533,7 +543,10 @@ test("requires consolidated consent, trusts refreshed Gemini status over the ack
   const sync = center.getByRole("button", { name: "Synchronize all languages", exact: true });
   const diagnostics = detailToggle(center, /^Language details and diagnostics$/).locator("..");
 
-  await expect(panel.getByText(/Estimated cost: unknown/)).toBeVisible();
+  await expect(panel.getByText(/Estimated cost for all allowed attempts: up to \$0\.03008 USD/)).toBeVisible();
+  await expect(panel.getByText("This is not a billing cap.")).toBeVisible();
+  await expect(consent).toHaveAccessibleName(/actual billing may exceed it/);
+  await expect(detailToggle(panel, /^Token limits and pricing$/).locator("..")).toHaveJSProperty("open", false);
   await expect(diagnostics).toHaveJSProperty("open", false);
   await expect(sync).toHaveClass(/hu-button--primary/);
   await expect(sync).toBeEnabled();
@@ -557,6 +570,9 @@ test("requires consolidated consent, trusts refreshed Gemini status over the ack
   }
   await expect(panel.getByRole("status")).toContainText("Gemini preparation is running");
   await expect(start).toHaveCount(0);
+  const accounting = detailToggle(panel, /^Preparation accounting$/);
+  await expect(accounting.locator("..")).toHaveJSProperty("open", false);
+  await accounting.click();
   await expect(panel.getByText(/Actual cost: unknown. Provider-reported token usage: unknown/)).toBeVisible();
 
   await check.click();
@@ -566,6 +582,7 @@ test("requires consolidated consent, trusts refreshed Gemini status over the ack
   await expect(review).toHaveText("Gemini-generated drafts · 1 entry · Needs review");
   await expect(review.locator("..")).toHaveJSProperty("open", false);
   await review.click();
+  await expect(review.locator("..").getByText(/representative counts and the target locale’s plural categories/)).toBeVisible();
   await expect(review.locator("..").getByRole("button", { name: "Approve entire review group" })).toBeDisabled();
   await expect(sync).toBeEnabled();
 
@@ -609,6 +626,7 @@ test("invalidates old Gemini consent and blocks stale offers until status can be
 
   await check.click();
   await expect(panel.getByRole("status")).toContainText("outcome of Gemini preparation is uncertain");
+  await detailToggle(panel, /^Preparation accounting$/).click();
   await expect(panel.getByText(/Actual cost: unknown/)).toBeVisible();
   await expect(start).toHaveCount(0);
   await expect(warning).toHaveCount(0);

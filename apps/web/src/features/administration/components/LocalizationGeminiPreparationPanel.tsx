@@ -29,10 +29,11 @@ function GeminiPreparationOffer({
 }: {
   readonly offer: NonNullable<LocalizationGeminiPreparation["offer"]>;
   readonly disabled: boolean;
-  readonly onPrepare: (token: string) => void;
+  readonly onPrepare: (token: string, acceptEstimatedAllowance?: true) => void;
 }) {
   const [consented, setConsented] = useState(false);
   const keyCount = offer.languages.reduce((total, { count }) => total + count, 0);
+  const estimated = offer.costMode === "estimated-allowance";
 
   return (
     <>
@@ -50,21 +51,34 @@ function GeminiPreparationOffer({
         ))}
       </ul>
       <p className="hu-caption">
-        Model: <bdi>{offer.model}</bdi>. Token limits per attempt: {offer.inputTokenLimit} input ·{" "}
-        {offer.outputTokenLimit} output · {offer.thinkingTokenLimit} thinking.
-        {" "}Thinking tokens count toward the output limit.
-      </p>
-      <p className="hu-caption">
-        Maximum generation attempts: {offer.maxAttempts}.
+        Model: <bdi>{offer.model}</bdi>. Maximum generation attempts: {offer.maxAttempts}.
         {Boolean(offer.maxCountRequests) &&
           ` Up to ${offer.maxCountRequests} unbilled token counts before generation.`}
-        {" "}Spending limit: {formatCost(offer.maxCostMicros)}.
-        {" "}Estimated cost: {formatCost(offer.estimatedCostMicros)}.
       </p>
-      <p className="hu-caption">
-        Pricing basis: <bdi>{offer.priceBasis}</bdi>. Offer expires{" "}
-        <time dateTime={offer.expiresAt}>{new Date(offer.expiresAt).toLocaleString()}</time>.
-      </p>
+      {estimated ? (
+        <p className="hu-caption">
+          Estimated cost for all allowed attempts: up to {formatCost(offer.modeledMaxCostMicros)} using
+          the counted tokens and configured limits. Estimated run allowance: {formatCost(offer.maxCostMicros)}.
+          <strong> This is not a billing cap.</strong> Gemini’s token count may omit input that is billed,
+          so actual charges can be higher than the allowance.
+        </p>
+      ) : (
+        <p className="hu-caption">
+          Spending limit: {formatCost(offer.maxCostMicros)}.
+          {" "}Estimated cost: {formatCost(offer.estimatedCostMicros)}.
+        </p>
+      )}
+      <details className="hu-caption">
+        <summary>Token limits and pricing</summary>
+        <p>
+          Per attempt: {offer.inputTokenLimit} {estimated ? "counted input" : "input"} tokens ·{" "}
+          {offer.outputTokenLimit} combined output and thinking tokens.
+        </p>
+        <p>
+          Pricing basis: <bdi>{offer.priceBasis}</bdi>. Offer expires{" "}
+          <time dateTime={offer.expiresAt}>{new Date(offer.expiresAt).toLocaleString()}</time>.
+        </p>
+      </details>
       <p className="hu-caption">
         <label>
           <input
@@ -75,7 +89,9 @@ function GeminiPreparationOffer({
           />{" "}
           I consent to send the English source UI text for all listed locale batches to Gemini
           {offer.maxCountRequests ? " for token counting and generation" : ""}
-          {" "}and authorize provider charges within the displayed limits.
+          {estimated
+            ? " and authorize this run under the estimated allowance, knowing actual billing may exceed it."
+            : " and authorize provider charges within the displayed limits."}
         </label>
       </p>
       <button
@@ -85,7 +101,7 @@ function GeminiPreparationOffer({
         onClick={() => {
           if (disabled || !consented) return;
           setConsented(false);
-          onPrepare(offer.token);
+          onPrepare(offer.token, estimated ? true : undefined);
         }}
       >
         Prepare with Gemini
@@ -103,7 +119,7 @@ export function LocalizationGeminiPreparationPanel({
   readonly preparation?: LocalizationGeminiPreparation;
   readonly busy: boolean;
   readonly preparing: boolean;
-  readonly onPrepare: (token: string) => void;
+  readonly onPrepare: (token: string, acceptEstimatedAllowance?: true) => void;
 }) {
   if (!preparation) return null;
 
@@ -126,16 +142,20 @@ export function LocalizationGeminiPreparationPanel({
         <p className="hu-caption">
           UI strings prepared: {result.completed}. Generation attempts reserved: {result.attempts}.
           {result.countRequestsReserved !== undefined && ` Token counts reserved: ${result.countRequestsReserved}.`}
-          {" "}Budget reserved: {formatCost(result.reservedMicros)}.
         </p>
       ) : null}
       {showBilling ? (
-        <p className="hu-caption">
-          Actual cost: {formatCost(result?.actualCostMicros)}. Provider-reported token usage:{" "}
-          {usage
-            ? `${usage.inputTokens} input · ${usage.outputTokens} output · ${usage.thinkingTokens} thinking`
-            : "unknown"}.
-        </p>
+        <details className="hu-caption">
+          <summary>Preparation accounting</summary>
+          <p>
+            {result?.costMode === "estimated-allowance" ? "Estimated allowance reserved" : "Budget reserved"}:{" "}
+            {formatCost(result?.reservedMicros)}. Actual cost: {formatCost(result?.actualCostMicros)}.
+            {" "}Provider-reported token usage:{" "}
+            {usage
+              ? `${usage.inputTokens ?? "unknown"} input · ${usage.outputTokens ?? "unknown"} output · ${usage.thinkingTokens ?? "unknown"} thinking`
+              : "unknown"}.
+          </p>
+        </details>
       ) : null}
       {offer ? (
         <GeminiPreparationOffer
