@@ -35,7 +35,7 @@ Service Worker (static shell only) + Manifest (start_url=/workspace)
 | Layer | Runtime | Build | Start |
 |---|---|---|---|
 | Web | Next.js 16.2 (`output: "standalone"`) | `pnpm --filter @hu/web build` / root `pnpm build` | `next start -p 3000` or Docker `node apps/web/server.js` |
-| API | Express + TypeScript | `tsc -p apps/api` | `node dist/index.js` (compiled) or Docker `pnpm start:prod` (tsx source) |
+| API | Express + TypeScript | `pnpm run build:api` (repo root) | `node apps/api/dist/index.js` (repo root) |
 | Package manager | pnpm 11.9 | Node `>=20` | |
 | Existing compose | `docker-compose.yml` — api + web + nginx | Atlas external | Health: `/api/v1/health`, `/health` |
 
@@ -684,10 +684,10 @@ API: proxy with **bypass cache** / `Cache-Control: private` respect. Public HTML
 pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm lint
-pnpm build   # API tsc + Web next build --webpack
+pnpm build   # API compile and artifact verification, then WEB production build
 
 # Or filtered
-pnpm --filter @hu/api build
+pnpm run build:api
 pnpm --filter @hu/web build
 ```
 

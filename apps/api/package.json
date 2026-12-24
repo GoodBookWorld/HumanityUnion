@@ -66,7 +66,8 @@
     "retry:failed-outbox": "tsx src/scripts/retry-failed-outbox-record.ts",
     "cleanup:bootstrap-initiative": "tsx src/scripts/cleanup-bootstrap-initiative.ts",
     "typecheck": "tsc --noEmit",
-    "build": "node ./scripts/package-intelligence-policy.mjs && tsc && node --import tsx ../../scripts/check-web-ui-catalog-parity.mjs --package-api-artifact"
+    "verify:web-ui-discovery-artifact": "node ./scripts/verify-web-ui-discovery-artifact.mjs",
+    "build": "node ./scripts/package-intelligence-policy.mjs && tsc && node --import tsx ../../scripts/check-web-ui-catalog-parity.mjs --package-api-artifact && node ./scripts/verify-web-ui-discovery-artifact.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1108.0",
