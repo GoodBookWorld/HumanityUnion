@@ -104,6 +104,15 @@ export class MongoAdminNotificationPersistenceAdapter
     return (result.deletedCount ?? 0) > 0;
   }
 
+  async deleteBySourceEventId(sourceEventId: string): Promise<number> {
+    await ensureMongoReady();
+    const collection = getMongoCollection<AdminNotificationDocument>(
+      MONGO_COLLECTIONS.adminNotifications,
+    );
+    const result = await collection.deleteMany({ sourceEventId });
+    return result.deletedCount ?? 0;
+  }
+
   async updateBySourceEventId(input: {
     sourceEventId: string;
     title?: string;

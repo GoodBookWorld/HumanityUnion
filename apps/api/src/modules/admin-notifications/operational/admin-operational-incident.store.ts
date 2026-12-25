@@ -1,4 +1,4 @@
-import type { AdminOpsDedupeKey } from "@hu/types";
+import type { AdminConditionDedupeKey } from "@hu/types";
 
 import { MONGO_COLLECTIONS } from "../../../infrastructure/mongodb/mongo-collections.js";
 import { isMongoConfigured } from "../../../infrastructure/mongodb/mongo-config.js";
@@ -17,7 +17,7 @@ interface IncidentDocument extends AdminOperationalIncident {
 class MemoryAdminOperationalIncidentStore implements AdminOperationalIncidentStore {
   private rows = new Map<string, AdminOperationalIncident>();
 
-  async findByDedupeKey(dedupeKey: AdminOpsDedupeKey): Promise<AdminOperationalIncident | null> {
+  async findByDedupeKey(dedupeKey: AdminConditionDedupeKey): Promise<AdminOperationalIncident | null> {
     const row = this.rows.get(dedupeKey);
     return row ? structuredClone(row) : null;
   }
@@ -32,7 +32,7 @@ class MemoryAdminOperationalIncidentStore implements AdminOperationalIncidentSto
 }
 
 class MongoAdminOperationalIncidentStore implements AdminOperationalIncidentStore {
-  async findByDedupeKey(dedupeKey: AdminOpsDedupeKey): Promise<AdminOperationalIncident | null> {
+  async findByDedupeKey(dedupeKey: AdminConditionDedupeKey): Promise<AdminOperationalIncident | null> {
     if (!isMongoConfigured()) {
       return null;
     }

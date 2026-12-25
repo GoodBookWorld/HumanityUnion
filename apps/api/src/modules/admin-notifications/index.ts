@@ -79,6 +79,7 @@ export {
   listActiveAdminUserIds,
   projectAdminNotificationForAdmins,
   updateAdminNotificationsBySourceEventId,
+  deleteAdminNotificationsBySourceEventId,
   ADMIN_NOTIFICATION_RETENTION_DAYS,
   computeAdminNotificationExpireAt,
 } from "./admin-notification.service.js";
@@ -107,3 +108,21 @@ export {
   resetAdminOperationalIncidentStoreForTests,
   resolveAdminOperationalIncidentStore,
 } from "./operational/admin-operational-incident.store.js";
+export {
+  detectAdminPricingCondition,
+  ADMIN_PRICING_CONDITION_KEY,
+} from "./conditions/detect-admin-pricing-condition.js";
+export {
+  detectAdminUiIssueCondition,
+  detectAdminUiReviewCondition,
+  detectAdminRecoveryNotificationCondition,
+  detectAdminReconciliationNotificationCondition,
+} from "./conditions/detect-admin-localization-conditions.js";
+export {
+  evaluateAdminPricingConditions,
+  resetAdminPricingConditionEvaluationForTests,
+} from "./conditions/evaluate-admin-pricing-conditions.js";
+export {
+  evaluateAdminLocalizationConditions,
+  resetAdminLocalizationConditionEvaluationForTests,
+} from "./conditions/evaluate-admin-localization-conditions.js";

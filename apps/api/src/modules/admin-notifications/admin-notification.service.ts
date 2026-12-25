@@ -114,6 +114,17 @@ export async function projectAdminNotificationForAdmins(
 /**
  * Pack 22E.3 — escalate presentation on existing inbox rows for an active incident.
  */
+export async function deleteAdminNotificationsBySourceEventId(
+  sourceEventId: string,
+  deps: AdminNotificationProjectionDeps = {},
+): Promise<number> {
+  const persistence = deps.persistence ?? resolveAdminNotificationPersistenceAdapter();
+  if (!persistence.deleteBySourceEventId) {
+    return 0;
+  }
+  return persistence.deleteBySourceEventId(sourceEventId);
+}
+
 export async function updateAdminNotificationsBySourceEventId(
   input: {
     sourceEventId: string;

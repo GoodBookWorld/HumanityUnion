@@ -34,6 +34,19 @@ export async function deleteAdminNotification(
   );
 }
 
+/** AUTO-07B.2 — Admin inbox refresh evaluates stored Gemini pricing conditions. */
+export async function evaluateAdminPricingConditions(): Promise<{
+  opened: string[];
+  escalated: string[];
+  recovered: string[];
+  unchanged: string[];
+  skipped: string[];
+}> {
+  return apiRequest("/api/v1/admin/notifications/evaluate-pricing-conditions", {
+    method: "POST",
+  });
+}
+
 /** Pack 22E.3 — Diagnostics refresh evaluates operational health → Admin inbox. */
 export async function evaluateAdminOperationalAlerts(): Promise<{
   opened: string[];

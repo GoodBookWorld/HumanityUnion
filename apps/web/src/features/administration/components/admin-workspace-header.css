@@ -144,6 +144,22 @@
   font-weight: 600;
 }
 
+.admin-workspace-header__severity {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.admin-workspace-header__severity--warning {
+  color: #8a5a00;
+}
+
+.admin-workspace-header__severity--critical {
+  color: #b42318;
+}
+
 .admin-workspace-header__row-target,
 .admin-workspace-header__row-actor {
   color: var(--hu-color-text-muted, #5f6775);

@@ -59,7 +59,7 @@ describe("Pack 22E.2 — Admin Notification widget & panel", () => {
     assert.match(header, /fetchAdminNotifications/);
     assert.match(header, /fetchAdminNotificationCount/);
     assert.match(header, /resolveAdminNotificationHref\(notification\)/);
-    assert.match(header, /<Link href=\{href\}/);
+    assert.match(header, /<Link[\s\S]*href=\{href\}/);
     assert.match(header, /notification\.actorLabel/);
     assert.match(header, /notification\.targetLabel/);
 
@@ -117,6 +117,10 @@ describe("Pack 22E.2 — Admin Notification widget & panel", () => {
     }
     // Widget does not evaluate health itself (Pack 22E.3 Diagnostics does).
     assert.doesNotMatch(header, /evaluateAdminOperationalAlerts|fetchApiHealth/);
+    assert.match(header, /evaluateAdminPricingConditions/);
+    assert.doesNotMatch(header, /setInterval|localization-synchronization-plan/);
+    assert.match(header, /item/);
+    assert.doesNotMatch(header, /unread/);
     const api = readWeb("features/administration/admin-notification-api.ts");
     assert.doesNotMatch(api, /useUnreadNotificationCount|pwa-app-badge|member_notifications/);
     assert.doesNotMatch(api, /\/api\/v1\/notifications[^/]/);

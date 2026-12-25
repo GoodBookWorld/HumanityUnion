@@ -8,6 +8,7 @@ import type { AdminNotification, AdminNotificationType } from "@hu/types";
 
 import {
   deleteAdminNotification,
+  evaluateAdminPricingConditions,
   fetchAdminNotificationCount,
   fetchAdminNotifications,
 } from "../admin-notification-api";
@@ -50,6 +51,11 @@ export function AdminWorkspaceHeader({ title, subtitle }: AdminWorkspaceHeaderPr
   openRef.current = open;
 
   const refreshCount = useCallback(async () => {
+    try {
+      await evaluateAdminPricingConditions();
+    } catch {
+      // Pricing evaluation is best-effort; inbox count still loads.
+    }
     try {
       const result = await fetchAdminNotificationCount();
       setCount(typeof result.count === "number" ? result.count : 0);
@@ -136,7 +142,7 @@ export function AdminWorkspaceHeader({ title, subtitle }: AdminWorkspaceHeaderPr
           aria-controls={panelId}
           aria-label={
             count > 0
-              ? `Notification, ${count} unread`
+              ? `Notification, ${count} ${count === 1 ? "item" : "items"}`
               : "Notification"
           }
           onClick={() => void handleToggle()}
@@ -210,6 +216,9 @@ export function AdminWorkspaceHeader({ title, subtitle }: AdminWorkspaceHeaderPr
                       targetHref: href,
                     })
                   : null;
+                const conditionAlert =
+                  notification.type === "admin_condition" ||
+                  notification.type === "operational_alert";
                 const content = (
                   <>
                     {dateLabel ? (
@@ -219,6 +228,13 @@ export function AdminWorkspaceHeader({ title, subtitle }: AdminWorkspaceHeaderPr
                       >
                         {dateLabel}
                       </time>
+                    ) : null}
+                    {conditionAlert && notification.severity ? (
+                      <span
+                        className={`admin-workspace-header__severity admin-workspace-header__severity--${notification.severity}`}
+                      >
+                        {notification.severity === "critical" ? "Critical" : "Warning"}
+                      </span>
                     ) : null}
                     <span className="admin-workspace-header__row-title">{typeLabel}</span>
                     {notification.targetLabel ? (

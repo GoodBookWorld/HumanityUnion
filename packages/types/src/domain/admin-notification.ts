@@ -19,6 +19,8 @@ export const ADMIN_NOTIFICATION_TYPES = [
   "integrity_media_author_message",
   /** HU-RRP-06C — Regional Representative application submitted or resubmitted. */
   "rrp_application_submitted",
+  /** HU-LOCALIZATION-AUTO-07B.2 — actionable administrative condition. */
+  "admin_condition",
 ] as const;
 
 export type AdminNotificationType = (typeof ADMIN_NOTIFICATION_TYPES)[number];
@@ -36,7 +38,7 @@ export interface AdminNotification {
   targetHref?: string;
   sourceEventId?: string;
   dedupeKey?: string;
-  /** Pack 22E.3 — ops alerts only. */
+  /** Pack 22E.3 / AUTO-07B.2 — ops and condition alerts. */
   severity?: AdminNotificationSeverity;
   /**
    * Pack 22E.3 — Mongo TTL bound (90 days). Cleared rows are hard-deleted;
@@ -62,3 +64,15 @@ export const ADMIN_OPS_DEDUPE_KEYS = [
 ] as const;
 
 export type AdminOpsDedupeKey = (typeof ADMIN_OPS_DEDUPE_KEYS)[number];
+
+/** AUTO-07B.2 — localization condition keys (stable). */
+export const ADMIN_LOCALIZATION_DEDUPE_KEYS = [
+  "loc:pricing",
+  "loc:ui-issues",
+  "loc:ui-reviews",
+] as const;
+
+export type AdminLocalizationDedupeKey = (typeof ADMIN_LOCALIZATION_DEDUPE_KEYS)[number];
+
+/** Extensible incident identity. Future sources add keys without a new store. */
+export type AdminConditionDedupeKey = AdminOpsDedupeKey | AdminLocalizationDedupeKey | (string & {});

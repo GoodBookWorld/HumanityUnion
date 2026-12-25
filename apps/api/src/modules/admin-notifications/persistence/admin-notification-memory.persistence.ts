@@ -64,6 +64,17 @@ export class MemoryAdminNotificationPersistenceAdapter
     return true;
   }
 
+  async deleteBySourceEventId(sourceEventId: string): Promise<number> {
+    let deleted = 0;
+    for (const [id, row] of this.notifications.entries()) {
+      if (row.sourceEventId === sourceEventId) {
+        this.notifications.delete(id);
+        deleted += 1;
+      }
+    }
+    return deleted;
+  }
+
   async updateBySourceEventId(input: {
     sourceEventId: string;
     title?: string;

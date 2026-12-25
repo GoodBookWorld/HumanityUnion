@@ -30,6 +30,8 @@ export interface AdminNotificationPersistenceAdapter {
     targetLabel?: string;
     severity?: AdminNotification["severity"];
   }): Promise<number>;
+  /** AUTO-07B.2 — remove remaining inbox rows for a resolved condition episode. */
+  deleteBySourceEventId?(sourceEventId: string): Promise<number>;
 }
 
 export const ADMIN_NOTIFICATION_DEFAULT_LIST_LIMIT = 50;

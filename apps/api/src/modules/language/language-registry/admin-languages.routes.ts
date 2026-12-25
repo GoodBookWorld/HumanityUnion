@@ -150,7 +150,12 @@ adminLanguagesRouter.put(
   async (req, res) => {
     res.set("Cache-Control", "private, no-store");
     try {
-      res.json(createSuccessResponse(await updateAdminWebUiGeminiPricing(req.auth!.id, req.body)));
+      const updated = await updateAdminWebUiGeminiPricing(req.auth!.id, req.body);
+      const { evaluateAdminPricingConditions } = await import(
+        "../../admin-notifications/conditions/evaluate-admin-pricing-conditions.js"
+      );
+      await evaluateAdminPricingConditions({ skipThrottle: true }).catch(() => undefined);
+      res.json(createSuccessResponse(updated));
     } catch (error) {
       if (resolveErrorStatus(error) >= 500) {
         res.status(503).json(createFailureResponse("Could not confirm the pricing update. Reload the settings."));
@@ -172,6 +177,12 @@ adminLanguagesRouter.get(
         actorUserId: req.auth!.id,
         contentLanguageId: req.query.contentLanguageId,
       });
+      if (req.query.contentLanguageId == null) {
+        const { evaluateAdminLocalizationConditions } = await import(
+          "../../admin-notifications/conditions/evaluate-admin-localization-conditions.js"
+        );
+        await evaluateAdminLocalizationConditions(plan).catch(() => undefined);
+      }
       res.json(createSuccessResponse(plan, "Localization synchronization status checked."));
     } catch (error) {
       const status = resolveErrorStatus(error);

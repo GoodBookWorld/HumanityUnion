@@ -61,6 +61,10 @@ describe("HU-RRP-06C.3D RRP admin notification WEB", () => {
     for (const type of ADMIN_NOTIFICATION_TYPES) {
       const label = resolveAdminNotificationTypeLabel({ type, title: "fallback-title" });
       assert.ok(typeof label === "string" && label.length > 0);
+      if (type === "admin_condition") {
+        assert.equal(label, "fallback-title");
+        continue;
+      }
       assert.notEqual(label, "fallback-title");
     }
   });
@@ -116,6 +120,9 @@ describe("HU-RRP-06C.3D RRP admin notification WEB", () => {
         adminNotifications: { types: Record<string, string> };
       };
       for (const type of ADMIN_NOTIFICATION_TYPES) {
+        if (type === "admin_condition") {
+          continue;
+        }
         assert.equal(
           typeof catalog.adminNotifications.types[type],
           "string",
@@ -129,7 +136,10 @@ describe("HU-RRP-06C.3D RRP admin notification WEB", () => {
     }
 
     // Future-language fallback: English catalog remains the shared source tree.
-    assert.ok(Object.keys(en.adminNotifications.types).length >= ADMIN_NOTIFICATION_TYPES.length);
+    assert.ok(
+      Object.keys(en.adminNotifications.types).length >=
+        ADMIN_NOTIFICATION_TYPES.filter((type) => type !== "admin_condition").length,
+    );
   });
 
   it("wires AdminWorkspaceHeader to shared i18n without a parallel inbox UI", () => {

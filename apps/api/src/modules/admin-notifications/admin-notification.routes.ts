@@ -116,6 +116,28 @@ adminNotificationsRouter.delete(
 );
 
 /**
+ * AUTO-07B.2 — lightweight pricing condition evaluation for Admin inbox refresh.
+ * Does not scan catalogs, call providers, or evaluate operational health.
+ */
+adminNotificationsRouter.post(
+  "/evaluate-pricing-conditions",
+  authenticationMiddleware,
+  requireAuthenticationMiddleware,
+  async (req, res) => {
+    try {
+      await assertAdminForEvaluate(req.auth!.id);
+      const { evaluateAdminPricingConditions } = await import(
+        "./conditions/evaluate-admin-pricing-conditions.js"
+      );
+      const result = await evaluateAdminPricingConditions();
+      res.json(createSuccessResponse(result, "Pricing conditions evaluated."));
+    } catch (error) {
+      handleError(res, error);
+    }
+  },
+);
+
+/**
  * Pack 22E.3 — evaluate operational health transitions into Admin inbox.
  * Idempotent; intended for Diagnostics refresh (not public /health).
  */

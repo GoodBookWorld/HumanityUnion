@@ -18,12 +18,29 @@ const ADMIN_NOTIFICATION_TYPE_LABELS: Record<AdminNotificationType, string> = {
   member_badge_order_paid: "Member badge order paid",
   integrity_media_author_message: "Integrity Media author message",
   rrp_application_submitted: "Regional Representative application submitted",
+  admin_condition: "Administrative alert",
 };
+
+const ADMIN_CONDITION_HREFS = new Set([
+  "/admin/languages#gemini-pricing",
+  "/admin/languages#localization-issues",
+  "/admin/languages#localization-approvals",
+  "/admin/diagnostics",
+]);
+
+export function isSafeAdminConditionHref(href: string | null | undefined): boolean {
+  const raw = href?.trim() ?? "";
+  return ADMIN_CONDITION_HREFS.has(raw);
+}
 
 export function resolveAdminNotificationTypeLabel(
   notification: Pick<AdminNotification, "type" | "title">,
   translateType?: (type: AdminNotificationType) => string | undefined,
 ): string {
+  if (notification.type === "admin_condition") {
+    const title = notification.title?.trim();
+    return title && title.length > 0 ? title : ADMIN_NOTIFICATION_TYPE_LABELS.admin_condition;
+  }
   if (translateType) {
     const localized = translateType(notification.type)?.trim();
     if (localized) {
@@ -71,6 +88,10 @@ export function isSafeAdminRrpNotificationHref(href: string | null | undefined):
 export function resolveAdminNotificationHref(
   notification: Pick<AdminNotification, "type" | "targetHref" | "sourceEventId">,
 ): string | null {
+  if (notification.type === "admin_condition") {
+    return isSafeAdminConditionHref(notification.targetHref) ? notification.targetHref!.trim() : null;
+  }
+
   if (notification.type === "integrity_media_author_message") {
     return integrityMediaAuthorMessageNotificationHref(notification);
   }

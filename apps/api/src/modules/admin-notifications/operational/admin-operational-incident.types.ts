@@ -1,16 +1,18 @@
 /**
  * Pack 22E.3 — operational incident state (separate from visible Admin inbox rows).
  */
-import type { AdminNotificationSeverity, AdminOpsDedupeKey } from "@hu/types";
+import type { AdminConditionDedupeKey, AdminNotificationSeverity } from "@hu/types";
 
 export type AdminOperationalIncidentState = "active" | "recovered";
 
 export interface AdminOperationalIncident {
-  dedupeKey: AdminOpsDedupeKey;
+  dedupeKey: AdminConditionDedupeKey;
   incidentId: string;
   state: AdminOperationalIncidentState;
   severity: AdminNotificationSeverity;
   targetLabel: string;
+  title?: string;
+  targetHref?: string;
   openedAt: string;
   recoveredAt?: string;
   lastEvaluatedAt: string;
@@ -19,7 +21,7 @@ export interface AdminOperationalIncident {
 }
 
 export interface AdminOperationalIncidentStore {
-  findByDedupeKey(dedupeKey: AdminOpsDedupeKey): Promise<AdminOperationalIncident | null>;
+  findByDedupeKey(dedupeKey: AdminConditionDedupeKey): Promise<AdminOperationalIncident | null>;
   upsert(incident: AdminOperationalIncident): Promise<void>;
   clearForTests?(): void;
 }
