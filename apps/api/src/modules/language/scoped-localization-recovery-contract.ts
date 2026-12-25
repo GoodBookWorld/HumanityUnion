@@ -2,6 +2,13 @@ import { createHash } from "node:crypto";
 import type { LocalizationRecoveryIdentity } from "@hu/types";
 import { AdministrationValidationError } from "../administration/administration.errors.js";
 
+export type ScopedCtRecoveryClassification =
+  | "create_missing"
+  | "refresh_stale"
+  | "repair_invalid"
+  | "no_action"
+  | "unsupported";
+
 export type ScopedRecoveryInspection = {
   state: "gap" | "excluded";
   reason: string;
@@ -10,13 +17,18 @@ export type ScopedRecoveryInspection = {
   estimatedInputTokens: number;
   maxOutputTokens: number;
   terminologyBasis?: string;
+  classification?: ScopedCtRecoveryClassification;
 };
 
 export const RECOVERY_APPROVAL_TTL_MS = 2 * 60_000;
 export const RECOVERY_EXECUTION_TTL_MS = 15 * 60_000;
+/** PLP scoped recovery remains a single bounded request. */
 export const RECOVERY_MAX_REQUESTS = 1;
+/** Existing CT chunk planner already bounds one warm attempt to this many requests. */
+export const RECOVERY_CT_MAX_REQUESTS = 24;
 export const RECOVERY_MAX_REQUEST_BYTES = 48_000;
 export const RECOVERY_MAX_OUTPUT_TOKENS = 16_384;
+/** Per-request estimated allowance. Multi-request plans do not raise this ceiling. */
 export const RECOVERY_MAX_ESTIMATED_MICROS = 150_000;
 
 export function parseLocalizationRecoveryIdentity(input: unknown, locale: string): LocalizationRecoveryIdentity {
@@ -47,7 +59,7 @@ export function recoveryBasis(inspection: ScopedRecoveryInspection): string {
   return createHash("sha256").update(JSON.stringify([
     inspection.state, inspection.reason, inspection.operations, inspection.maxRequests,
     inspection.estimatedInputTokens, inspection.maxOutputTokens,
-    inspection.terminologyBasis ?? null,
+    inspection.terminologyBasis ?? null, inspection.classification ?? null,
   ])).digest("hex");
 }
 

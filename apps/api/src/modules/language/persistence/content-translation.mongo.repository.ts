@@ -39,6 +39,37 @@ export async function upsertContentTranslationMongo(
   return record;
 }
 
+/**
+ * Replace a stale or invalid machine row only when the observed identity is unchanged.
+ * Human and author-approved rows never match this filter.
+ */
+export async function replaceScopedMachineContentTranslationMongo(
+  record: TranslatedContentRecord,
+  expected: {
+    translationId: string;
+    updatedAt: string;
+    localizationInputVersion?: string | null;
+  },
+): Promise<boolean> {
+  await ensureMongoReady();
+  const result = await getMongoCollection<ContentTranslationDocument>(MONGO_COLLECTIONS.contentTranslations).updateOne(
+    {
+      sourceKind: record.sourceKind,
+      sourceRecordId: record.sourceRecordId,
+      sourceVersion: record.sourceVersion,
+      targetLanguage: record.targetLanguage,
+      translationId: expected.translationId,
+      updatedAt: expected.updatedAt,
+      translationKind: "machine",
+      ...(typeof expected.localizationInputVersion === "string"
+        ? { localizationInputVersion: expected.localizationInputVersion }
+        : {}),
+    },
+    { $set: { ...record } },
+  );
+  return result.matchedCount === 1 && result.modifiedCount === 1;
+}
+
 /** A scoped missing-row recovery must not replace a concurrent publication. */
 export async function insertContentTranslationMongoIfAbsent(record: TranslatedContentRecord): Promise<boolean> {
   await ensureMongoReady();

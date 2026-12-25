@@ -3,6 +3,7 @@ import { resolveLanguageRegistryLocale } from "../language-registry/language-reg
 import { truncatedPayloadKindFromFinishReason } from "../content-translation-provider-payload.js";
 import {
   isScopedRecoveryDispatch, recordScopedGeminiResponse, reserveScopedGeminiRequest,
+  scopedRecoveryMaxOutputTokens,
 } from "../scoped-localization-recovery-provider-gate.js";
 import {
   assertGeminiTranslationConfigured,
@@ -274,7 +275,7 @@ export class GeminiTranslationProvider implements TranslationProvider {
       ...buildGeminiTranslationContents(request, sourceLanguageName, targetLanguageName),
       generationConfig: {
         ...buildGeminiGenerationConfig({
-          maxOutputTokens: this.config.maxOutputTokens,
+          maxOutputTokens: scopedRecoveryMaxOutputTokens() ?? this.config.maxOutputTokens,
           responseSchema: request.responseSchema,
         }),
         ...(isScopedRecoveryDispatch() && { thinkingConfig: { thinkingLevel: "MINIMAL" } }),

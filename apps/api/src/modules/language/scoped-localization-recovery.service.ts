@@ -14,9 +14,10 @@ import {
 import { LanguageRegistryNotFoundError } from "./language-registry/language-registry.errors.js";
 import { loadAdminPersistedLanguageForDiagnostics } from "./language-registry/language-registry.service.js";
 import {
-  parseLocalizationRecoveryIdentity, RECOVERY_APPROVAL_TTL_MS, RECOVERY_EXECUTION_TTL_MS,
-  RECOVERY_MAX_ESTIMATED_MICROS, RECOVERY_MAX_OUTPUT_TOKENS, RECOVERY_MAX_REQUEST_BYTES,
-  RECOVERY_MAX_REQUESTS, recoveryBasis, recoveryIdentityDigest, recoveryUsdMicros,
+  parseLocalizationRecoveryIdentity, RECOVERY_APPROVAL_TTL_MS, RECOVERY_CT_MAX_REQUESTS,
+  RECOVERY_EXECUTION_TTL_MS, RECOVERY_MAX_ESTIMATED_MICROS, RECOVERY_MAX_OUTPUT_TOKENS,
+  RECOVERY_MAX_REQUEST_BYTES, RECOVERY_MAX_REQUESTS, recoveryBasis, recoveryIdentityDigest,
+  recoveryUsdMicros,
 } from "./scoped-localization-recovery-contract.js";
 import { approvedRecoveryModel, enqueueScopedRecovery, inspectScopedRecovery } from "./scoped-localization-recovery-evidence.js";
 import {
@@ -63,16 +64,21 @@ export async function previewScopedLocalizationRecovery(input: {
   }
   const evidence = await inspectScopedRecovery(identity);
   if (evidence.state !== "gap") return { identity, state: "excluded", reason: evidence.reason };
-  const outputLimit = config.maxOutputTokens;
+  const plannedRequests = evidence.maxRequests;
+  const outputLimit = evidence.maxOutputTokens;
   const inputEstimate = evidence.estimatedInputTokens;
-  if (evidence.maxRequests !== RECOVERY_MAX_REQUESTS || evidence.operations.length === 0 ||
-      !Number.isSafeInteger(inputEstimate) || inputEstimate < 1 || inputEstimate > RECOVERY_MAX_REQUEST_BYTES ||
+  const requestLimit = identity.owner === "plp" ? RECOVERY_MAX_REQUESTS : RECOVERY_CT_MAX_REQUESTS;
+  if (!Number.isSafeInteger(plannedRequests) || plannedRequests < 1 || plannedRequests > requestLimit ||
+      evidence.operations.length === 0 ||
+      !Number.isSafeInteger(inputEstimate) || inputEstimate < 1 ||
+      inputEstimate > RECOVERY_MAX_REQUEST_BYTES * plannedRequests ||
       !Number.isSafeInteger(outputLimit) || outputLimit <= 0 || outputLimit > RECOVERY_MAX_OUTPUT_TOKENS ||
-      !Number.isSafeInteger(evidence.maxOutputTokens) || evidence.maxOutputTokens > outputLimit) {
-    return { identity, state: "excluded", reason: "This gap cannot be recovered within the supported one-request execution limits." };
+      (identity.owner === "plp" && outputLimit !== config.maxOutputTokens) ||
+      (identity.owner === "ct" && outputLimit < config.maxOutputTokens)) {
+    return { identity, state: "excluded", reason: "This gap cannot be recovered within the supported execution limits." };
   }
   const estimatedUsdMicros = recoveryUsdMicros({
-    ...pricing.policy, inputTokens: inputEstimate, generatedTokens: outputLimit,
+    ...pricing.policy, inputTokens: inputEstimate, generatedTokens: outputLimit * plannedRequests,
   });
   if (recoveryUsdMicros({
     ...pricing.policy, inputTokens: RECOVERY_MAX_REQUEST_BYTES, generatedTokens: outputLimit,
@@ -89,12 +95,15 @@ export async function previewScopedLocalizationRecovery(input: {
     identity, basis: recoveryBasis(evidence), pricingRevision: pricing.revision, expiresAt,
     maxOutputTokens: outputLimit, providerTimeoutMs: config.timeoutMs, estimatedUsdMicros,
   });
+  const executionExpiresAt = Math.min(Date.now() + RECOVERY_EXECUTION_TTL_MS, Date.parse(pricing.policy.verifyBy));
   return {
     identity, state: "ready", reason: evidence.reason, token, expiresAt: new Date(expiresAt).toISOString(),
-    operations: evidence.operations, model: config.geminiModel, estimatedRequests: 1, maxRequests: 1, maxRetries: 0,
+    operations: evidence.operations, model: config.geminiModel,
+    estimatedRequests: plannedRequests, maxRequests: plannedRequests, maxRetries: 0,
     estimatedInputTokens: inputEstimate, maxOutputTokens: outputLimit, maxRequestBytes: RECOVERY_MAX_REQUEST_BYTES,
     providerTimeoutMs: config.timeoutMs, executionWindowSeconds: RECOVERY_EXECUTION_TTL_MS / 1000,
-    estimatedUsdMicros,
+    estimatedUsdMicros, classification: evidence.classification ?? evidence.reason,
+    pricingRevision: pricing.revision, executionExpiresAt: new Date(executionExpiresAt).toISOString(),
   };
 }
 
@@ -120,8 +129,10 @@ export async function approveScopedLocalizationRecovery(input: {
   const config = approvedRecoveryModel();
   if (!config || !offer || offer.actorUserId !== input.actorUserId || offer.languageId !== record.languageId ||
       offer.registryRevision !== record.updatedAt || offer.identity.locale !== record.locale || !isEligible(record) ||
-      offer.expiresAt <= Date.now() || offer.maxOutputTokens !== config.maxOutputTokens ||
-      offer.providerTimeoutMs !== config.timeoutMs) throw changed();
+      offer.expiresAt <= Date.now() || offer.providerTimeoutMs !== config.timeoutMs ||
+      (offer.identity.owner === "plp" && offer.maxOutputTokens !== config.maxOutputTokens) ||
+      (offer.identity.owner === "ct" && (offer.maxOutputTokens < config.maxOutputTokens ||
+        offer.maxOutputTokens > RECOVERY_MAX_OUTPUT_TOKENS))) throw changed();
   const current = await inspectScopedRecovery(offer.identity);
   if (current.state !== "gap" || recoveryBasis(current) !== offer.basis) throw changed();
 
@@ -141,8 +152,9 @@ export async function approveScopedLocalizationRecovery(input: {
         maxOutputTokens: offer.maxOutputTokens, maxRequestBytes: RECOVERY_MAX_REQUEST_BYTES,
         providerTimeoutMs: offer.providerTimeoutMs,
         dispatchBy: new Date(dispatchBy).toISOString(), settleBy: new Date(dispatchBy + 5 * 60_000).toISOString(),
-        responseRecorded: false, state: "queued", reason: "Approved and queued for exact-scope recovery.",
-        requests: 0, maxRequests: RECOVERY_MAX_REQUESTS, inputTokens: null, generatedTokens: null,
+        responseRecorded: false, completedRequests: 0, state: "queued",
+        reason: "Approved and queued for exact-scope recovery.",
+        requests: 0, maxRequests: current.maxRequests, inputTokens: null, generatedTokens: null,
         estimatedUsdMicros: offer.estimatedUsdMicros, observedUsdMicros: null, updatedAt: new Date(now).toISOString(),
       };
       await insertRecoveryRun(newRun, session, now);

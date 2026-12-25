@@ -456,7 +456,8 @@ const recoveryOffer: LocalizationRecoveryPreview = {
   token: "opaque-recovery-token", expiresAt: "2026-03-01T10:02:00Z",
   operations: ["build_presentation"], model: "test-gemini", estimatedRequests: 1, maxRequests: 1,
   maxRetries: 0, estimatedInputTokens: 123, maxOutputTokens: 456, maxRequestBytes: 48000,
-  estimatedUsdMicros: 231,
+  estimatedUsdMicros: 231, classification: "create_missing", pricingRevision: "pricing-rev-1",
+  executionExpiresAt: "2026-03-01T10:15:00Z",
 };
 const queuedRecovery: LocalizationRecoveryRun = {
   id: "run/ar +1", identity: recoveryIdentity, state: "queued", reason: "Approved and queued.",
@@ -510,13 +511,16 @@ test("approves one exact CT/PLP gap with bounded terms and refreshes the durable
   const consent = recovery.getByRole("checkbox", { name: /I approve recovery for this one item/ });
   await expect(approve).toBeDisabled();
   await expect(recovery).toContainText("1 candidate · Ready for confirmation");
+  await expect(recovery).toContainText("Classification: create_missing");
   await expect(recovery).toContainText("Confirmed gap: missing_current_artifact");
   await expect(recovery).toContainText("Operations: build_presentation · Model: test-gemini");
   await expect(recovery).toContainText("Estimated provider requests: 1 · Request limit: 1 · Retry attempts: 0");
   await expect(recovery).toContainText("Estimated input: 123 tokens · Estimated output: up to 456 tokens (limit)");
   await expect(recovery).toContainText("Request size limit: 48000 bytes");
   await expect(recovery).toContainText("Estimated cost: $0.000231 USD (not a billing total)");
+  await expect(recovery).toContainText("Pricing revision: pricing-rev-1");
   await expect(recovery.locator(`time[datetime="${recoveryOffer.expiresAt}"]`)).toBeVisible();
+  await expect(recovery.locator(`time[datetime="${recoveryOffer.executionExpiresAt}"]`)).toBeVisible();
   await expect(recovery).not.toContainText(recoveryOffer.token!);
   await consent.check();
   expect(calls).toEqual(steps.slice(0, 3).map(({ call }) => call));

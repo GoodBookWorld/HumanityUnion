@@ -15,10 +15,13 @@ import { isBlogPostPubliclyDeliverable } from "../blog/blog-publication-delivery
 import { findBlogPostById } from "../blog/persistence/blog.repository.js";
 import { getArchiveVersionById } from "../initiative-civic-archive-lifecycle/initiative-civic-archive-version.store.js";
 import { buildBlogPostTranslatableSource } from "./content-translation-blog-source.js";
+import { CIVIC_MEDIA_RECORD_ID } from "./content-translation-civic-loaders.js";
 import {
   SCOPED_CT_AGGREGATE_TYPE,
+  isScopedCtRecoveryKind,
   parseScopedCtWarmPayload,
 } from "./content-translation-scoped-recovery.js";
+import { loadNoSeedCivicMediaTranslationSource } from "./language-localization-activation/activation-status-ct-sources.js";
 import {
   assertCanonicalSourceEligibleForTranslation,
   isRedundantTargetLanguage,
@@ -84,8 +87,8 @@ const SOURCE_PLANS: readonly SourcePlan[] = [
 ];
 const INSPECTABLE_KINDS = new Map<string, ContentTranslationSourceKind>(SOURCE_PLANS.map(({ kind }) => [kind, kind]));
 INSPECTABLE_KINDS.set("improvement_proposal", "improvement_proposal"); // Known ids only.
+INSPECTABLE_KINDS.set("civic_media", "civic_media");
 const UNCOVERED_SOURCES = [
-  "civic_media", // The canonical loader can seed trusted and other media resources.
   "petition", // The loader assembles the petition with all of its signatures.
   "improvement_proposal", // Nested Part D identities do not have a document-level keyset.
   "civic_archive_legacy", // Legacy projection assembles an entire civic lifecycle.
@@ -145,12 +148,28 @@ async function listSources(_locale: string, cursor: string | null, limit: number
   if (!db) return unavailable("ct_mongo_unavailable");
   const [offset, after] = cursor === null ? [0, ""] : readCursor(cursor, 2);
   if (typeof offset !== "number" || !Number.isInteger(offset) || offset < 0 ||
-      offset >= SOURCE_PLANS.length || typeof after !== "string") {
+      offset > SOURCE_PLANS.length || typeof after !== "string") {
     throw new Error("Invalid CT source cursor.");
   }
   const unmeasured = new Set(UNCOVERED_SOURCES);
   const items: ContentStatusIdentity[] = [];
   const budget = boundedLimit(limit);
+  const appendCivicMedia = async () => {
+    try {
+      const source = await loadNoSeedCivicMediaTranslationSource();
+      if (source?.sourceRecordId === CIVIC_MEDIA_RECORD_ID) {
+        items.push({ kind: "civic_media", sourceId: CIVIC_MEDIA_RECORD_ID });
+      } else {
+        unmeasured.add("civic_media");
+      }
+    } catch {
+      unmeasured.add("civic_media");
+    }
+  };
+  if (offset === SOURCE_PLANS.length) {
+    await appendCivicMedia();
+    return { items, nextCursor: null, unmeasured: [...unmeasured] };
+  }
   for (let index = offset; index < SOURCE_PLANS.length; index += 1) {
     const plan = SOURCE_PLANS[index]!;
     const lastId = index === offset ? after : "";
@@ -178,6 +197,10 @@ async function listSources(_locale: string, cursor: string | null, limit: number
       return { items, nextCursor: JSON.stringify([index + 1, ""]), unmeasured: [...unmeasured] };
     }
   }
+  if (items.length >= budget) {
+    return { items, nextCursor: JSON.stringify([SOURCE_PLANS.length, ""]), unmeasured: [...unmeasured] };
+  }
+  await appendCivicMedia();
   return { items, nextCursor: null, unmeasured: [...unmeasured] };
 }
 
@@ -351,6 +374,43 @@ function status(state: ContentStatusLive["state"], reason: string, version: stri
   return { state, version, reason };
 }
 
+/**
+ * Runtime loaders for Decision Session and Collaborative Analysis depend on
+ * process-hydrated stores. A missing live source is not recovery evidence.
+ * Durable records can still distinguish unpublished content from unavailable
+ * runtime evidence. Recovery remains unauthorized until the authoritative
+ * loader can produce a live version.
+ */
+async function unresolvedLiveSourceStatus(
+  db: Db,
+  sourceKind: ContentTranslationSourceKind,
+  sourceId: string,
+): Promise<ContentStatusLive> {
+  try {
+    if (sourceKind === "decision_session") {
+      const row = await db.collection<{ _id: string; sessionId?: string; status?: string }>(collections.decisionSessions).findOne({
+        $or: [{ sessionId: sourceId }, { _id: sourceId }],
+      }, { projection: { _id: 0, status: 1 }, maxTimeMS: QUERY_TIMEOUT_MS });
+      if (!row) return status("unknown", "ct_live_source_unresolved");
+      if (row.status !== "published" && row.status !== "closed") {
+        return status("ineligible", "ct_source_not_applicable");
+      }
+      return status("unknown", "ct_runtime_source_unavailable");
+    }
+    if (sourceKind === "collaborative_analysis") {
+      const row = await db.collection<{ _id: string; analysisId?: string; status?: string }>(collections.initiativeAnalyses).findOne({
+        $or: [{ analysisId: sourceId }, { _id: sourceId }],
+      }, { projection: { _id: 0, status: 1 }, maxTimeMS: QUERY_TIMEOUT_MS });
+      if (!row) return status("unknown", "ct_live_source_unresolved");
+      if (row.status !== "published") return status("ineligible", "ct_source_not_applicable");
+      return status("unknown", "ct_runtime_source_unavailable");
+    }
+  } catch {
+    return status("unknown", "ct_inspection_unavailable");
+  }
+  return status("unknown", "ct_live_source_unresolved");
+}
+
 async function inspect(locale: string, identity: ContentStatusIdentity): Promise<ContentStatusLive> {
   const db = database();
   if (!db) return status("unknown", "ct_mongo_unavailable");
@@ -377,6 +437,11 @@ async function inspect(locale: string, identity: ContentStatusIdentity): Promise
       const post = await findBlogPostById(identity.sourceId);
       if (post && !isBlogPostPubliclyDeliverable(post)) return status("ineligible", "ct_blog_not_deliverable");
       source = post ? buildBlogPostTranslatableSource(post) : null;
+    } else if (sourceKind === "civic_media") {
+      source = identity.sourceId === CIVIC_MEDIA_RECORD_ID
+        ? await loadNoSeedCivicMediaTranslationSource()
+        : null;
+      if (!source) return status("unknown", "ct_civic_media_evidence_unavailable");
     } else {
       if (sourceKind === "civic_archive" && getArchiveVersionById(identity.sourceId)?.status !== "published") {
         return status("unknown", "ct_archive_live_version_unmeasured");
@@ -384,7 +449,9 @@ async function inspect(locale: string, identity: ContentStatusIdentity): Promise
       const { loadTranslatableSource } = await import("./content-translation.service.js");
       source = await loadTranslatableSource(input);
     }
-    if (!source || source.sourceRecordId !== identity.sourceId) return status("unknown", "ct_live_source_unresolved");
+    if (!source || source.sourceRecordId !== identity.sourceId) {
+      return unresolvedLiveSourceStatus(db, sourceKind, identity.sourceId);
+    }
     if (!source.isPublished || isRedundantTargetLanguage({ sourceLanguage: source.sourceLanguage, targetLanguage: locale as LanguageCode })) {
       return status("ineligible", "ct_source_not_applicable");
     }
@@ -411,11 +478,11 @@ async function inspect(locale: string, identity: ContentStatusIdentity): Promise
     // Old-version translations and attempts don't prove a gap in the live
     // version. Save the observed historical version in listObserved instead.
     if (!translation && !exactEvidence.length) {
-      // Only the fresh Blog fast path can corroborate a gap without more I/O.
-      // The exact recovery inspector still independently checks current work.
-      if (sourceKind === "blog_post" && attempts.length === 0) {
-        const { inspectFreshScopedCtBlogGap } = await import("./scoped-localization-recovery-ct.js");
-        const recovery = await inspectFreshScopedCtBlogGap({ owner: "ct", locale, kind: sourceKind, sourceId: identity.sourceId, version }, source);
+      // Fresh missing-row corroboration uses the same recovery inspector.
+      // Authorization still independently re-reads durable evidence.
+      if (isScopedCtRecoveryKind(sourceKind) && attempts.length === 0) {
+        const { inspectFreshScopedCtGap } = await import("./scoped-localization-recovery-ct.js");
+        const recovery = await inspectFreshScopedCtGap({ owner: "ct", locale, kind: sourceKind, sourceId: identity.sourceId, version }, source);
         if (recovery.state === "gap") return status("gap", recovery.reason, version);
       }
       return status("potential", "ct_no_exact_locale_version_evidence", version);
@@ -440,6 +507,14 @@ async function inspect(locale: string, identity: ContentStatusIdentity): Promise
       });
       if (validity.localizedCoverage) return status("current", "ct_exact_translation_current", version);
       if (validity.reconciliationState === "NOT_APPLICABLE") return status("unknown", "ct_translation_identity_inconsistent", version);
+      if (validity.reasons.some((reason) =>
+        reason === "structurally_incomplete" || reason === "structured_content_malformed" ||
+        reason === "substantive_prose_untranslated" || reason === "untranslated_source_equivalent" ||
+        reason === "deterministic_placeholder" || reason === "unrecognized_provenance") ||
+          validity.reconciliationState === "INVALID") {
+        return status("gap", "ct_exact_invalid_translation", version);
+      }
+      if (validity.reconciliationState === "STALE") return status("gap", "ct_exact_stale_translation", version);
     }
 
     // Use the retry preflight for validated residuals, but never let its legacy

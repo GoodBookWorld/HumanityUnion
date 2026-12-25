@@ -28,6 +28,9 @@ export interface LocalizationRecoveryPreview {
   readonly providerTimeoutMs?: number;
   readonly executionWindowSeconds?: number;
   readonly estimatedUsdMicros?: number;
+  readonly classification?: string;
+  readonly pricingRevision?: string;
+  readonly executionExpiresAt?: string;
 }
 
 export interface LocalizationRecoveryRun {

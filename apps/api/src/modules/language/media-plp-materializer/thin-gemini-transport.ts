@@ -33,6 +33,7 @@ import { extractGeminiQuotaForensics } from "./gemini-quota-forensics.js";
 import { withThinGeminiGovernor } from "./thin-gemini-governor.js";
 import {
   isScopedRecoveryDispatch, recordScopedGeminiResponse, reserveScopedGeminiRequest,
+  scopedRecoveryMaxOutputTokens,
 } from "../scoped-localization-recovery-provider-gate.js";
 
 /** Safe non-secret transport identifier for operator reports. */
@@ -252,7 +253,7 @@ export class ThinGeminiMediaPlpTransport implements TranslationProvider {
       contents: [{ role: "user", parts: [{ text: request.text }] }],
       generationConfig: {
         temperature: 0.2,
-        maxOutputTokens: this.config.maxOutputTokens,
+        maxOutputTokens: scopedRecoveryMaxOutputTokens() ?? this.config.maxOutputTokens,
         responseMimeType: "application/json",
         responseSchema: PLP_GEMINI_TRANSLATIONS_RESPONSE_SCHEMA,
         ...(isScopedRecoveryDispatch() && { thinkingConfig: { thinkingLevel: "MINIMAL" } }),

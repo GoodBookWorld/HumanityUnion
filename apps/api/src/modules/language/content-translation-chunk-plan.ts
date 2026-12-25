@@ -64,6 +64,8 @@ async function translateSegmentOnce(
 export async function translateContentTranslationFieldMap(input: {
   readonly fields: Readonly<Record<string, string>>;
   readonly maxOutputTokens?: number;
+  /** Ordinary warm may wait for pacing. Scoped recovery spends each reserved request once. */
+  readonly retryPacing?: boolean;
   readonly translate: (
     fields: Readonly<Record<string, string>>,
   ) => Promise<Readonly<Record<string, string>>>;
@@ -79,16 +81,19 @@ export async function translateContentTranslationFieldMap(input: {
       "truncated",
     );
   }
+  const translateOnce = input.retryPacing === false
+    ? input.translate
+    : (fields: Readonly<Record<string, string>>) => translateSegmentOnce(fields, input.translate);
   if (plan.mode === "single") {
     if (plan.requests.length === 0) {
       return {};
     }
-    return { ...(await translateSegmentOnce(input.fields, input.translate)) };
+    return { ...(await translateOnce(input.fields)) };
   }
 
   const translated = new Map<string, string>();
   for (const request of plan.requests) {
-    const response = await translateSegmentOnce(request, input.translate);
+    const response = await translateOnce(request);
     for (const key of Object.keys(request)) {
       const value = response[key];
       if (typeof value !== "string" || value.trim().length === 0) {

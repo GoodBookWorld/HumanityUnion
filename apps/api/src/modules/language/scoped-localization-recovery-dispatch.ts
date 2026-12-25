@@ -4,7 +4,9 @@ import { MONGO_COLLECTIONS } from "../../infrastructure/mongodb/mongo-collection
 import { getMongoCollection } from "../../infrastructure/mongodb/mongo-database.js";
 import { runMongoTransaction } from "../../infrastructure/mongodb/mongo-transaction.js";
 import { fenceGeminiPricingForRecovery } from "../web-ui-message-packs/web-ui-gemini-pricing.js";
-import { recoveryBasis, recoveryTerminologyBasis, recoveryUsdMicros } from "./scoped-localization-recovery-contract.js";
+import {
+  RECOVERY_MAX_OUTPUT_TOKENS, recoveryBasis, recoveryTerminologyBasis, recoveryUsdMicros,
+} from "./scoped-localization-recovery-contract.js";
 import { approvedRecoveryModel, inspectScopedRecovery } from "./scoped-localization-recovery-evidence.js";
 import { type ScopedGeminiRequest, withScopedRecoveryAdmission } from "./scoped-localization-recovery-provider-gate.js";
 import {
@@ -17,8 +19,10 @@ const denied = () => new TranslationProviderError("bad_request", "Provider dispa
 
 function providerPolicyMatches(run: RecoveryRunDocument): boolean {
   const config = approvedRecoveryModel();
-  return !!config && config.geminiModel === run.pricing.model && config.maxOutputTokens === run.maxOutputTokens &&
-    config.timeoutMs === run.providerTimeoutMs;
+  if (!config || config.geminiModel !== run.pricing.model || config.timeoutMs !== run.providerTimeoutMs) return false;
+  if (run.identity.owner === "plp") return config.maxOutputTokens === run.maxOutputTokens;
+  return Number.isSafeInteger(run.maxOutputTokens) && run.maxOutputTokens >= config.maxOutputTokens &&
+    run.maxOutputTokens <= RECOVERY_MAX_OUTPUT_TOKENS;
 }
 
 /** Approved work is a durable one-shot claim. A crashed worker is never reclaimed for spending. */
@@ -49,7 +53,7 @@ export async function runScopedLocalizationRecovery(
             throw denied();
           }
           return { record: (valid, usage) => recordRecoveryResponse(run, valid, usage) };
-        }, work);
+        }, work, run.maxOutputTokens);
       }
     }
   } catch {
@@ -63,7 +67,8 @@ export async function runScopedLocalizationRecovery(
     explanation = preDispatchSkip;
   }
   if (outcome === "succeeded" && !latest.requests) outcome = "skipped";
-  const uncertain = latest.requests > 0 && !latest.responseRecorded;
+  const completed = latest.completedRequests ?? (latest.responseRecorded ? latest.requests : 0);
+  const uncertain = latest.requests > completed || (latest.requests > 0 && !latest.responseRecorded);
   await recoveryRuns().updateOne({ _id: run.id, state: "running", requests: latest.requests }, {
     $set: {
       state: uncertain ? "uncertain" : outcome,
@@ -106,12 +111,16 @@ async function reserveRecoveryRequest(run: RecoveryRunDocument, input: ScopedGem
     if (!registry) return "The approved locale configuration changed.";
     const price = await fenceGeminiPricingForRecovery(run.pricingRevision, session);
     if (!price) return "The approved pricing changed or expired.";
+    const current = await recoveryRuns().findOne({ _id: run.id, state: "running" }, { session, maxTimeMS: 3000 });
+    if (!current || current.requests >= current.maxRequests) throw denied();
+    const completed = current.completedRequests ?? (current.responseRecorded ? current.requests : 0);
+    if (current.requests !== completed || (current.requests > 0 && !current.responseRecorded)) throw denied();
     const reserved = await recoveryRuns().updateOne({
-      _id: run.id, state: "running", requests: 0, maxRequests: 1,
+      _id: run.id, state: "running", requests: current.requests, maxRequests: current.maxRequests,
       dispatchBy: { $gt: new Date().toISOString() },
     }, {
       $inc: { requests: 1 },
-      $set: { reason: "Provider request reserved; awaiting the result.", updatedAt: now },
+      $set: { responseRecorded: false, reason: "Provider request reserved; awaiting the result.", updatedAt: now },
     }, { session });
     if (reserved.matchedCount !== 1) throw denied();
     return null;
@@ -131,12 +140,27 @@ async function recordRecoveryResponse(
   const candidates = tokenCount(usage.candidatesTokenCount);
   const thoughts = usage.thoughtsTokenCount === undefined ? 0 : tokenCount(usage.thoughtsTokenCount);
   const generatedTokens = candidates !== null && thoughts !== null ? tokenCount(candidates + thoughts) : null;
-  const observedUsdMicros = inputTokens === null || generatedTokens === null ? null :
-    recoveryUsdMicros({ ...run.pricing, inputTokens, generatedTokens });
   try {
-    await recoveryRuns().updateOne({ _id: run.id, state: "running", requests: 1 }, {
-      $set: { inputTokens, generatedTokens, observedUsdMicros, responseRecorded: validHttpResponse,
-        updatedAt: new Date().toISOString() },
+    const current = await recoveryRuns().findOne({ _id: run.id, state: "running" }, recoveryReadOptions);
+    if (!current) return;
+    const completed = current.completedRequests ?? 0;
+    if (current.requests !== completed + 1) return;
+    const nextInput = inputTokens === null || (completed > 0 && current.inputTokens === null)
+      ? null
+      : (current.inputTokens ?? 0) + (inputTokens ?? 0);
+    const nextGenerated = generatedTokens === null || (completed > 0 && current.generatedTokens === null)
+      ? null
+      : (current.generatedTokens ?? 0) + (generatedTokens ?? 0);
+    const observedUsdMicros = nextInput === null || nextGenerated === null ? null :
+      recoveryUsdMicros({ ...run.pricing, inputTokens: nextInput, generatedTokens: nextGenerated });
+    await recoveryRuns().updateOne({
+      _id: run.id, state: "running", requests: current.requests, responseRecorded: false,
+    }, {
+      $set: {
+        inputTokens: nextInput, generatedTokens: nextGenerated, observedUsdMicros,
+        completedRequests: current.requests, responseRecorded: validHttpResponse,
+        updatedAt: new Date().toISOString(),
+      },
     }, { writeConcern: recoveryWriteConcern });
   } catch {
     // The committed debit remains non-replayable. If nothing durable records

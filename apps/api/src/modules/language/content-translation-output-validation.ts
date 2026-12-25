@@ -227,6 +227,60 @@ export function assertSubstantiveProseTranslated(input: {
 }
 
 /**
+ * Structured JSON fields must parse and keep the source object/array shape.
+ * This reuses the existing structure-matching rules and never invents missing prose.
+ */
+export function assertStructuredJsonIntegrity(input: {
+  readonly sourceFields: Readonly<Record<string, string>>;
+  readonly translatedFields: Readonly<Record<string, string>>;
+}): void {
+  const malformed = findSubstantiveUntranslatedProse({
+    originalFields: input.sourceFields,
+    localizedFields: input.translatedFields,
+  }).filter((gap) => gap.reason === "malformed");
+  if (malformed.length === 0) {
+    for (const [key, sourceValue] of Object.entries(input.sourceFields)) {
+      if (typeof sourceValue !== "string") continue;
+      const trimmed = sourceValue.trim();
+      if (!(trimmed.startsWith("{") || trimmed.startsWith("["))) continue;
+      const translated = input.translatedFields[key];
+      if (typeof translated !== "string" || !translated.trim()) {
+        throw new ContentTranslationValidationError(
+          "INVALID_PROVIDER_PAYLOAD",
+          "Translation provider omitted a structured JSON field.",
+          "malformed_response",
+          null,
+          null,
+          "malformed_json",
+        );
+      }
+      try {
+        JSON.parse(trimmed);
+        JSON.parse(translated);
+      } catch {
+        throw new ContentTranslationValidationError(
+          "INVALID_PROVIDER_PAYLOAD",
+          "Translation provider returned malformed structured JSON.",
+          "malformed_response",
+          null,
+          null,
+          "malformed_json",
+        );
+      }
+    }
+    return;
+  }
+  throw new ContentTranslationValidationError(
+    "INVALID_PROVIDER_PAYLOAD",
+    "Translation provider returned malformed or structurally inconsistent JSON.",
+    "malformed_response",
+    null,
+    null,
+    "malformed_json",
+  );
+}
+
+/**
  * Keep only source projection keys that are AUTO_TRANSLATABLE.
  * Pack 08J — unknown semantic keys on the source bag are kept without a
  * central allowlist edit; NON_TRANSLATABLE keys and invented keys are dropped.

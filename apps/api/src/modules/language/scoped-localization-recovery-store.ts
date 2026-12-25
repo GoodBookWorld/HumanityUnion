@@ -24,6 +24,7 @@ export type RecoveryRunDocument = LocalizationRecoveryRun & {
   dispatchBy: string;
   settleBy: string;
   responseRecorded: boolean;
+  completedRequests?: number;
 };
 
 type RecoveryFence = { _id: string; documentType: "fence"; runId: string };

@@ -65,7 +65,8 @@ function isCount(value: unknown): value is number {
 type ReadyPreview = LocalizationRecoveryPreview & { readonly state: "ready" } & Required<Pick<
   LocalizationRecoveryPreview,
   "token" | "expiresAt" | "operations" | "estimatedRequests" | "maxRequests" | "maxRetries" |
-  "estimatedInputTokens" | "maxOutputTokens" | "estimatedUsdMicros"
+  "estimatedInputTokens" | "maxOutputTokens" | "estimatedUsdMicros" |
+  "pricingRevision" | "executionExpiresAt"
 >>;
 
 function isReadyPreview(preview: LocalizationRecoveryPreview): preview is ReadyPreview {
@@ -77,6 +78,9 @@ function isReadyPreview(preview: LocalizationRecoveryPreview): preview is ReadyP
     preview.estimatedRequests <= preview.maxRequests && preview.maxRetries === 0 &&
     isCount(preview.estimatedInputTokens) && isCount(preview.maxOutputTokens) &&
     isCount(preview.estimatedUsdMicros) &&
+    typeof preview.pricingRevision === "string" && Boolean(preview.pricingRevision) &&
+    typeof preview.executionExpiresAt === "string" && Number.isFinite(Date.parse(preview.executionExpiresAt)) &&
+    (preview.classification === undefined || typeof preview.classification === "string") &&
     (preview.maxRequestBytes === undefined || isCount(preview.maxRequestBytes)) &&
     (preview.providerTimeoutMs === undefined || isCount(preview.providerTimeoutMs)) &&
     (preview.executionWindowSeconds === undefined || isCount(preview.executionWindowSeconds)) &&
@@ -299,6 +303,7 @@ export function LocalizationContentRecovery({
               <p className="hu-caption" role="status">
                 <strong>{token ? "1 candidate" : "0 candidates"} · {previewLabels[preview.state]}.</strong>{" "}
                 <bdi>{preview.reason}</bdi>
+                {preview.classification ? <> · Classification: <Exact>{preview.classification}</Exact></> : null}
               </p>
               {token && ready && current.phase === "checked" ? (
                 <>
@@ -316,7 +321,9 @@ export function LocalizationContentRecovery({
                     {ready.providerTimeoutMs !== undefined ? <> Provider timeout: {ready.providerTimeoutMs / 1000} seconds.</> : null}
                     {ready.executionWindowSeconds !== undefined ? <> Dispatch window: up to {ready.executionWindowSeconds / 60} minutes.</> : null}{" "}
                     Estimated cost: {usd(ready.estimatedUsdMicros)} (not a billing total).
+                    Pricing revision: <Exact>{ready.pricingRevision}</Exact>.
                     Approve before <LocalTime value={ready.expiresAt} />.
+                    Execution expires <LocalTime value={ready.executionExpiresAt} />.
                   </p>
                   <p className="hu-caption">
                     <label>

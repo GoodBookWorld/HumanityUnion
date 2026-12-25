@@ -8,6 +8,7 @@ import type { ClientSession, Db, Document, Filter } from "mongodb";
 
 import { isMongoPersistenceMode } from "../../../config/production-persistence-contract.js";
 import { MONGO_COLLECTIONS as C } from "../../../infrastructure/mongodb/mongo-collections.js";
+import { getMongoDatabase } from "../../../infrastructure/mongodb/mongo-database.js";
 import { TRUSTED_MEDIA_RESOURCES } from "../../civic-media-center/content/trusted-media.js";
 import { projectTrustedMediaResources } from "../../media-resources/media-resource.projections.js";
 import {
@@ -96,6 +97,17 @@ async function civicMediaSource(db: Db, session?: ClientSession): Promise<Loaded
   return buildCivicMediaTranslatableSource(
     projectTrustedMediaResources(active.map(fromMediaResourceMongoDocument)),
   );
+}
+
+/** Read-only Civic Media CT source. Never seeds or rewrites media resources. */
+export async function loadNoSeedCivicMediaTranslationSource(
+  session?: ClientSession,
+): Promise<LoadedTranslatableSource | null> {
+  try {
+    return await civicMediaSource(getMongoDatabase(), session);
+  } catch {
+    return null;
+  }
 }
 
 export async function readActivationCtSources(

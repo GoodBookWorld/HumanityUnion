@@ -75,7 +75,8 @@ test("scoped CT approves only bounded exact work and publishes at most one valid
     assert.match(url, /:generateContent$/);
     assert.equal(init?.redirect, "error");
     const body = JSON.parse(String(init?.body));
-    assert.equal(body.generationConfig.maxOutputTokens, 4096);
+    assert.ok(body.generationConfig.maxOutputTokens >= 4096);
+    assert.ok(body.generationConfig.maxOutputTokens <= 16384);
     assert.match(JSON.stringify(body.contents), /Community meeting/);
     return Response.json({
       candidates: [{ finishReason: "STOP", content: { parts: [{ text: responseText }] } }],
@@ -136,9 +137,12 @@ test("scoped CT approves only bounded exact work and publishes at most one valid
 
   assert.equal((await inspectScopedCtRecovery(selected)).maxRequests, 1);
   assert.equal((await ctContentStatusReader.inspect("uk", { kind: selected.kind, sourceId: selected.sourceId })).state, "gap");
-  for (const identity of [scheduled, blocked, complex, { ...selected, locale: "en" }, { ...selected, version: "different" }]) {
+  for (const identity of [scheduled, blocked, { ...selected, locale: "en" }, { ...selected, version: "different" }]) {
     assert.equal((await inspectScopedCtRecovery(identity)).state, "excluded");
   }
+  const complexInspection = await inspectScopedCtRecovery(complex);
+  assert.equal(complexInspection.state, "gap", complexInspection.reason);
+  assert.ok(complexInspection.maxRequests >= 1);
   assert.equal(fakeHttp.mock.callCount(), 0);
 
   const previousVersion = {
