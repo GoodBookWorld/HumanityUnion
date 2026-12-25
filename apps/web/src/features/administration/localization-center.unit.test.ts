@@ -322,7 +322,7 @@ describe("Localization Center local rendering", () => {
       createElement(LocalizationCenterReport, { plan, onCheckContent: () => {} }),
     );
     assert.match(html, /<bdi>ar<\/bdi>/);
-    assert.match(html, /2 missing, 1 stale, 3 unverified · Unverified packaged candidates: 1/);
+    assert.match(html, /2 missing, 1 outdated, 0 invalid · 3 historical unverified translations preserved · Unverified packaged candidates: 1/);
     assert.match(html, /Verified ready to publish: not available/);
     assert.match(html, /Deployed WEB\/API parity cannot be verified/);
     assert.match(html, /Language details and diagnostics/);
@@ -366,7 +366,7 @@ describe("Localization Center local rendering", () => {
         onPublishPrepared: () => {},
       }),
     );
-    assert.match(html, /2 missing, 1 stale, 3 unverified/);
+    assert.match(html, /2 missing, 1 outdated, 0 invalid · 3 historical unverified translations preserved/);
     assert.match(
       html,
       /Prepared translations \(4 keys\): 1 eligible to publish, 2 need review, 1 already published/,
@@ -409,10 +409,12 @@ describe("Localization Center local rendering", () => {
       }),
     );
     assert.match(html, /Publication status unavailable/);
-    assert.doesNotMatch(html, /2 missing, 1 stale, 3 unverified/);
+    assert.doesNotMatch(html, /2 missing, 1 outdated, 0 invalid · 3 historical unverified translations preserved/);
     assert.match(html, /Checked page 2/);
-    assert.match(html, /Counts describe this checked page only\. More pages are available/);
-    assert.match(html, /partially measured · 5 checked · 4 current · 1 gap/);
+    assert.match(html, /These counts describe this checked page only and are not the complete source inventory\. More pages are available/);
+    assert.match(html, /partially measured · Source identities inspected: 5 · Current among inspected sources: 4 · Confirmed gaps reported: 1/);
+    assert.match(html, /Measurement incomplete/);
+    assert.match(html, /additional defects found from historical evidence/);
     assert.match(html, /Published Localized Presentation:<\/strong> measurement unavailable/);
     assert.doesNotMatch(html, /0 checked|1 pending, 2 failed|Last activation snapshot/);
     assert.match(html, /<details[^>]*><summary>CT\/PLP evidence and exact recovery details/);
@@ -442,7 +444,7 @@ describe("Localization Center local rendering", () => {
         onCheckContent: () => {},
       }));
       assert.match(html, /Stale — last checked page 2/);
-      assert.match(html, /5 checked · 4 current · 1 gap/);
+      assert.match(html, /Source identities inspected: 5 · Current among inspected sources: 4 · Confirmed gaps reported: 1/);
       assert.match(html, /Recheck civic content coverage/);
       assert.doesNotMatch(html, /Next civic content page|More pages are available/);
     }
@@ -475,8 +477,10 @@ describe("Localization Center local rendering", () => {
       onCheckContent: () => {},
       onPublishPrepared: () => {},
     }));
-    assert.match(html, /UI catalog: coverage gaps · Catalog writes: .*available.*Activation: .*waiting for data/);
-    assert.match(html, /UI catalog: source review needed · Catalog writes: .*owned by activation.*Activation: .*completed/);
+    assert.match(html, /UI catalog: missing or invalid translations · Last recorded activation: waiting for data/);
+    assert.match(html, /UI catalog: outdated translations · Last recorded activation: completed/);
+    assert.match(html, /Catalog writes: available/);
+    assert.match(html, /Catalog writes: owned by activation/);
     assert.match(html, /Content Translation \/ Published Localized Presentation/);
     assert.match(html, /<details[^>]*><summary>Language details and diagnostics/);
     assert.match(html, /<button[^>]*>Publish prepared translations for Arabic/);

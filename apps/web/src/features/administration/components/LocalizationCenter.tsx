@@ -36,14 +36,14 @@ import {
 } from "./LocalizationContentDiagnostics";
 import type { RunLocalizationRequest } from "./LocalizationContentRecovery";
 import { LocalizationGeminiPreparationPanel } from "./LocalizationGeminiPreparationPanel";
-import { LocalizationGeminiPricingSettings } from "./LocalizationGeminiPricingSettings";
 import {
   LocalizationTranslationReview,
   reviewApprovalToken,
 } from "./LocalizationTranslationReview";
+import { LOCALIZATION_PRICING_SAVED_EVENT } from "../admin-languages-sections";
 
 const healthLabel = {
-  up_to_date: "Up to date in checked scope",
+  up_to_date: "UI translations are up to date",
   attention: "Needs attention",
   undetermined: "Not fully verified",
 };
@@ -59,8 +59,9 @@ function catalogReadinessLabel({ publication, counts }: LocalizationLanguagePlan
   if (publication === "missing") return "not published";
   if (counts == null) return "not verified";
   if (publication === "canonical_source") return "canonical English";
-  if (counts.missing + counts.invalid > 0) return "coverage gaps";
-  if (counts.stale + counts.unverified > 0) return "source review needed";
+  if (counts.missing + counts.invalid > 0) return "missing or invalid translations";
+  if (counts.stale > 0) return "outdated translations";
+  if (counts.unverified > 0) return "historical unverified translations preserved";
   return "current in checked scope";
 }
 
@@ -204,13 +205,16 @@ function PreparedPublication({
           replace.
         </p>
       ) : null}
-      <p className="hu-caption">
-        Preparation evidence revision:{" "}
-        <bdi>
-          <code>{prepared.evidenceRevision}</code>
-        </bdi>
-        .
-      </p>
+      <details className="hu-caption">
+        <summary>Preparation evidence</summary>
+        <p>
+          Preparation evidence revision:{" "}
+          <bdi>
+            <code>{prepared.evidenceRevision}</code>
+          </bdi>
+          .
+        </p>
+      </details>
       {prepared.blockers.length > 0 ? (
         <>
           <p className="hu-caption">Publication is blocked:</p>
@@ -248,33 +252,58 @@ function LocalizationOverview({
   readonly summary: ReturnType<typeof summarizeLocalization>;
   readonly supportsReview: boolean;
 }) {
-  const affected = summary.rows.filter(({ decision }) => decision.state !== "skipped");
+  const historicalOnly = ({ language, decision }: (typeof summary.rows)[number]) => {
+    const counts = language.catalog.counts;
+    return (
+      decision.state === "review" &&
+      counts != null &&
+      counts.missing + counts.stale + counts.invalid === 0 &&
+      (language.catalog.preparedPublication?.reviewCount ?? 0) === 0 &&
+      counts.unverified > 0
+    );
+  };
+  const actionableRows = summary.rows.filter((row) => row.decision.state !== "skipped" && !historicalOnly(row));
   const blockedByReason = new Map<string, string[]>();
-  for (const { language, decision } of affected) {
+  for (const { language, decision } of actionableRows) {
     if (decision.state !== "blocked") continue;
     const reason = decision.reasons[0] ?? "Publication is blocked.";
     blockedByReason.set(reason, [...(blockedByReason.get(reason) ?? []), language.englishName]);
   }
+  const actionableReview = actionableRows.filter(({ decision }) => decision.state === "review").length;
   return (
     <>
-      <p role="status" className="hu-caption">
+      <p role="status" className="hu-caption" id="localization-issues">
         <strong>
-          {
-            healthLabel[
-              summary.needsFollowUp && plan.health === "up_to_date" ? "attention" : plan.health
-            ]
-          }
+          {summary.missing + summary.stale + summary.invalid > 0 || summary.eligibleLocales > 0 || summary.blockedLocales > 0 || actionableReview > 0
+            ? healthLabel.attention
+            : summary.unmeasured > 0 || summary.unverified > 0 || plan.health === "undetermined"
+              ? healthLabel.undetermined
+              : healthLabel.up_to_date}
         </strong>
         {" · "}
-        {summary.rows.length} active languages
+        {summary.rows.length} active {summary.rows.length === 1 ? "language" : "languages"}
+        {" · "}
+        Last status check {localDate(plan.checkedAt)}
       </p>
       <h3 className="hu-caption">UI translations</h3>
       {summary.unmeasured < summary.rows.length ? (
         <p className="hu-caption">
           {summary.unmeasured > 0 ? "Measured: " : ""}
-          {summary.missing} missing · {summary.eligible} eligible to publish · {summary.stale} stale
-          · {summary.unverified} unverified
-          {summary.invalid ? ` · ${summary.invalid} invalid` : ""}
+          {summary.missing} missing · {summary.stale} outdated · {summary.invalid} invalid · {summary.eligible} ready to publish
+        </p>
+      ) : null}
+      {summary.unverified > 0 ? (
+        <p className="hu-caption">
+          {summary.unverified} historical unverified translations are preserved. They are not missing or outdated.
+        </p>
+      ) : null}
+      <p className="hu-caption">
+        Civic content: {summary.rows.filter(({ language }) => language.content.status === "not_checked").length} languages not checked.
+        Content checks run only when requested.
+      </p>
+      {summary.activationAttention > 0 ? (
+        <p className="hu-caption">
+          {summary.activationAttention} languages have last recorded activation notices. A persisted status is not proof of active processing.
         </p>
       ) : null}
       {summary.rows.length === 0 ? (
@@ -311,14 +340,14 @@ function LocalizationOverview({
           ))}
         </ul>
       ) : null}
-      {summary.blockedLocales > 0 || summary.reviewLocales > 0 ? (
+      {summary.blockedLocales > 0 || actionableReview > 0 ? (
         <details className="localization-center__language">
           <summary>
-            {affected.length} affected languages · {summary.blockedLocales} blocked ·{" "}
-            {summary.reviewLocales} need review
+            {actionableRows.length} affected languages · {summary.blockedLocales} blocked ·{" "}
+            {actionableReview} need review
           </summary>
           <ul className="localization-center__list">
-            {affected.map(({ language, decision }) => (
+            {actionableRows.map(({ language, decision }) => (
               <li key={language.languageId} className="hu-caption">
                 <strong>{language.englishName}:</strong>{" "}
                 {decision.state === "eligible"
@@ -329,13 +358,33 @@ function LocalizationOverview({
           </ul>
         </details>
       ) : null}
-      {summary.stale + summary.unverified + summary.invalid > 0 ? (
+      {summary.stale + summary.invalid > 0 ? (
         <p className="hu-caption">
           {supportsReview
-            ? "Synchronization does not change stale, unverified, or invalid translations without an approved review."
-            : "Stale, unverified, and invalid translations are not replaced by synchronization."}
+            ? "Synchronization does not change outdated or invalid translations without an approved review."
+            : "Outdated and invalid translations are not replaced by synchronization."}
         </p>
       ) : null}
+      {summary.eligibleLocales === 0 ? (
+        <p className="hu-caption">Synchronization has no eligible work.</p>
+      ) : null}
+      <h3 className="hu-caption">Recommended actions</h3>
+      <ul className="localization-center__list">
+        {summary.eligibleLocales > 0 ? (
+          <li className="hu-caption">Synchronize eligible UI translations. This does not call a translation provider.</li>
+        ) : (
+          <li className="hu-caption">No UI synchronization is eligible until prepared translations are verified.</li>
+        )}
+        {actionableReview > 0 ? (
+          <li className="hu-caption">Review pending UI translation groups before approving them.</li>
+        ) : null}
+        {summary.rows.some(({ language }) => language.content.status === "not_checked") ? (
+          <li className="hu-caption">Check civic content by language when you need CT/PLP evidence. Checks are not started on page load.</li>
+        ) : null}
+        {summary.unverified > 0 ? (
+          <li className="hu-caption">Leave historical unverified translations in place unless a separate approved review replaces them.</li>
+        ) : null}
+      </ul>
     </>
   );
 }
@@ -534,14 +583,14 @@ export function LocalizationCenterReport({
             <details key={languageId} className="localization-center__language">
               <summary>
                 <strong>{language.englishName}</strong> (<bdi>{language.locale}</bdi>) ·{" "}
-                UI catalog: {catalogReadinessLabel(catalog)} · Catalog writes:{" "}
-                {catalogOwnershipLabel(catalog.writeAvailability)} · Activation:{" "}
+                UI catalog: {catalogReadinessLabel(catalog)} · Last recorded activation:{" "}
                 {language.activation.status.replaceAll("_", " ")} · Civic content:{" "}
                 {contentCheckLabel(language, check, stale)}
               </summary>
               {count && catalog.publication !== "canonical_source" ? (
                 <p className="hu-caption">
-                  {count.missing} missing, {count.stale} stale, {count.unverified} unverified ·
+                  {count.missing} missing, {count.stale} outdated, {count.invalid} invalid ·{" "}
+                  {count.unverified} historical unverified translations preserved ·
                   Unverified packaged candidates: {count.packagedCandidates}
                 </p>
               ) : null}
@@ -580,9 +629,9 @@ export function LocalizationCenterReport({
                   }
                 />
               ) : null}
-              {issues.length ? (
+              {issues.some((issue) => issue.type !== "unverified_translations") ? (
                 <ul className="localization-center__list">
-                  {issues.map((issue) => (
+                  {issues.filter((issue) => issue.type !== "unverified_translations").map((issue) => (
                     <li className="hu-caption" key={`${issue.resource}:${issue.type}`}>
                       <strong>
                         {issue.keyCount == null ? "" : `${issue.keyCount} keys: `}
@@ -590,9 +639,8 @@ export function LocalizationCenterReport({
                       </strong>{" "}
                       {issue.nextAction}
                       {issue.sampleKeys?.length ? (
-                        <>
-                          {" "}
-                          Example keys:{" "}
+                        <details>
+                          <summary>Example keys</summary>
                           {issue.sampleKeys.map((key, index) => (
                             <span key={key}>
                               {index > 0 ? ", " : ""}
@@ -601,13 +649,18 @@ export function LocalizationCenterReport({
                               </bdi>
                             </span>
                           ))}
-                          .
-                        </>
+                        </details>
                       ) : null}
                     </li>
                   ))}
                 </ul>
               ) : null}
+              <details className="localization-center__language">
+                <summary>Technical catalog details</summary>
+                <p className="hu-caption">
+                  Catalog writes: {catalogOwnershipLabel(catalog.writeAvailability)}.
+                </p>
+              </details>
               <LocalizationContentDiagnostics
                 language={language}
                 check={check}
@@ -677,7 +730,14 @@ export function LocalizationCenter() {
 
   useEffect(() => {
     void check();
-    return () => mutationController.current?.abort();
+    const refreshAfterPricing = () => {
+      void check();
+    };
+    window.addEventListener(LOCALIZATION_PRICING_SAVED_EVENT, refreshAfterPricing);
+    return () => {
+      mutationController.current?.abort();
+      window.removeEventListener(LOCALIZATION_PRICING_SAVED_EVENT, refreshAfterPricing);
+    };
   }, [check]);
 
   async function checkContent(languageId: string, action: ContentCheckAction) {
@@ -944,12 +1004,16 @@ export function LocalizationCenter() {
               ) ?? false
             }
           />
-          <LocalizationGeminiPreparationPanel
-            preparation={plan.geminiPreparation}
-            busy={busy || reportWarning != null}
-            preparing={preparing}
-            onPrepare={prepareWithGemini}
-          />
+          {plan.geminiPreparation &&
+          (plan.geminiPreparation.offer ||
+            !["idle", "unavailable"].includes(plan.geminiPreparation.status)) ? (
+            <LocalizationGeminiPreparationPanel
+              preparation={plan.geminiPreparation}
+              busy={busy || reportWarning != null}
+              preparing={preparing}
+              onPrepare={prepareWithGemini}
+            />
+          ) : null}
           {preparationNotice ? (
             <p role="status" className="hu-caption">{preparationNotice}</p>
           ) : null}
@@ -1003,15 +1067,6 @@ export function LocalizationCenter() {
           onInvalidateContent={invalidateLanguageContent}
         />
       ) : null}
-      <LocalizationGeminiPricingSettings
-        busy={busy}
-        onSaved={() => {
-          setPlan((previous) => previous?.geminiPreparation?.offer
-            ? { ...previous, geminiPreparation: { ...previous.geminiPreparation, offer: undefined } }
-            : previous);
-          void check();
-        }}
-      />
     </section>
   );
 }

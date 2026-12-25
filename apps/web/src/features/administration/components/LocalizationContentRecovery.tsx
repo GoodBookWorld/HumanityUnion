@@ -344,6 +344,10 @@ export function LocalizationContentRecovery({
         </div>
       ) : null}
       <h4 className="hu-caption">CT/PLP recovery activity</h4>
+      <p className="hu-caption">
+        Paid scoped recovery stays unavailable until it is enabled and Gemini pricing is current.
+        Previewing a confirmed gap does not start recovery.
+      </p>
       {pending === "apply" ? (
         <p className="hu-caption" role="status">Submitting approved recovery…</p>
       ) : null}
@@ -360,6 +364,8 @@ export function LocalizationContentRecovery({
       </button>
       {runs?.length === 0 ? <p className="hu-caption" role="status">No recent recovery runs for this locale.</p> : null}
       {runs?.length ? (
+        <details className="localization-center__language">
+          <summary>Recovery run history</summary>
         <ul className="localization-center__list">
           {runs.map((run) => (
             <li className="hu-caption" key={run.id}>
@@ -386,6 +392,7 @@ export function LocalizationContentRecovery({
             </li>
           ))}
         </ul>
+        </details>
       ) : null}
     </>
   );

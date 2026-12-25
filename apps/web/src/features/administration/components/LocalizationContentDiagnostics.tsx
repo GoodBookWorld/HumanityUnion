@@ -260,6 +260,7 @@ function ActivationStatusReconciliation({
       <p className="hu-caption">
         Check whether the existing activation record can be marked complete. This only updates
         activation status; it doesn’t run translation or change UI catalogs.
+        Reconciliation stays unavailable until it is enabled for this environment.
       </p>
       {report ? (
         <p className="hu-caption" role="status">
@@ -361,7 +362,7 @@ export function LocalizationContentDiagnostics({
         ) : (
           ""
         )}
-        {" "}(at the last synchronization check).
+        {" "}(at the last synchronization check). A persisted status is not proof of active processing.
       </p>
       <p className="hu-caption" role="status">
         Content Translation / Published Localized Presentation:{" "}
@@ -370,7 +371,8 @@ export function LocalizationContentDiagnostics({
           <>
             {" "}
             Checked <LocalTime value={page.report.checkedAt} /> · Expires{" "}
-            <LocalTime value={page.report.expiresAt} />. Counts describe this checked page only.
+            <LocalTime value={page.report.expiresAt} />. These counts describe this checked page only
+            and are not the complete source inventory.
             {page.report.nextCursor !== null && !stale ? " More pages are available." : ""}
           </>
         ) : null}
@@ -386,9 +388,17 @@ export function LocalizationContentDiagnostics({
           {page.report.owners.map((owner) => (
             <li className="hu-caption" key={owner.owner}>
               <strong>{ownerLabel[owner.owner]}:</strong> {measurementLabel[owner.measurement]}
-              {hasCounts(owner) ? ` · ${owner.checked} checked · ${owner.current} current` : ""}
+              {hasCounts(owner)
+                ? ` · Source identities inspected: ${owner.checked} · Current among inspected sources: ${owner.current}`
+                : ""}
               {hasCounts(owner) || owner.gaps > 0
-                ? ` · ${owner.gaps} ${owner.gaps === 1 ? "gap" : "gaps"}`
+                ? ` · Confirmed gaps reported: ${owner.gaps}`
+                : ""}
+              {owner.gaps > 0
+                ? " · Confirmed gaps can include additional defects found from historical evidence beyond the inspected source identities"
+                : ""}
+              {owner.measurement === "partial" || owner.measurement === "unavailable" || owner.unmeasured.length > 0
+                ? " · Measurement incomplete"
                 : ""}
               .
             </li>

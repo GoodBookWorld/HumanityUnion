@@ -92,8 +92,8 @@ export function LocalizationGeminiPricingSettings({ busy, onSaved }: {
 
   const policy = settings?.policy;
   return (
-    <details className="localization-center__language">
-      <summary>Advanced localization settings</summary>
+    <details className="localization-center__language" id="gemini-pricing">
+      <summary>Gemini pricing verification</summary>
       <h3 className="hu-caption">Gemini pricing</h3>
       <p className="hu-caption">
         These rates are used for estimated allowances, not guaranteed billing limits. Saving does not enable

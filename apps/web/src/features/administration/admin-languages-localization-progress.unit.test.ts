@@ -570,7 +570,7 @@ describe("Step 15C.5 localization live progress", () => {
     const loadStart = section.indexOf(
       "Hydrate advanced activation diagnostics only for the selected language",
     );
-    const loadEnd = section.indexOf("}, [items, selectedLanguageId]);", loadStart);
+    const loadEnd = section.indexOf("}, [items, selectedLanguageId, section]);", loadStart);
     const load = section.slice(loadStart, loadEnd);
     assert.match(load, /fetchAdminLanguageActivationStatus/);
     assert.doesNotMatch(load, /activateAdminLanguageLocalization/);

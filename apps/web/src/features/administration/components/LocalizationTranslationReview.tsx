@@ -148,19 +148,16 @@ export function LocalizationTranslationReview({
   readonly busy: boolean;
   readonly onApprove: (id: string, token: string) => void;
 }) {
+  const openBatches = batches.filter((batch) => batch.state !== "completed");
+  const completedBatches = batches.filter((batch) => batch.state === "completed");
   if (batches.length === 0) {
-    return unavailable ? <p className="hu-caption">{unavailable}</p> : null;
+    return (
+      <div id="localization-approvals">
+        {unavailable ? <p className="hu-caption">{unavailable}</p> : null}
+      </div>
+    );
   }
-  return (
-    <>
-      <h3 className="hu-caption">UI translation review</h3>
-      {unavailable ? <p className="hu-caption">{unavailable}</p> : null}
-      <p className="hu-caption">
-        Review applies only to the listed public and participant UI strings. Approval does not
-        publish anything; synchronization is a separate action.
-      </p>
-      <div className="localization-center__languages">
-        {batches.map((batch) => {
+  const renderBatch = (batch: LocalizationTranslationReviewBatch) => {
           const token = reviewApprovalToken(batch);
           return (
             <details className="localization-center__language" key={batch.id}>
@@ -198,8 +195,28 @@ export function LocalizationTranslationReview({
               ) : null}
             </details>
           );
-        })}
+  };
+  return (
+    <>
+      <h3 className="hu-caption" id="localization-approvals">UI translation review</h3>
+      {unavailable ? <p className="hu-caption">{unavailable}</p> : null}
+      {openBatches.length > 0 ? (
+      <p className="hu-caption">
+        Review applies only to the listed public and participant UI strings. Approval does not
+        publish anything; synchronization is a separate action.
+      </p>
+      ) : null}
+      <div className="localization-center__languages">
+        {openBatches.map(renderBatch)}
       </div>
+      {completedBatches.length > 0 ? (
+        <details className="localization-center__language">
+          <summary>Completed review history</summary>
+          <div className="localization-center__languages">
+            {completedBatches.map(renderBatch)}
+          </div>
+        </details>
+      ) : null}
     </>
   );
 }

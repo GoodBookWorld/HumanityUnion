@@ -282,14 +282,14 @@ test("checks civic coverage only on demand, pages locally, and keeps stale evide
 
   await next.click();
   await expect(arabicToggle).toContainText("Checked page 2");
-  await expect(arabic).toContainText("3 checked · 3 current · 0 gaps");
+  await expect(arabic).toContainText("Source identities inspected: 3 · Current among inspected sources: 3 · Confirmed gaps reported: 0");
   await expect(arabic).not.toContainText("10 checked");
   await expect(arabic.locator("bdi code", { hasText: /^مبادرة-1$/ })).toHaveCount(0);
 
   await next.click();
   await expect(arabic.getByRole("alert")).toContainText("Could not check civic content coverage");
   await expect(arabicToggle).toContainText("Stale — last checked page 2");
-  await expect(arabic).toContainText("3 checked · 3 current · 0 gaps");
+  await expect(arabic).toContainText("Source identities inspected: 3 · Current among inspected sources: 3 · Confirmed gaps reported: 0");
   await expect(next).toHaveCount(0);
   await expect(frenchToggle).toContainText("Civic content: Not checked");
 
@@ -521,6 +521,7 @@ test("approves one exact CT/PLP gap with bounded terms and refreshes the durable
   await consent.check();
   expect(calls).toEqual(steps.slice(0, 3).map(({ call }) => call));
   await approve.evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
+  await recovery.getByText("Recovery run history", { exact: true }).click();
   await expect(recovery.getByText("Queued", { exact: true })).toBeVisible();
   await expect(recovery).toContainText("Provider requests: 0 of 1 · Usage: unknown input tokens");
   await expect(recovery).toContainText("Observed usage cost: unknown");
@@ -624,6 +625,7 @@ test("does not replay an unconfirmed approval and manually recovers run history"
   const reloaded = await openRecoveryDetails(await openReconciliationLocale(await openCenter(page)));
   expect(calls).toEqual(steps.slice(0, 5).map(({ call }) => call));
   await reloaded.getByRole("button", { name: "Refresh recovery activity", exact: true }).click();
+  await reloaded.getByText("Recovery run history", { exact: true }).click();
   for (const state of ["Uncertain", "Failed", "Skipped"]) {
     await expect(reloaded.getByText(state, { exact: true })).toBeVisible();
   }
@@ -656,13 +658,13 @@ test("keeps Gemini pricing in advanced settings and refreshes the offer only aft
   ];
   const calls = await mockApi(page, steps);
   const center = await openCenter(page);
-  const advanced = detailToggle(center, /^Advanced localization settings$/);
-  const settings = advanced.locator("..");
-  await expect(settings).toHaveJSProperty("open", false);
   const offerConsent = center.getByRole("checkbox", { name: /I consent to send the English source UI text/ });
   await offerConsent.check();
   expect(calls).toEqual([checkPlan]);
-  await advanced.click();
+  await page.getByRole("tab", { name: "Advanced Localization Tools" }).click();
+  const settings = page.locator("#gemini-pricing");
+  await expect(settings).toHaveJSProperty("open", false);
+  await settings.locator("summary").click();
   await settings.getByRole("button", { name: "Load Gemini pricing" }).click();
   const input = settings.getByLabel("Input (USD per million tokens)");
   await expect(input).toHaveValue("0.3");
@@ -675,6 +677,7 @@ test("keeps Gemini pricing in advanced settings and refreshes the offer only aft
   await save.click();
   await expect(settings.getByRole("status")).toContainText("Pricing saved");
   await expect.poll(() => [...calls]).toEqual(steps.map(({ call }) => call));
+  await page.getByRole("tab", { name: "Localization Center" }).click();
   await expect(offerConsent).not.toBeChecked();
   await expect(center.getByRole("button", { name: "Prepare with Gemini" })).toBeDisabled();
 });
@@ -777,7 +780,7 @@ test("keeps the previous report and confirmed results when refresh fails, then r
   const sync = center.getByRole("button", { name: "Synchronize all languages", exact: true });
   const check = center.getByRole("button", { name: "Check synchronization status", exact: true });
   const advanced = center.getByRole("button", { name: "Publish prepared translations for Arabic", exact: true });
-  const oldSummary = center.getByText("1 missing · 1 eligible to publish · 0 stale · 2 unverified", { exact: true });
+  const oldSummary = center.getByText("1 missing · 0 outdated · 0 invalid · 1 ready to publish", { exact: true });
   await expect.poll(() => [...calls]).toEqual(expectedCalls.slice(0, 1));
   await expect(oldSummary).toBeVisible();
   await expect(advanced).toHaveCount(0);
@@ -807,7 +810,8 @@ test("keeps the previous report and confirmed results when refresh fails, then r
   await check.click();
   await expect(warning).toHaveCount(0);
   await expect(oldSummary).toHaveCount(0);
-  await expect(center.getByText("0 missing · 0 eligible to publish · 0 stale · 2 unverified", { exact: true })).toBeVisible();
+  await expect(center.getByText("0 missing · 0 outdated · 0 invalid · 0 ready to publish", { exact: true })).toBeVisible();
+  await expect(center.getByText("2 historical unverified translations are preserved. They are not missing or outdated.", { exact: true })).toBeVisible();
   await expect(arabic.getByText(/Published · Revision 8 · Record updated/)).toBeVisible();
   await expect(confirmed).toBeVisible();
   await expect(advanced).toHaveCount(0);
@@ -925,6 +929,7 @@ test("displays discovery read-only and requires separate approval and synchroniz
   const sync = center.getByRole("button", { name: "Synchronize all languages", exact: true });
   const panel = center.getByRole("region", { name: "Automatic UI translation discovery" });
   const evidence = panel.getByText("runtime-catalog-identity", { exact: true });
+  const history = detailToggle(center, /^Completed review history$/);
   const historical = detailToggle(center, /^Historical labels/);
 
   await expect(panel.getByText(/0 ready to synchronize · 1 to review for confirmation.*1 historical/).first()).toBeVisible();
@@ -932,6 +937,7 @@ test("displays discovery read-only and requires separate approval and synchroniz
   await expect(evidence).toBeHidden();
   await detailToggle(panel, /^Technical evidence$/).click();
   await expect(evidence).toBeVisible();
+  await history.click();
   await expect(historical).toHaveText("Historical labels · 1 entry · Completed");
   await expect(group).toHaveJSProperty("open", false);
   await expect(batchToggle).toContainText("Automatically discovered");
@@ -960,6 +966,7 @@ test("displays discovery read-only and requires separate approval and synchroniz
   expect(calls).toEqual(expectedCalls.slice(0, 3));
 
   await sync.click();
+  await history.click();
   await expect(batchToggle).toContainText("Completed");
   await expect(historical).toHaveText("Historical labels · 1 entry · Completed");
   await expect(center.getByText("0 inserted · 1 confirmed · 0 replaced.", { exact: true })).toBeVisible();

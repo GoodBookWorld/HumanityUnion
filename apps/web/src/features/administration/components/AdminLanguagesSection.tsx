@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 
 import type {
@@ -66,6 +67,12 @@ import {
   nextActivationSlotAfterHydrateError,
 } from "../admin-languages-localization-hydrate";
 import { AdminPanelNavigation } from "./AdminPanelNavigation";
+import {
+  ADMIN_LANGUAGE_SECTIONS,
+  resolveAdminLanguageSection,
+  type AdminLanguageSectionId,
+} from "../admin-languages-sections";
+import { AdminLanguagesAdvancedTools } from "./AdminLanguagesAdvancedTools";
 import { LocalizationCenter } from "./LocalizationCenter";
 
 import "./admin-panel.css";
@@ -943,6 +950,7 @@ function LanguageReadinessDetails({
 }
 
 function LanguageOperationSections({
+  mode,
   row,
   saving,
   togglingId,
@@ -956,6 +964,7 @@ function LanguageOperationSections({
   onRefresh,
   onToggle,
 }: {
+  readonly mode: "settings" | "advanced";
   readonly row: LanguageRegistryAdmin;
   readonly saving: boolean;
   readonly togglingId: string | null;
@@ -990,43 +999,49 @@ function LanguageOperationSections({
     activationView?.job?.status === "running" ||
     activationView?.job?.status === "queued";
 
+  if (mode === "settings") {
+    return (
+      <div className="admin-languages__sections">
+        <section className="admin-languages__group admin-languages__group--settings">
+          <h2 className="admin-languages__group-title">Language settings</h2>
+          <div className="admin-languages__action-group">
+            <AdminActionButton
+              helpLabel="Edit"
+              help="Open registry settings for this language."
+              variant="secondary"
+              disabled={saving || busy}
+              onClick={onEdit}
+            >
+              Edit
+            </AdminActionButton>
+            <AdminActionButton
+              helpLabel={row.enabled ? "Disable" : "Enable"}
+              help={
+                row.enabled
+                  ? "Remove this language from reader availability. English cannot be disabled."
+                  : "Make this language available. If Search is already on, this can queue discovery work."
+              }
+              variant={row.enabled ? "danger" : "secondary"}
+              disabled={saving || busy || (english && row.enabled)}
+              aria-label={
+                english && row.enabled
+                  ? "English cannot be disabled"
+                  : row.enabled
+                    ? `Disable ${row.locale}`
+                    : `Enable ${row.locale}`
+              }
+              onClick={onToggle}
+            >
+              {togglingId === row.languageId ? "…" : row.enabled ? "Disable" : "Enable"}
+            </AdminActionButton>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="admin-languages__sections">
-      <section className="admin-languages__group admin-languages__group--settings">
-        <h2 className="admin-languages__group-title">Language settings</h2>
-        <div className="admin-languages__action-group">
-          <AdminActionButton
-            helpLabel="Edit"
-            help="Open registry settings for this language."
-            variant="secondary"
-            disabled={saving || busy}
-            onClick={onEdit}
-          >
-            Edit
-          </AdminActionButton>
-          <AdminActionButton
-            helpLabel={row.enabled ? "Disable" : "Enable"}
-            help={
-              row.enabled
-                ? "Remove this language from reader availability. English cannot be disabled."
-                : "Make this language available. If Search is already on, this can queue discovery work."
-            }
-            variant={row.enabled ? "danger" : "secondary"}
-            disabled={saving || busy || (english && row.enabled)}
-            aria-label={
-              english && row.enabled
-                ? "English cannot be disabled"
-                : row.enabled
-                  ? `Disable ${row.locale}`
-                  : `Enable ${row.locale}`
-            }
-            onClick={onToggle}
-          >
-            {togglingId === row.languageId ? "…" : row.enabled ? "Disable" : "Enable"}
-          </AdminActionButton>
-        </div>
-      </section>
-
       <section className="admin-languages__group admin-languages__group--diagnostics">
         <h2 className="admin-languages__group-title">Diagnostics and readiness</h2>
         <p className="hu-caption">
@@ -1056,6 +1071,13 @@ function LanguageOperationSections({
             </AdminActionButton>
           ) : null}
         </div>
+        {progress ? (
+          <LocalizationProgressMeter progress={progress} showActivity={!detailsOpen} />
+        ) : activation === undefined || activation === "loading" || readiness === "loading" ? (
+          <p className="hu-caption">Checking…</p>
+        ) : (
+          <p className="hu-caption">Last recorded activation is unavailable.</p>
+        )}
         {detailsOpen && activationView ? (
           <div className="hu-caption">
             {formatOwnerPreparationProgress(activationView).map((line) => (
@@ -1121,6 +1143,7 @@ function LanguageOperationSections({
 export function AdminLanguagesSection({ user: _user }: AdminLanguagesSectionProps) {
   const [items, setItems] = useState<LanguageRegistryAdmin[]>([]);
   const [loading, setLoading] = useState(true);
+  const [section, setSection] = useState<AdminLanguageSectionId>("localization-center");
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [readinessById, setReadinessById] = useState<
@@ -1174,9 +1197,41 @@ export function AdminLanguagesSection({ user: _user }: AdminLanguagesSectionProp
   const activatingIdRef = useRef(activatingId);
   activatingIdRef.current = activatingId;
 
+  useEffect(() => {
+    const syncSection = () => {
+      const next = resolveAdminLanguageSection(window.location.hash);
+      setSection(next);
+      const target = window.location.hash.replace(/^#/, "");
+      if (!target) return;
+      let attempts = 0;
+      const scrollToTarget = () => {
+        const element = document.getElementById(target);
+        if (element) {
+          if (element instanceof HTMLDetailsElement) element.open = true;
+          element.scrollIntoView({ block: "start" });
+          return;
+        }
+        attempts += 1;
+        if (attempts < 20) window.setTimeout(scrollToTarget, 50);
+      };
+      window.requestAnimationFrame(scrollToTarget);
+    };
+    syncSection();
+    window.addEventListener("hashchange", syncSection);
+    return () => window.removeEventListener("hashchange", syncSection);
+  }, []);
+
+  function selectSection(next: AdminLanguageSectionId) {
+    setSection(next);
+    window.history.replaceState(null, "", `#${next}`);
+  }
+
   // Hydrate advanced activation diagnostics only for the selected language.
   // The Localization Center covers all active languages without measuring every corpus.
   useEffect(() => {
+    if (section !== "advanced-localization-tools") {
+      return;
+    }
     if (!selectedLanguageId || !items.some((item) => item.languageId === selectedLanguageId)) {
       return;
     }
@@ -1229,12 +1284,13 @@ export function AdminLanguagesSection({ user: _user }: AdminLanguagesSectionProp
     return () => {
       cancelled = true;
     };
-  }, [items, selectedLanguageId]);
+  }, [items, selectedLanguageId, section]);
 
   const pollingLanguageIds = Object.entries(activationById)
     .filter((entry): entry is [string, LanguageActivationAdminView] => {
       const value = entry[1];
       return (
+        section === "advanced-localization-tools" &&
         entry[0] === selectedLanguageId &&
         typeof value === "object" &&
         value != null &&
@@ -1280,6 +1336,7 @@ export function AdminLanguagesSection({ user: _user }: AdminLanguagesSectionProp
   }, [pollingKey]);
 
   function openCreate() {
+    selectSection("language-settings");
     setEditingId(null);
     setForm(emptyForm("en"));
     setFormOpen(true);
@@ -1288,6 +1345,7 @@ export function AdminLanguagesSection({ user: _user }: AdminLanguagesSectionProp
   }
 
   function openEdit(row: LanguageRegistryAdmin) {
+    selectSection("language-settings");
     setEditingId(row.languageId);
     setForm(toForm(row));
     setFormOpen(true);
@@ -1471,20 +1529,70 @@ export function AdminLanguagesSection({ user: _user }: AdminLanguagesSectionProp
     <main className="admin-panel">
       <AdminPanelNavigation />
       <ProfileSection title="Languages">
-        <LocalizationCenter />
+        <div className="admin-languages__section-nav" role="tablist" aria-label="Language administration sections">
+          {ADMIN_LANGUAGE_SECTIONS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              id={`tab-${item.id}`}
+              aria-selected={section === item.id}
+              aria-controls={item.id}
+              tabIndex={section === item.id ? 0 : -1}
+              onClick={() => selectSection(item.id)}
+              onKeyDown={(event) => {
+                if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
+                event.preventDefault();
+                const index = ADMIN_LANGUAGE_SECTIONS.findIndex((entry) => entry.id === section);
+                const nextIndex =
+                  event.key === "Home"
+                    ? 0
+                    : event.key === "End"
+                      ? ADMIN_LANGUAGE_SECTIONS.length - 1
+                      : (index + (event.key === "ArrowRight" ? 1 : -1) + ADMIN_LANGUAGE_SECTIONS.length) %
+                        ADMIN_LANGUAGE_SECTIONS.length;
+                const next = ADMIN_LANGUAGE_SECTIONS[nextIndex]!;
+                selectSection(next.id);
+                document.getElementById(`tab-${next.id}`)?.focus();
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+
+        <div
+          className="admin-languages__section"
+          id="localization-center"
+          role="tabpanel"
+          aria-labelledby="tab-localization-center"
+          hidden={section !== "localization-center"}
+        >
+          <LocalizationCenter />
+        </div>
+
+        {status ? <StatusBanner title="Languages" message={status} /> : null}
+        {error ? <StatusBanner title="Languages error" message={error} /> : null}
+
+        <div
+          className="admin-languages__section"
+          id="language-settings"
+          role="tabpanel"
+          aria-labelledby="tab-language-settings"
+          hidden={section !== "language-settings"}
+        >
         <p className="hu-caption admin-languages__lede">
-          Canonical Language Registry. Enabled, Search, SEO indexing, and overall
-          presentation are separate. Incomplete presentation does not block Search or
-          SEO. Use Readiness to inspect presentation without enabling SEO. Activate
-          Localization starts the processing job, and Activate again or Resume
-          reconciles newly actionable civic work. Refresh status measures readiness
-          and does not enqueue. Waiting for data means the public catalog or
-          vocabulary is not ready, not a translation provider failure. Download a public
-          or full English catalog for the selected locale, replace the values, then
-          import. The English source file is not replaced. Catalog packs are Admin
-          data (
-          <code>PUT /api/v1/admin/web-ui-message-packs/:locale</code>
-          ). Search and SEO remain separate switches.
+          Configure language names, availability, Search, and SEO indexing.
+          Enabled, Search, and SEO indexing are separate. Incomplete presentation does not block Search or SEO.
+          Related:{" "}
+          <Link className="admin-panel__link" href="/admin/brand-localization">Brand Localization</Link>
+          {" · "}
+          <Link className="admin-panel__link" href="/admin/legal-localization">Legal Localization</Link>
+          {" · "}
+          <Link className="admin-panel__link" href="/admin/terminology-glossary">Terminology Glossary</Link>
+          {" · "}
+          <Link className="admin-panel__link" href="/admin/seo">SEO</Link>
+          .
         </p>
 
         <section className="admin-languages__group admin-languages__group--settings">
@@ -1510,11 +1618,6 @@ export function AdminLanguagesSection({ user: _user }: AdminLanguagesSectionProp
             </AdminActionButton>
           </div>
         </section>
-
-        <AdminContentTranslationsPanel />
-
-        {status ? <StatusBanner title="Languages" message={status} /> : null}
-        {error ? <StatusBanner title="Languages error" message={error} /> : null}
 
         {formOpen ? (
           <div
@@ -1782,25 +1885,12 @@ export function AdminLanguagesSection({ user: _user }: AdminLanguagesSectionProp
                       <th>Search</th>
                       <th>SEO</th>
                       <th>Persisted reading</th>
-                      <th>Localization</th>
                       <th>Fallback</th>
                     </tr>
                   </thead>
                   <tbody>
                     {(() => {
                       const row = selectedRow;
-                      const readiness = readinessById[row.languageId];
-                      const activation = activationById[row.languageId];
-                      const activationView =
-                        activation && typeof activation === "object" ? activation : null;
-                      const readinessReport =
-                        readiness && typeof readiness === "object" ? readiness : null;
-                      const progress = activationView
-                        ? localizationProgressFromActivation(activationView)
-                        : readinessReport
-                          ? localizationProgressFromReadiness(readinessReport)
-                          : null;
-                      const detailsOpen = detailsOpenById[row.languageId] === true;
                       return (
                         <tr key={row.languageId}>
                           <td>{row.englishName}</td>
@@ -1820,24 +1910,6 @@ export function AdminLanguagesSection({ user: _user }: AdminLanguagesSectionProp
                           <td>{yesNo(row.searchEnabled)}</td>
                           <td>{yesNo(row.seoIndexingEnabled)}</td>
                           <td>{yesNo(row.pwaPersistedReadingEnabled)}</td>
-                          <td className="admin-languages__localization-col">
-                            <div className="hu-caption">
-                              {progress ? (
-                                <LocalizationProgressMeter
-                                  progress={progress}
-                                  showActivity={!detailsOpen}
-                                />
-                              ) : activation === undefined ||
-                                activation === "loading" ||
-                                readiness === "loading" ? (
-                                <span className="hu-caption">Checking…</span>
-                              ) : activation === "error" || readiness === "error" ? (
-                                <span className="hu-caption">Unavailable</span>
-                              ) : (
-                                <span className="hu-caption">Unavailable</span>
-                              )}
-                            </div>
-                          </td>
                           <td>
                             <code>{row.fallbackLocale}</code>
                           </td>
@@ -1848,6 +1920,7 @@ export function AdminLanguagesSection({ user: _user }: AdminLanguagesSectionProp
                 </table>
               </div>
               <LanguageOperationSections
+                mode="settings"
                 row={selectedRow}
                 saving={saving}
                 togglingId={togglingId}
@@ -1867,6 +1940,62 @@ export function AdminLanguagesSection({ user: _user }: AdminLanguagesSectionProp
             )}
           </>
         ) : null}
+        </div>
+
+        <div
+          className="admin-languages__section"
+          id="advanced-localization-tools"
+          role="tabpanel"
+          aria-labelledby="tab-advanced-localization-tools"
+          hidden={section !== "advanced-localization-tools"}
+        >
+          <p className="hu-caption admin-languages__lede">
+            Technical catalog tools, readiness, manual activation, legacy content updates, and Gemini pricing.
+            Scoped CT/PLP recovery stays in Localization Center and requires a confirmed gap and cost approval.
+          </p>
+          {selectedRow ? (
+            <>
+              <div className="admin-languages__picker">
+                <label className="admin-languages__picker-label" htmlFor="admin-languages-advanced-picker">
+                  Select language
+                </label>
+                <select
+                  id="admin-languages-advanced-picker"
+                  className="admin-panel__input admin-languages__picker-select"
+                  value={selectedLanguageId ?? ""}
+                  disabled={items.length === 0}
+                  onChange={(event) => {
+                    setSelectedLanguageId(event.target.value || null);
+                  }}
+                >
+                  {items.map((option) => (
+                    <option key={option.languageId} value={option.languageId}>
+                      {languagePickerLabel(option)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <LanguageOperationSections
+                mode="advanced"
+                row={selectedRow}
+                saving={saving}
+                togglingId={togglingId}
+                activatingId={activatingId}
+                readiness={readinessById[selectedRow.languageId]}
+                activation={activationById[selectedRow.languageId]}
+                detailsOpen={detailsOpenById[selectedRow.languageId] === true}
+                onEdit={() => openEdit(selectedRow)}
+                onReadiness={() => void handleCheckReadiness(selectedRow)}
+                onActivate={() => void handleActivateLocalization(selectedRow)}
+                onRefresh={() => void handleRefreshActivation(selectedRow)}
+                onToggle={() => void handleToggleEnabled(selectedRow)}
+              />
+            </>
+          ) : (
+            <p className="hu-caption">No language selected.</p>
+          )}
+          <AdminLanguagesAdvancedTools busy={saving} />
+        </div>
       </ProfileSection>
     </main>
   );

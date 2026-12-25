@@ -119,9 +119,10 @@ export function AdminContentTranslationsPanel() {
         }
       }}
     >
-      <summary>Translation management — Content translations</summary>
+      <summary>Legacy content translation check and update</summary>
       <p className="hu-caption">
-        Check is read-only and describes the next batch of 25 records that still
+        This is the legacy broad content update. It is separate from scoped CT/PLP recovery
+        in Localization Center. Check is read-only and describes the next batch of 25 records that still
         need recovery. Update continues through that same language and content type,
         25 records at a time, and skips records that are already current or pending.
         Queued work is not a completed translation.

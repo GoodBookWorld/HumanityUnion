@@ -258,7 +258,7 @@ function hydrateEffectSource(): string {
   const start = sectionSource.indexOf(
     "Hydrate advanced activation diagnostics only for the selected language",
   );
-  const end = sectionSource.indexOf("}, [items, selectedLanguageId]);", start);
+  const end = sectionSource.indexOf("}, [items, selectedLanguageId, section]);", start);
   assert.ok(start > 0 && end > start, "hydrate effect must exist");
   return sectionSource.slice(start, end);
 }
