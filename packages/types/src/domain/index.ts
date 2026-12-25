@@ -139,6 +139,9 @@ export type {
   LocalizationContentStatus,
   LocalizationContentStatusEntry,
   LocalizationContentStatusOwner,
+  LocalizationRecoveryIdentity,
+  LocalizationRecoveryPreview,
+  LocalizationRecoveryRun,
 } from "./localization-content-status.js";
 export type {
   LocalizationCatalogCounts,

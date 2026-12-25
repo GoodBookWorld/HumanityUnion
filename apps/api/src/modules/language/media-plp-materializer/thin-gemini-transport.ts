@@ -31,6 +31,9 @@ import {
 } from "./provider-response-contract.js";
 import { extractGeminiQuotaForensics } from "./gemini-quota-forensics.js";
 import { withThinGeminiGovernor } from "./thin-gemini-governor.js";
+import {
+  isScopedRecoveryDispatch, recordScopedGeminiResponse, reserveScopedGeminiRequest,
+} from "../scoped-localization-recovery-provider-gate.js";
 
 /** Safe non-secret transport identifier for operator reports. */
 export const MEDIA_PLP_THIN_GEMINI_TRANSPORT_ID =
@@ -41,6 +44,7 @@ export const MEDIA_PLP_FAKE_LOCAL_TRANSPORT_ID = "fake_local" as const;
 export const MEDIA_PLP_DETERMINISTIC_TRANSPORT_ID = "deterministic_local" as const;
 
 interface GeminiGenerateContentResponse {
+  usageMetadata?: unknown;
   candidates?: Array<{
     content?: {
       parts?: Array<{ text?: string }>;
@@ -236,6 +240,30 @@ export class ThinGeminiMediaPlpTransport implements TranslationProvider {
 
     this.requestCount += 1;
 
+    const requestBody = JSON.stringify({
+      systemInstruction: {
+        parts: [{
+          text: buildThinGeminiMediaPlpSystemInstruction({
+            sourceLanguage: request.sourceLanguage, targetLanguage: request.targetLanguage,
+            terminologyContext: request.terminologyContext, contentType: request.contentType,
+          }),
+        }],
+      },
+      contents: [{ role: "user", parts: [{ text: request.text }] }],
+      generationConfig: {
+        temperature: 0.2,
+        maxOutputTokens: this.config.maxOutputTokens,
+        responseMimeType: "application/json",
+        responseSchema: PLP_GEMINI_TRANSLATIONS_RESPONSE_SCHEMA,
+        ...(isScopedRecoveryDispatch() && { thinkingConfig: { thinkingLevel: "MINIMAL" } }),
+      },
+    });
+    const receipt = await reserveScopedGeminiRequest({
+      owner: "plp", locale: request.targetLanguage, model: this.config.geminiModel, body: requestBody,
+      sourceRecordId: request.sourceRecordId, sourceVersion: request.sourceVersion,
+      terminologyContext: request.terminologyContext,
+      timeoutMs: this.config.timeoutMs,
+    });
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.config.timeoutMs);
 
@@ -252,33 +280,8 @@ export class ThinGeminiMediaPlpTransport implements TranslationProvider {
             "Content-Type": "application/json",
             "x-goog-api-key": this.config.geminiApiKey!,
           },
-          body: JSON.stringify({
-            systemInstruction: {
-              parts: [
-                {
-                  text: buildThinGeminiMediaPlpSystemInstruction({
-                    sourceLanguage: request.sourceLanguage,
-                    targetLanguage: request.targetLanguage,
-                    terminologyContext: request.terminologyContext,
-                    contentType: request.contentType,
-                  }),
-                },
-              ],
-            },
-            contents: [
-              {
-                role: "user",
-                parts: [{ text: request.text }],
-              },
-            ],
-            generationConfig: {
-              temperature: 0.2,
-              maxOutputTokens: this.config.maxOutputTokens,
-              responseMimeType: "application/json",
-              // OpenAPI-subset schema (lowercase types accepted by gemini-2.0-flash REST).
-              responseSchema: PLP_GEMINI_TRANSLATIONS_RESPONSE_SCHEMA,
-            },
-          }),
+          body: requestBody,
+          ...(receipt && { redirect: "error" as const }),
           signal: controller.signal,
         });
       } catch (error) {
@@ -307,6 +310,7 @@ export class ThinGeminiMediaPlpTransport implements TranslationProvider {
         );
       }
 
+      await recordScopedGeminiResponse(receipt, response.ok && !!body && typeof body === "object", body?.usageMetadata);
       if (!response.ok) {
         throw classifyGeminiHttpFailure(
           response.status,

@@ -41,6 +41,8 @@ export type RunUniversalPlpBuildInput = {
   readonly layers: readonly PlpLocalizationLayerInput[];
   /** Live fingerprint at publish time — must match contract.canonicalVersion. */
   readonly liveCanonicalVersion: string;
+  /** Scoped builds may replace only the pointer just checked for usability. */
+  readonly expectedCurrentSnapshotId?: string | null;
 };
 
 export type RunUniversalPlpBuildResult = {
@@ -154,6 +156,7 @@ export async function runUniversalPlpBuild(
     provenance: merged.provenance,
     seo: input.contract.seo,
     fieldPolicy: input.contract.fieldPolicy,
+    expectedCurrentSnapshotId: input.expectedCurrentSnapshotId,
   });
 
   if (!published.ok) {

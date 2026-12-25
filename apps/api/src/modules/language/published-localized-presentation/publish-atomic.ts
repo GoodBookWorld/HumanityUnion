@@ -43,6 +43,7 @@ export type PublishPublishedLocalizedPresentationInput = {
   readonly seo?: PublishedLocalizedPresentationSeo;
   readonly snapshotId?: string;
   readonly fieldPolicy?: PlpFieldPolicyMap;
+  readonly expectedCurrentSnapshotId?: string | null;
 };
 
 export async function publishPublishedLocalizedPresentation(
@@ -135,7 +136,10 @@ export async function publishPublishedLocalizedPresentation(
     updatedAt: now,
   };
 
-  const result = await publishAtomicPublishedPresentation({ candidate });
+  const result = await publishAtomicPublishedPresentation({
+    candidate,
+    expectedCurrentSnapshotId: input.expectedCurrentSnapshotId,
+  });
   if (!result.ok) {
     if (result.reason === "STALE_REVISION") {
       const detail: PlpStructuredStaleDetail =

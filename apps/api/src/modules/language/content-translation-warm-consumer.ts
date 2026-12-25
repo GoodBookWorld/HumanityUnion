@@ -60,6 +60,11 @@ import {
 import { buildContentTranslationWarmTargetDiagnostic } from "./content-translation-warm-diagnostic.js";
 import { resolveAutomaticContentTranslationWarmTargets } from "./content-translation-warm-targets.js";
 import {
+  SCOPED_CT_AGGREGATE_TYPE,
+  SCOPED_CT_WARM_REQUESTED,
+  parseScopedCtWarmPayload,
+} from "./content-translation-scoped-recovery.js";
+import {
   buildContentTranslationWorkIdentity,
   buildContentTranslationWorkIdentityKey,
 } from "./content-translation-work-identity.js";
@@ -712,6 +717,47 @@ export async function handleContentTranslationWarmRequestedEvent(
   envelope: DomainEvent<Record<string, unknown>>,
 ): Promise<void> {
   if (envelope.eventName !== CATALOGUE_EVENTS.contentTranslationWarmRequested) {
+    return;
+  }
+  if (envelope.aggregateType === SCOPED_CT_AGGREGATE_TYPE ||
+      envelope.payload.commandName === SCOPED_CT_WARM_REQUESTED ||
+      envelope.eventId.startsWith("scoped-ct-warm:")) {
+    const scoped = envelope.aggregateType === SCOPED_CT_AGGREGATE_TYPE
+      ? parseScopedCtWarmPayload(envelope.payload, envelope.aggregateId, envelope.eventId)
+      : null;
+    if (!scoped) return;
+    const { identity, recoveryId } = scoped;
+    const { runScopedLocalizationRecovery } = await import("./scoped-localization-recovery-dispatch.js");
+    const workIdentityKey = buildContentTranslationWorkIdentityKey(buildContentTranslationWorkIdentity({
+      sourceKind: identity.kind,
+      sourceRecordId: identity.sourceId,
+      sourceVersion: identity.version,
+      targetLanguage: identity.locale,
+    }));
+    try {
+      await runScopedLocalizationRecovery(recoveryId, identity, () => withWorkIdentityLock(workIdentityKey, async () => {
+        try {
+          const result = await getOrCreateContentTranslation({
+            sourceKind: identity.kind,
+            sourceRecordId: identity.sourceId,
+            targetLanguage: identity.locale,
+            intent: "automatic_warm",
+            generateIfMissing: true,
+            scopedRecoveryVersion: identity.version,
+          });
+          return result.generated ? "succeeded" : "skipped";
+        } catch (error) {
+          // Scoped work spends at most once; never defer or retry the warm event.
+          return isLocalizationProviderPacingDeferredError(error) ? "skipped" : "failed";
+        }
+      }));
+    } catch {
+      // If the durable fence itself errors, never send this event through the
+      // ordinary outbox retry/defer path.
+      throw Object.assign(new Error("Scoped content translation recovery could not be completed."), {
+        immediateTerminalOutboxFailure: true,
+      });
+    }
     return;
   }
   await processContentTranslationWarmRequested(envelope.payload, {

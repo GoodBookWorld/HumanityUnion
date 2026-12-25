@@ -1449,6 +1449,19 @@ const MODULE_INDEXES: ReadonlyArray<{
     ],
   },
   {
+    collectionName: MONGO_COLLECTIONS.localizationRecoveryApprovals,
+    indexes: [
+      {
+        key: { documentType: 1, languageId: 1, "identity.locale": 1, updatedAt: -1 },
+        name: "localization_recovery_locale_recent",
+      },
+      {
+        key: { versionDigest: 1, state: 1 },
+        name: "localization_recovery_version_state",
+      },
+    ],
+  },
+  {
     // Durable Admin language localization activation jobs.
     collectionName: MONGO_COLLECTIONS.languageActivationJobs,
     indexes: [

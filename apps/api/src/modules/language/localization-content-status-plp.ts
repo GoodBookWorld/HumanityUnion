@@ -194,6 +194,7 @@ function observe(row: WorkRow): ContentStatusObserved {
 
 type ActivationPlpLive = ContentStatusLive & {
   published?: readonly [id: string, revision: number, version: string, schemaVersion: string];
+  contract?: PlpLocalizableEntityContract;
 };
 
 const readers = {
@@ -277,6 +278,7 @@ const readers = {
     identity: ContentStatusIdentity,
     includePublished = false,
     session?: ClientSession,
+    exactRecovery = false,
   ): Promise<ActivationPlpLive> {
     const { kind: entityType, sourceId: entityId } = identity;
     if (isLocalizationSourceOriginalEntityType(entityType)) {
@@ -290,13 +292,13 @@ const readers = {
       return { state: "ineligible", version: null, reason: "NO_PLP_LOCALE_OBLIGATION" };
     }
 
-    const input = { entityType, entityId, locale: localeKey };
+    const input = { entityType, entityId, locale: exactRecovery ? locale : localeKey };
     let contract: PlpLocalizableEntityContract | null;
     try {
       // In-process policy registration, as on the public PLP read path.
       ensureMediaPlpAdapterRegistered();
       const adapter = getPlpDomainAdapter(entityType);
-      if (!adapter || (session && adapter !== mediaPlpDomainAdapter)) {
+      if (!adapter || ((session || exactRecovery) && adapter !== mediaPlpDomainAdapter)) {
         return { state: "unknown", version: null, reason: "PLP_ADAPTER_UNAVAILABLE" };
       }
       // The build adapter exposes the live schema, but not source visibility.
@@ -334,7 +336,9 @@ const readers = {
       includePublished &&
       (contract.entityType !== entityType ||
         contract.entityId !== entityId ||
-        normalizeLanguageRegistryLocaleKey(contract.targetLocale) !== localeKey)
+        (exactRecovery
+          ? contract.targetLocale !== locale
+          : normalizeLanguageRegistryLocaleKey(contract.targetLocale) !== localeKey))
     ) {
       return { state: "unknown", version, schemaVersion, reason: "PLP_SOURCE_IDENTITY_MISMATCH" };
     }
@@ -372,6 +376,7 @@ const readers = {
         schemaVersion,
         reason: usability.resolveReasonCode ?? usability.reason,
         ...(published && { published }),
+        ...(exactRecovery && { contract }),
       };
     } catch {
       return { state: "unknown", version, schemaVersion, reason: "PLP_SNAPSHOT_LOOKUP_UNAVAILABLE" };
@@ -388,6 +393,11 @@ export function listActivationPlpSources(locale: string, cursor: string | null, 
 
 export function inspectActivationPlpSource(locale: string, identity: ContentStatusIdentity, session?: ClientSession) {
   return readers.inspect(locale, identity, true, session);
+}
+
+/** Same authoritative source and usability check, with the exact build input. */
+export function inspectScopedPlpSource(locale: string, identity: ContentStatusIdentity, session?: ClientSession) {
+  return readers.inspect(locale, identity, true, session, true);
 }
 
 /** Fresh exact-locale check, independent of the paged diagnostic/history stream. */

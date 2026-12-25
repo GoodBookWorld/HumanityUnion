@@ -1,5 +1,6 @@
 import type { ContentTranslationSourceKind, LanguageCode, TranslatedContentRecord } from "@hu/types";
 
+import type { ClientSession } from "mongodb";
 import { MONGO_COLLECTIONS } from "../../../infrastructure/mongodb/mongo-collections.js";
 import { isMongoConfigured } from "../../../infrastructure/mongodb/mongo-config.js";
 import { connectMongoClient } from "../../../infrastructure/mongodb/mongo-connection.js";
@@ -38,12 +39,28 @@ export async function upsertContentTranslationMongo(
   return record;
 }
 
+/** A scoped missing-row recovery must not replace a concurrent publication. */
+export async function insertContentTranslationMongoIfAbsent(record: TranslatedContentRecord): Promise<boolean> {
+  await ensureMongoReady();
+  const result = await getMongoCollection<ContentTranslationDocument>(MONGO_COLLECTIONS.contentTranslations).updateOne(
+    {
+      sourceKind: record.sourceKind,
+      sourceRecordId: record.sourceRecordId,
+      sourceVersion: record.sourceVersion,
+      targetLanguage: record.targetLanguage,
+    },
+    { $setOnInsert: { ...record } },
+    { upsert: true },
+  );
+  return result.upsertedCount === 1;
+}
+
 export async function findContentTranslationMongo(input: {
   sourceKind: ContentTranslationSourceKind;
   sourceRecordId: string;
   sourceVersion: string;
   targetLanguage: LanguageCode;
-}): Promise<TranslatedContentRecord | null> {
+}, session?: ClientSession): Promise<TranslatedContentRecord | null> {
   await ensureMongoReady();
   const collection = getMongoCollection<ContentTranslationDocument>(
     MONGO_COLLECTIONS.contentTranslations,
@@ -53,7 +70,7 @@ export async function findContentTranslationMongo(input: {
     sourceRecordId: input.sourceRecordId,
     sourceVersion: input.sourceVersion,
     targetLanguage: input.targetLanguage,
-  });
+  }, session ? { session, maxTimeMS: 1500 } : undefined);
   if (!doc) {
     return null;
   }

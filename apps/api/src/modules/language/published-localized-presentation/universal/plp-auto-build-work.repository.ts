@@ -5,7 +5,7 @@
  * lastError holds safe reason codes only — never bodies/prompts/secrets.
  */
 
-import type { Document } from "mongodb";
+import type { ClientSession, Document } from "mongodb";
 import type { PlpPublicationTriggerKind } from "@hu/types";
 import {
   isLocalizationSourceOriginalEntityType,
@@ -16,6 +16,7 @@ import {
 import { isMongoConfigured } from "../../../../infrastructure/mongodb/mongo-config.js";
 import { MONGO_COLLECTIONS } from "../../../../infrastructure/mongodb/mongo-collections.js";
 import { getMongoCollection } from "../../../../infrastructure/mongodb/mongo-database.js";
+import { isScopedLocalizationRecoveryEnabled } from "../../scoped-localization-recovery-contract.js";
 import {
   sanitizePlpAutoBuildFailureReason,
   isLegacyPacingMisclassifiedTerminalFailure,
@@ -86,6 +87,8 @@ export type PlpAutoBuildWorkRecord = {
    * Null when there is no partial progress. Cleared on publish or version change.
    */
   readonly batchCheckpoint: PlpBatchCheckpoint | null;
+  /** One-shot Admin recovery. Retain the exact Registry locale beside the normalized queue locale. */
+  readonly scopedRecovery?: { readonly recoveryId: string; readonly schemaVersion: string; readonly locale: string };
 };
 
 
@@ -118,6 +121,7 @@ interface PlpAutoBuildWorkDocument extends Document {
   nextAttemptAt?: string | null;
   recoveryGeneration?: string | null;
   batchCheckpoint?: PlpBatchCheckpoint | null;
+  scopedRecovery?: PlpAutoBuildWorkRecord["scopedRecovery"];
 }
 
 const DEFAULT_MAX_ATTEMPTS = 5;
@@ -270,7 +274,7 @@ function nowIso(): string {
 }
 
 function isDueRecoveryWindow(row: PlpAutoBuildWorkRecord, now: string): boolean {
-  if (row.status !== "pending" || row.retryable !== true) {
+  if (row.scopedRecovery || row.status !== "pending" || row.retryable !== true) {
     return false;
   }
   if (isLocalizationSourceOriginalEntityType(row.entityType)) {
@@ -317,6 +321,7 @@ async function promoteDueRecoveryWindow(now: string): Promise<void> {
   const due = await col.findOne(
     {
       status: "pending",
+      scopedRecovery: { $exists: false },
       retryable: true,
       nextAttemptAt: { $ne: null, $lte: now },
       $expr: { $gte: ["$attempts", "$maxAttempts"] },
@@ -382,6 +387,7 @@ function mapDoc(doc: PlpAutoBuildWorkDocument): PlpAutoBuildWorkRecord {
     nextAttemptAt: doc.nextAttemptAt ?? null,
     recoveryGeneration: doc.recoveryGeneration ?? null,
     batchCheckpoint: doc.batchCheckpoint ?? null,
+    ...(doc.scopedRecovery && { scopedRecovery: doc.scopedRecovery }),
   };
 }
 
@@ -730,6 +736,68 @@ export async function upsertPendingPlpAutoBuildWork(input: {
   return result;
 }
 
+export function scopedPlpRecoveryWorkKey(input: {
+  recoveryId: string; locale: string; entityType: string; entityId: string;
+  canonicalVersion: string; schemaVersion: string;
+}): string {
+  // Ordinary work keys contain NUL separators; this namespace cannot collide.
+  return `scoped-localization-recovery/plp/v1:${JSON.stringify([
+    input.recoveryId, input.locale, input.entityType, input.entityId,
+    input.canonicalVersion, input.schemaVersion,
+  ])}`;
+}
+
+export async function insertScopedPlpAutoBuildWork(input: {
+  recoveryId: string; locale: string; entityType: string; entityId: string;
+  canonicalVersion: string; schemaVersion: string; contentRevision: number;
+}, session: ClientSession): Promise<void> {
+  if (usePlpAutoBuildWorkMemory() || !session.inTransaction()) {
+    throw new Error("PLP_SCOPED_DURABLE_TRANSACTION_REQUIRED");
+  }
+  const { recoveryId, schemaVersion, ...identity } = input;
+  const workKey = scopedPlpRecoveryWorkKey(input);
+  const now = nowIso();
+  const row: PlpAutoBuildWorkRecord = {
+    ...identity,
+    workKey,
+    locale: input.locale.toLowerCase(),
+    scopedRecovery: { recoveryId, schemaVersion, locale: input.locale },
+    trigger: "ADMIN_REBUILD",
+    status: "pending",
+    // Old binaries require attempts < maxAttempts (or a due retryable recovery
+    // window). They cannot claim or promote this row, even during rollback.
+    attempts: 1,
+    maxAttempts: 1,
+    retryable: false,
+    nextAttemptAt: null,
+    enqueuedAt: now,
+    updatedAt: now,
+    claimedAt: null,
+    completedAt: null,
+    lastFailureAt: null,
+    lastError: null,
+    failureCode: null,
+    failureStage: null,
+    recoveryGeneration: null,
+    batchCheckpoint: null,
+  };
+  await collection().updateOne({ workKey }, { $setOnInsert: row }, { upsert: true, session });
+}
+
+function isPendingScopedPlpWork(row: PlpAutoBuildWorkRecord): boolean {
+  return isScopedLocalizationRecoveryEnabled() && !!row.scopedRecovery && row.status === "pending";
+}
+
+const pendingScopedPlpFilter = {
+  // A malformed/null marker must never be treated as an ordinary queue row.
+  scopedRecovery: { $type: "object" },
+  status: "pending",
+} as const;
+
+function staleScopedPlpFilter(stuckBefore: string) {
+  return { scopedRecovery: { $exists: true }, status: "running" as const, claimedAt: { $lt: stuckBefore } };
+}
+
 /**
  * Read-only provider admission. Does not call Gemini and does not write.
  * Returns the instant work may be claimed, or null when admission is open.
@@ -770,6 +838,9 @@ function isImmediatelyClaimablePlpRow(
   now: string,
   stuckBefore: string,
 ): boolean {
+  if (row.scopedRecovery) {
+    return isPendingScopedPlpWork(row);
+  }
   if (isLocalizationSourceOriginalEntityType(row.entityType)) {
     return false;
   }
@@ -786,7 +857,7 @@ function isImmediatelyClaimablePlpRow(
 }
 
 function isFutureRelevantPlpRow(row: PlpAutoBuildWorkRecord, now: string): boolean {
-  if (row.status !== "pending" || isLocalizationSourceOriginalEntityType(row.entityType)) {
+  if (row.scopedRecovery || row.status !== "pending" || isLocalizationSourceOriginalEntityType(row.entityType)) {
     return false;
   }
   if (row.nextAttemptAt == null || row.nextAttemptAt <= now) {
@@ -811,7 +882,8 @@ export async function probePlpAutoBuildImmediatelyDue(
   const stuckBefore = stuckBeforeIso();
   if (usePlpAutoBuildWorkMemory()) {
     for (const row of memoryByWorkKey.values()) {
-      if (isImmediatelyClaimablePlpRow(row, now, stuckBefore) || isDueRecoveryWindow(row, now)) {
+      if (isImmediatelyClaimablePlpRow(row, now, stuckBefore) || isDueRecoveryWindow(row, now) ||
+          (row.scopedRecovery && row.status === "running" && row.claimedAt != null && row.claimedAt < stuckBefore)) {
         return true;
       }
     }
@@ -822,7 +894,10 @@ export async function probePlpAutoBuildImmediatelyDue(
     {
       entityType: { $nin: [...LANGUAGE_LOCALIZATION_SOURCE_ORIGINAL_ENTITY_TYPES] },
       $or: [
+        ...(isScopedLocalizationRecoveryEnabled() ? [pendingScopedPlpFilter] : []),
+        staleScopedPlpFilter(stuckBefore),
         {
+          scopedRecovery: { $exists: false },
           status: "pending",
           $expr: { $lt: ["$attempts", "$maxAttempts"] },
           $or: [
@@ -832,6 +907,7 @@ export async function probePlpAutoBuildImmediatelyDue(
           ],
         },
         {
+          scopedRecovery: { $exists: false },
           status: "pending",
           retryable: true,
           nextAttemptAt: { $ne: null, $lte: now },
@@ -844,6 +920,7 @@ export async function probePlpAutoBuildImmediatelyDue(
           ],
         },
         {
+          scopedRecovery: { $exists: false },
           status: "running",
           claimedAt: { $lt: stuckBefore },
           $expr: { $lt: ["$attempts", "$maxAttempts"] },
@@ -877,6 +954,7 @@ export async function findEarliestPlpFutureDueAt(now: string = nowIso()): Promis
     .find(
       {
         status: "pending",
+        scopedRecovery: { $exists: false },
         entityType: { $nin: [...LANGUAGE_LOCALIZATION_SOURCE_ORIGINAL_ENTITY_TYPES] },
         nextAttemptAt: { $gt: now },
         $or: [
@@ -932,23 +1010,15 @@ export async function claimNextPlpAutoBuildWork(options?: {
 
   if (usePlpAutoBuildWorkMemory()) {
     const candidates = [...memoryByWorkKey.values()]
-      .filter(
-        (row) =>
-          row.attempts < row.maxAttempts &&
-          (row.nextAttemptAt == null || row.nextAttemptAt <= now) &&
-          (row.status === "pending" ||
-            (row.status === "running" &&
-              row.claimedAt != null &&
-              row.claimedAt < stuckBefore)),
-      )
+      .filter((row) => isImmediatelyClaimablePlpRow(row, now, stuckBefore))
       .filter((row) => !isLocalizationSourceOriginalEntityType(row.entityType))
       .sort((a, b) => a.enqueuedAt.localeCompare(b.enqueuedAt));
     const next = candidates[0];
     if (!next) {
-      return null;
-    }
-    // Invariant: never start an attempt when attempts already >= maxAttempts.
-    if (next.attempts >= next.maxAttempts) {
+      const stale = [...memoryByWorkKey.values()].find((row) =>
+        row.scopedRecovery && row.status === "running" && row.claimedAt != null && row.claimedAt < stuckBefore,
+      );
+      if (stale) await finishScopedPlpAutoBuildWork(stale.workKey, "failed");
       return null;
     }
     const claimed: PlpAutoBuildWorkRecord = {
@@ -956,7 +1026,7 @@ export async function claimNextPlpAutoBuildWork(options?: {
       status: "running",
       claimedAt: now,
       updatedAt: now,
-      attempts: next.attempts + 1,
+      attempts: next.scopedRecovery ? next.attempts : next.attempts + 1,
       nextAttemptAt: null,
     };
     memoryByWorkKey.set(next.workKey, claimed);
@@ -970,31 +1040,34 @@ export async function claimNextPlpAutoBuildWork(options?: {
         {
           entityType: { $nin: [...LANGUAGE_LOCALIZATION_SOURCE_ORIGINAL_ENTITY_TYPES] },
         },
-        { $expr: { $lt: ["$attempts", "$maxAttempts"] } },
         {
           $or: [
-            { nextAttemptAt: null },
-            { nextAttemptAt: { $exists: false } },
-            { nextAttemptAt: { $lte: now } },
-          ],
-        },
-        {
-          $or: [
-            { status: "pending" },
-            { status: "running", claimedAt: { $lt: stuckBefore } },
+            ...(isScopedLocalizationRecoveryEnabled() ? [pendingScopedPlpFilter] : []),
+            {
+              scopedRecovery: { $exists: false },
+              $expr: { $lt: ["$attempts", "$maxAttempts"] },
+              $and: [
+                { $or: [{ nextAttemptAt: null }, { nextAttemptAt: { $lte: now } }] },
+                { $or: [{ status: "pending" }, { status: "running", claimedAt: { $lt: stuckBefore } }] },
+              ],
+            },
           ],
         },
       ],
     },
-    {
+    [{
       $set: {
         status: "running",
         claimedAt: now,
         updatedAt: now,
         nextAttemptAt: null,
+        attempts: { $cond: [
+          { $eq: [{ $type: "$scopedRecovery" }, "missing"] },
+          { $add: ["$attempts", 1] },
+          "$attempts",
+        ] },
       },
-      $inc: { attempts: 1 },
-    },
+    }],
     {
       sort: { enqueuedAt: 1 },
       returnDocument: "after",
@@ -1002,6 +1075,12 @@ export async function claimNextPlpAutoBuildWork(options?: {
   );
 
   if (!claimed) {
+    // A worker loss cannot authorize another request. Retire only the queue
+    // claim; the recovery ledger independently records any uncertain spend.
+    await col.updateOne(
+      staleScopedPlpFilter(stuckBefore),
+      { $set: scopedTerminalPatch("failed", now) },
+    );
     return null;
   }
   return mapDoc(claimed as PlpAutoBuildWorkDocument);
@@ -1056,12 +1135,49 @@ async function markTerminal(
 
 export async function getPlpAutoBuildWorkByKey(
   workKey: string,
+  session?: ClientSession,
 ): Promise<PlpAutoBuildWorkRecord | null> {
   if (usePlpAutoBuildWorkMemory()) {
+    if (session) throw new Error("Cannot verify durable PLP work from memory.");
     return memoryByWorkKey.get(workKey) ?? null;
   }
-  const doc = await collection().findOne({ workKey });
+  const doc = await collection().findOne({ workKey }, { session });
   return doc ? mapDoc(doc) : null;
+}
+
+function scopedTerminalPatch(
+  outcome: "succeeded" | "skipped" | "failed",
+  now: string,
+) {
+  const status = outcome === "succeeded" ? "completed" : outcome === "skipped" ? "superseded" : "failed";
+  return {
+    status,
+    completedAt: now,
+    updatedAt: now,
+    lastError: outcome === "failed" ? "SCOPED_RECOVERY_FAILED" : null,
+    failureCode: outcome === "failed" ? "UNKNOWN" : null,
+    failureStage: outcome === "failed" ? "processor" : null,
+    lastFailureAt: outcome === "failed" ? now : null,
+  } as const;
+}
+
+/** A scoped claim is single-use, including pacing failures and ambiguous outcomes. */
+export async function finishScopedPlpAutoBuildWork(
+  workKey: string,
+  outcome: "succeeded" | "skipped" | "failed",
+): Promise<void> {
+  const patch = scopedTerminalPatch(outcome, nowIso());
+  if (usePlpAutoBuildWorkMemory()) {
+    const row = memoryByWorkKey.get(workKey);
+    if (row?.scopedRecovery && row.status === "running") {
+      memoryByWorkKey.set(workKey, { ...row, ...patch });
+    }
+    return;
+  }
+  await collection().updateOne(
+    { workKey, scopedRecovery: { $exists: true }, status: "running" },
+    { $set: patch },
+  );
 }
 
 /**

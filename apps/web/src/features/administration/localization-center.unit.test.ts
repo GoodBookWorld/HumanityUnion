@@ -8,6 +8,9 @@ import type {
   LocalizationLanguagePlan,
   LocalizationPreparedPublicationPlan,
   LocalizationPreparedPublicationResult,
+  LocalizationRecoveryIdentity,
+  LocalizationRecoveryPreview,
+  LocalizationRecoveryRun,
   LocalizationSynchronizationPlan,
   LocalizationTranslationReviewBatch,
 } from "@hu/types";
@@ -18,9 +21,13 @@ import {
   approveAdminLocalizationReviewBatch,
   checkAdminLanguageActivationReconciliation,
   fetchAdminLanguageContentLocalizationStatus,
+  fetchAdminLanguageLocalizationRecovery,
+  fetchAdminLanguageLocalizationRecoveryActivity,
   prepareAdminLocalizationWithGemini,
+  previewAdminLanguageLocalizationRecovery,
   publishAdminPreparedLocalization,
   reconcileAdminLanguageActivationStatus,
+  startAdminLanguageLocalizationRecovery,
 } from "./admin-languages-api";
 import {
   LocalizationCenter,
@@ -28,6 +35,7 @@ import {
   LocalizationRunReport,
   LocalizationRuntimeDiscovery,
 } from "./components/LocalizationCenter";
+import { exactRecoveryIdentity } from "./components/LocalizationContentRecovery";
 import { LocalizationGeminiPreparationPanel } from "./components/LocalizationGeminiPreparationPanel";
 import { LocalizationTranslationReview } from "./components/LocalizationTranslationReview";
 import {
@@ -643,6 +651,65 @@ it("gets only the requested civic content page and encodes the language, cursor,
   await fetchAdminLanguageContentLocalizationStatus("language/ar", { cursor: "key/ar +=&" });
   await fetchAdminLanguageContentLocalizationStatus("language/ar", { refresh: true });
   assert.deepEqual(requests, [path, `${path}?cursor=key%2Far+%2B%3D%26`, `${path}?refresh=1`]);
+});
+
+it("selects only exact confirmed versioned gaps, with no evidence fields in the recovery identity", () => {
+  const entry = civicPage.entries[0]!;
+  assert.deepEqual(exactRecoveryIdentity(entry, "ar"), {
+    owner: "ct", kind: "initiative_record", sourceId: "مبادرة/<id>", locale: "ar",
+    version: "version:v5/a", schemaVersion: "policy/v3",
+  });
+  for (const other of [
+    { ...entry, state: "potential" },
+    { ...entry, state: "historical_failure" },
+    { ...entry, recoveryCandidate: undefined },
+    { ...entry, version: null },
+    { ...entry, version: "" },
+    { ...entry, locale: "fr" },
+  ] as const) {
+    assert.equal(exactRecoveryIdentity(other, "ar"), null);
+  }
+});
+
+it("uses the locale-scoped recovery endpoints with only identity or token in the POST bodies", async (t) => {
+  const identity: LocalizationRecoveryIdentity = {
+    owner: "plp", locale: "ar", kind: "civic_media_editorial", sourceId: "news/ar", version: "2",
+    schemaVersion: "schema/v5",
+  };
+  const preview: LocalizationRecoveryPreview = { identity, state: "ready", reason: "Exact gap.", token: "opaque/=token" };
+  const run: LocalizationRecoveryRun = {
+    identity, state: "queued", reason: "Queued", id: "run/ar +1",
+    requests: 0, maxRequests: 1, inputTokens: null, generatedTokens: null, estimatedUsdMicros: 4,
+    observedUsdMicros: null, updatedAt: civicPage.checkedAt,
+  };
+  const path = "/api/v1/admin/languages/language%2Far/localization-recovery";
+  const signal = new AbortController().signal;
+  const calls: unknown[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string, init?: RequestInit) => {
+    const url = new URL(input);
+    assert.equal(init?.signal, signal);
+    assert.equal(init?.cache, "no-store");
+    const body = init?.body == null ? undefined : JSON.parse(String(init.body));
+    calls.push([init?.method, url.pathname + url.search, body]);
+    if (init?.method === "POST") {
+      assert.equal(new Headers(init.headers).get("Content-Type"), "application/json");
+    }
+    return Response.json({
+      success: true,
+      data: url.pathname.endsWith("/preview") ? preview :
+        url.pathname === path && init?.method === "GET" ? [run] : run,
+    });
+  });
+  assert.deepEqual(await previewAdminLanguageLocalizationRecovery("language/ar", identity, signal), preview);
+  assert.deepEqual(await startAdminLanguageLocalizationRecovery("language/ar", "opaque/=token", signal), run);
+  assert.deepEqual(await fetchAdminLanguageLocalizationRecovery("language/ar", run.id, signal), run);
+  assert.deepEqual(await fetchAdminLanguageLocalizationRecoveryActivity("language/ar", signal), [run]);
+  assert.deepEqual(calls, [
+    ["POST", `${path}/preview`, identity],
+    ["POST", path, { token: "opaque/=token" }],
+    ["GET", `${path}/run%2Far%20%2B1`, undefined],
+    ["GET", path, undefined],
+  ]);
 });
 
 it("preflights activation without a body and posts only the token to the same locale endpoint", async (t) => {

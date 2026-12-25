@@ -16,6 +16,10 @@ import { findBlogPostById } from "../blog/persistence/blog.repository.js";
 import { getArchiveVersionById } from "../initiative-civic-archive-lifecycle/initiative-civic-archive-version.store.js";
 import { buildBlogPostTranslatableSource } from "./content-translation-blog-source.js";
 import {
+  SCOPED_CT_AGGREGATE_TYPE,
+  parseScopedCtWarmPayload,
+} from "./content-translation-scoped-recovery.js";
+import {
   assertCanonicalSourceEligibleForTranslation,
   isRedundantTargetLanguage,
   sanitizeFieldsForAutomaticTranslation,
@@ -97,7 +101,7 @@ const CT_CONSUMER_ID = "content-translation-warm-v1";
 const OUTBOX_TYPE = "ContentTranslationSource";
 const OUTBOX_EVENT = CATALOGUE_EVENTS.contentTranslationWarmRequested;
 const OUTBOX_PROJECTION = {
-  _id: 0, eventId: 1, aggregateId: 1, status: 1, createdAt: 1, envelope: 1, lastError: 1,
+  _id: 0, eventId: 1, aggregateId: 1, aggregateType: 1, status: 1, createdAt: 1, envelope: 1, lastError: 1,
 };
 
 function boundedLimit(limit: number): number {
@@ -180,19 +184,30 @@ async function listSources(_locale: string, cursor: string | null, limit: number
 type AttemptRow = {
   eventId: string;
   aggregateId: string;
+  aggregateType?: string;
   status: "pending" | "failed" | "published";
   createdAt: string;
   envelope?: string;
   lastError?: string | null;
 };
 
-function payloadFor(row: AttemptRow): Record<string, unknown> | null {
+function rawPayloadFor(row: AttemptRow): Record<string, unknown> | null {
   try {
     const { payload } = JSON.parse(row.envelope ?? "") as { payload?: Record<string, unknown> };
-    return payload?.commandName === CONTENT_TRANSLATION_WARM_REQUESTED ? payload : null;
+    return payload ?? null;
   } catch {
     return null;
   }
+}
+
+function payloadFor(row: AttemptRow): Record<string, unknown> | null {
+  const payload = rawPayloadFor(row);
+  return payload?.commandName === CONTENT_TRANSLATION_WARM_REQUESTED ? payload : null;
+}
+
+function scopedIdentityFor(row: AttemptRow) {
+  const payload = rawPayloadFor(row);
+  return payload ? parseScopedCtWarmPayload(payload, row.aggregateId, row.eventId)?.identity ?? null : null;
 }
 
 function attemptIdentity(kind: unknown, sourceId: unknown, row: AttemptRow): ContentStatusIdentity | null {
@@ -242,7 +257,13 @@ export function projectCtStatusObservation(
   hasRecentClaim: boolean,
 ): ContentStatusObserved | "active_locale_unproven" | null {
   if (row.status !== "pending" && row.status !== "failed") return null;
-  const evidence = attemptEvidence(row, locale);
+  const scoped = row.aggregateType === SCOPED_CT_AGGREGATE_TYPE;
+  const scopedIdentity = scoped ? scopedIdentityFor(row) : null;
+  if (scopedIdentity && scopedIdentity.locale !== locale) return null;
+  const evidence = scoped ? {
+    identity: scopedIdentity && { kind: scopedIdentity.kind, sourceId: scopedIdentity.sourceId },
+    version: scopedIdentity?.version ?? null,
+  } : attemptEvidence(row, locale);
   if (!evidence) return null;
   // A broad queued event may fan out, but isn't activity proven for this locale.
   if (row.status === "pending" && !evidence.identity) return "active_locale_unproven";
@@ -275,7 +296,7 @@ async function listObserved(locale: string, cursor: string | null, limit: number
     const remaining = budget - scanned;
     if (!remaining) return { items, nextCursor: JSON.stringify([status, "", "", asOf]), unmeasured: [...unmeasured] };
     const filter: Document = {
-      eventName: OUTBOX_EVENT, aggregateType: OUTBOX_TYPE, status,
+      eventName: OUTBOX_EVENT, aggregateType: { $in: [OUTBOX_TYPE, SCOPED_CT_AGGREGATE_TYPE] }, status,
       createdAt: { $type: "string", $lte: asOf },
     };
     if (status === phase && afterTime) {
@@ -389,7 +410,16 @@ async function inspect(locale: string, identity: ContentStatusIdentity): Promise
       .filter((evidence) => evidence?.identity && evidence.version === version);
     // Old-version translations and attempts don't prove a gap in the live
     // version. Save the observed historical version in listObserved instead.
-    if (!translation && !exactEvidence.length) return status("potential", "ct_no_exact_locale_version_evidence", version);
+    if (!translation && !exactEvidence.length) {
+      // Only the fresh Blog fast path can corroborate a gap without more I/O.
+      // The exact recovery inspector still independently checks current work.
+      if (sourceKind === "blog_post" && attempts.length === 0) {
+        const { inspectFreshScopedCtBlogGap } = await import("./scoped-localization-recovery-ct.js");
+        const recovery = await inspectFreshScopedCtBlogGap({ owner: "ct", locale, kind: sourceKind, sourceId: identity.sourceId, version }, source);
+        if (recovery.state === "gap") return status("gap", recovery.reason, version);
+      }
+      return status("potential", "ct_no_exact_locale_version_evidence", version);
+    }
 
     const concepts = await listPersistedTerminologyConcepts();
     if (translation) {
@@ -435,11 +465,17 @@ export const ctContentStatusReader: ContentStatusReader = { listSources, listObs
 
 const ACTIVATION_CT_KINDS = new Set<string>(LANGUAGE_ACTIVATION_CT_OWNED_KINDS);
 const ACTIVATION_PENDING_LIMIT = 128;
-const ACTIVE_PROJECTION = { _id: 0, eventId: 1, aggregateId: 1, envelope: 1 };
+const ACTIVE_PROJECTION = { _id: 0, eventId: 1, aggregateId: 1, aggregateType: 1, envelope: 1 };
 const warmFilter = { eventName: OUTBOX_EVENT, aggregateType: OUTBOX_TYPE };
 
 /** Unlike the status UI, activation must block even on broad or corrupted pending rows. */
 export function projectActivationCtActiveAttempt(row: AttemptRow, locale: string) {
+  if (row.aggregateType === SCOPED_CT_AGGREGATE_TYPE) {
+    const identity = scopedIdentityFor(row);
+    if (identity && normalizeLanguageRegistryLocaleKey(identity.locale) !== locale) return null;
+    return [row.eventId, row.aggregateId, identity?.kind ?? null, identity?.sourceId ?? null,
+      identity?.version ?? null, identity ? [identity.locale] : []] as const;
+  }
   const payload = payloadFor(row);
   const identity = attemptIdentity(payload?.sourceKind, payload?.sourceRecordId, row);
   const scope = Array.isArray(payload?.targetLocales) &&

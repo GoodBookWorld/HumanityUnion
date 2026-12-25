@@ -6,7 +6,7 @@
  * `{siteName}` or transport sentinels. Reassembly restores canonical Brand slots.
  */
 
-import type { LanguageCode } from "@hu/types";
+import type { LanguageCode, TerminologyConcept } from "@hu/types";
 import {
   assertProviderPayloadHasNoBrandArtifacts,
   buildProviderOwnedMachinePayload,
@@ -514,6 +514,9 @@ export async function callMediaPlpMaterializerProviderOnce(input: {
   readonly PROVIDER_TRANSPORT?: string;
   /** Optional pre-resolved context; when omitted, live glossary is loaded. */
   readonly terminologyContext?: string;
+  /** Scoped recovery must fit one request and may not retry missing keys. */
+  readonly singleRequest?: boolean;
+  readonly terminologyConcepts?: readonly TerminologyConcept[];
   /**
    * Work-execution mode. After one accepted provider batch, return durable
    * progress instead of starting the next batch in this call.
@@ -557,7 +560,7 @@ export async function callMediaPlpMaterializerProviderOnce(input: {
   }
 
   const sourceText = collectSourceTextLeaves(input.autoValues);
-  const concepts = await loadPublishedTerminologyConcepts();
+  const concepts = input.terminologyConcepts ?? await loadPublishedTerminologyConcepts();
   // localizationInputVersion computed for callers that stamp identity; digest
   // also drives required-term enforcement below.
   void buildLocalizationInputVersionFromConcepts({
@@ -588,8 +591,18 @@ export async function callMediaPlpMaterializerProviderOnce(input: {
 
   const batches = planPlpProviderBatches(providerOwnedPayload);
   const batchCount = Math.max(1, batches.length);
+  if (input.singleRequest && (batches.length !== 1 || transport !== MEDIA_PLP_THIN_GEMINI_TRANSPORT_ID)) {
+    return failResult({
+      reason: "PROVIDER_CALL_CAP",
+      bytes: 0,
+      transport,
+      forensics: emptyForensics({ expectedPaths }),
+      messagePrefix: "SCOPED_PLP_REQUIRES_ONE_FENCED_REQUEST",
+    });
+  }
+  const maxBatchAttempts = input.singleRequest ? 1 : 2;
   // One sequential call per batch, plus at most one same-batch retry on MISSING_PATH.
-  const maxProviderCalls = batchCount * 2;
+  const maxProviderCalls = batchCount * maxBatchAttempts;
   const counters = getMediaPlpMaterializerCounters();
   // RESET 05E — allow sequential batch hops (+ bounded MISSING_PATH retry; concurrency still 1).
   if (counters.PROVIDER_CALL_COUNT >= maxProviderCalls) {
@@ -706,7 +719,7 @@ export async function callMediaPlpMaterializerProviderOnce(input: {
 
       let batchAccepted = false;
       // Attempt 0 = first call; attempt 1 = single bounded same-batch retry (MISSING_PATH only).
-      for (let attempt = 0; attempt < 2 && !batchAccepted; attempt += 1) {
+      for (let attempt = 0; attempt < maxBatchAttempts && !batchAccepted; attempt += 1) {
         totalBytes += bytes;
         markMaterializerProviderCall();
         if (getMediaPlpMaterializerCounters().PROVIDER_CALL_COUNT > maxProviderCalls) {
@@ -822,7 +835,7 @@ export async function callMediaPlpMaterializerProviderOnce(input: {
         ).length;
 
         if (missingBatchKeys.length > 0) {
-          if (attempt === 0) {
+          if (attempt + 1 < maxBatchAttempts) {
             // Bounded retry: resend the same batch payload only.
             continue;
           }
@@ -893,7 +906,7 @@ export async function callMediaPlpMaterializerProviderOnce(input: {
               PROVIDER_BATCH_EXPECTED_KEY_COUNT: batchProviderKeys.length,
               PROVIDER_BATCH_RETURNED_KEY_COUNT: 0,
               PROVIDER_BATCH_MISSING_KEY_COUNT: batchProviderKeys.length,
-              PROVIDER_BATCH_ATTEMPT: 2,
+              PROVIDER_BATCH_ATTEMPT: maxBatchAttempts,
               PROVIDER_RETURNED_KEY_COUNT: 0,
               PROVIDER_MISSING_KEY_COUNT: batchProviderKeys.length,
             },

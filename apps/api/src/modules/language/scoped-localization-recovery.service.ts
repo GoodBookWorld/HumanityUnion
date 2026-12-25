@@ -1,0 +1,186 @@
+import { randomUUID } from "node:crypto";
+import type {
+  LanguageRegistryRecord, LocalizationRecoveryIdentity, LocalizationRecoveryPreview, LocalizationRecoveryRun,
+} from "@hu/types";
+import { MongoServerError } from "mongodb";
+
+import { runMongoTransaction } from "../../infrastructure/mongodb/mongo-transaction.js";
+import { AdministrationValidationError } from "../administration/administration.errors.js";
+import { record as recordAudit } from "../administration/audit.service.js";
+import { WebUiMessagePackRevisionConflictError } from "../web-ui-message-packs/web-ui-message-pack.errors.js";
+import {
+  fenceGeminiPricingForRecovery, readWebUiGeminiPricingSettings,
+} from "../web-ui-message-packs/web-ui-gemini-pricing.js";
+import { LanguageRegistryNotFoundError } from "./language-registry/language-registry.errors.js";
+import { loadAdminPersistedLanguageForDiagnostics } from "./language-registry/language-registry.service.js";
+import {
+  parseLocalizationRecoveryIdentity, RECOVERY_APPROVAL_TTL_MS, RECOVERY_EXECUTION_TTL_MS,
+  RECOVERY_MAX_ESTIMATED_MICROS, RECOVERY_MAX_OUTPUT_TOKENS, RECOVERY_MAX_REQUEST_BYTES,
+  RECOVERY_MAX_REQUESTS, recoveryBasis, recoveryIdentityDigest, recoveryUsdMicros,
+} from "./scoped-localization-recovery-contract.js";
+import { approvedRecoveryModel, enqueueScopedRecovery, inspectScopedRecovery } from "./scoped-localization-recovery-evidence.js";
+import {
+  insertRecoveryRun, projectRecoveryRun, type RecoveryRunDocument,
+  recoveryReadOptions, recoveryRuns, recoveryTransaction,
+} from "./scoped-localization-recovery-store.js";
+
+const STALE = "Recovery evidence, pricing, or approval changed. Run a fresh preview.";
+const idPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+const MAX_OFFERS = 64;
+
+function isEligible(record: LanguageRegistryRecord): boolean {
+  return record.enabled && record.contentTranslationEnabled && record.locale.toLowerCase() !== "en";
+}
+
+type RecoveryOffer = {
+  actorUserId: string;
+  languageId: string;
+  registryRevision: string;
+  identity: LocalizationRecoveryIdentity;
+  basis: string;
+  pricingRevision: string;
+  expiresAt: number;
+  maxOutputTokens: number;
+  providerTimeoutMs: number;
+  estimatedUsdMicros: number;
+};
+
+const offers = new Map<string, RecoveryOffer>();
+const changed = (reason = STALE) => new WebUiMessagePackRevisionConflictError(reason);
+
+export async function previewScopedLocalizationRecovery(input: {
+  actorUserId: string; languageId: string; identity: unknown;
+}): Promise<LocalizationRecoveryPreview> {
+  const { record } = await loadAdminPersistedLanguageForDiagnostics(input.actorUserId, input.languageId);
+  const identity = parseLocalizationRecoveryIdentity(input.identity, record.locale);
+  const config = approvedRecoveryModel();
+  if (!isEligible(record) || !config) {
+    return { identity, state: "unavailable", reason: "Scoped recovery is unavailable for this locale or provider configuration." };
+  }
+  const pricing = await readWebUiGeminiPricingSettings();
+  if (pricing.status !== "current" || !pricing.revision || pricing.policy.model !== config.geminiModel) {
+    return { identity, state: "unavailable", reason: "Verify Gemini pricing for the configured model before recovery." };
+  }
+  const evidence = await inspectScopedRecovery(identity);
+  if (evidence.state !== "gap") return { identity, state: "excluded", reason: evidence.reason };
+  const outputLimit = config.maxOutputTokens;
+  const inputEstimate = evidence.estimatedInputTokens;
+  if (evidence.maxRequests !== RECOVERY_MAX_REQUESTS || evidence.operations.length === 0 ||
+      !Number.isSafeInteger(inputEstimate) || inputEstimate < 1 || inputEstimate > RECOVERY_MAX_REQUEST_BYTES ||
+      !Number.isSafeInteger(outputLimit) || outputLimit <= 0 || outputLimit > RECOVERY_MAX_OUTPUT_TOKENS ||
+      !Number.isSafeInteger(evidence.maxOutputTokens) || evidence.maxOutputTokens > outputLimit) {
+    return { identity, state: "excluded", reason: "This gap cannot be recovered within the supported one-request execution limits." };
+  }
+  const estimatedUsdMicros = recoveryUsdMicros({
+    ...pricing.policy, inputTokens: inputEstimate, generatedTokens: outputLimit,
+  });
+  if (recoveryUsdMicros({
+    ...pricing.policy, inputTokens: RECOVERY_MAX_REQUEST_BYTES, generatedTokens: outputLimit,
+  }) > RECOVERY_MAX_ESTIMATED_MICROS) {
+    return { identity, state: "excluded", reason: "The configured rates and request limits exceed the recovery budget." };
+  }
+
+  const token = randomUUID();
+  const expiresAt = Math.min(Date.now() + RECOVERY_APPROVAL_TTL_MS, Date.parse(pricing.policy.verifyBy));
+  if (expiresAt <= Date.now()) return { identity, state: "unavailable", reason: "Gemini pricing verification has expired." };
+  if (offers.size >= MAX_OFFERS) offers.delete(offers.keys().next().value!);
+  offers.set(token, {
+    actorUserId: input.actorUserId, languageId: record.languageId, registryRevision: record.updatedAt,
+    identity, basis: recoveryBasis(evidence), pricingRevision: pricing.revision, expiresAt,
+    maxOutputTokens: outputLimit, providerTimeoutMs: config.timeoutMs, estimatedUsdMicros,
+  });
+  return {
+    identity, state: "ready", reason: evidence.reason, token, expiresAt: new Date(expiresAt).toISOString(),
+    operations: evidence.operations, model: config.geminiModel, estimatedRequests: 1, maxRequests: 1, maxRetries: 0,
+    estimatedInputTokens: inputEstimate, maxOutputTokens: outputLimit, maxRequestBytes: RECOVERY_MAX_REQUEST_BYTES,
+    providerTimeoutMs: config.timeoutMs, executionWindowSeconds: RECOVERY_EXECUTION_TTL_MS / 1000,
+    estimatedUsdMicros,
+  };
+}
+
+async function findRun(id: string) {
+  return recoveryRuns().findOne({ _id: id, documentType: "run" }, recoveryReadOptions);
+}
+
+export async function approveScopedLocalizationRecovery(input: {
+  actorUserId: string; languageId: string; token: unknown;
+}): Promise<LocalizationRecoveryRun> {
+  const { record, participantId } = await loadAdminPersistedLanguageForDiagnostics(input.actorUserId, input.languageId);
+  if (typeof input.token !== "string" || !idPattern.test(input.token)) {
+    throw new AdministrationValidationError("Approve one current recovery preview.");
+  }
+  const id = input.token;
+  const replay = (run: RecoveryRunDocument) => {
+    if (run.languageId !== record.languageId || run.actorUserId !== input.actorUserId) throw changed();
+    return projectRecoveryRun(run, Date.now());
+  };
+  const existing = await findRun(id);
+  if (existing) return replay(existing);
+  const offer = offers.get(id);
+  const config = approvedRecoveryModel();
+  if (!config || !offer || offer.actorUserId !== input.actorUserId || offer.languageId !== record.languageId ||
+      offer.registryRevision !== record.updatedAt || offer.identity.locale !== record.locale || !isEligible(record) ||
+      offer.expiresAt <= Date.now() || offer.maxOutputTokens !== config.maxOutputTokens ||
+      offer.providerTimeoutMs !== config.timeoutMs) throw changed();
+  const current = await inspectScopedRecovery(offer.identity);
+  if (current.state !== "gap" || recoveryBasis(current) !== offer.basis) throw changed();
+
+  try {
+    const run = await runMongoTransaction(async (session) => {
+      const saved = await recoveryRuns().findOne({ _id: id, documentType: "run" }, { session });
+      if (saved) return saved;
+      const pricing = await fenceGeminiPricingForRecovery(offer.pricingRevision, session);
+      const now = Date.now();
+      if (!pricing || now >= offer.expiresAt) throw changed();
+      const dispatchBy = Math.min(now + RECOVERY_EXECUTION_TTL_MS, Date.parse(pricing.verifyBy));
+      const newRun: RecoveryRunDocument = {
+        _id: id, id, documentType: "run", actorUserId: input.actorUserId,
+        languageId: record.languageId, registryRevision: record.updatedAt, identity: offer.identity,
+        versionDigest: recoveryIdentityDigest(offer.identity),
+        basis: offer.basis, pricing, pricingRevision: offer.pricingRevision,
+        maxOutputTokens: offer.maxOutputTokens, maxRequestBytes: RECOVERY_MAX_REQUEST_BYTES,
+        providerTimeoutMs: offer.providerTimeoutMs,
+        dispatchBy: new Date(dispatchBy).toISOString(), settleBy: new Date(dispatchBy + 5 * 60_000).toISOString(),
+        responseRecorded: false, state: "queued", reason: "Approved and queued for exact-scope recovery.",
+        requests: 0, maxRequests: RECOVERY_MAX_REQUESTS, inputTokens: null, generatedTokens: null,
+        estimatedUsdMicros: offer.estimatedUsdMicros, observedUsdMicros: null, updatedAt: new Date(now).toISOString(),
+      };
+      await insertRecoveryRun(newRun, session, now);
+      await enqueueScopedRecovery(newRun.identity, id, session);
+      await recordAudit({
+        actorParticipantId: participantId, action: "localization.scoped_recovery.approve",
+        targetType: "localization_recovery", targetId: id,
+        afterSummary: `owner=${newRun.identity.owner}; locale=${record.locale}; kind=${newRun.identity.kind}; maxRequests=${newRun.maxRequests}; maxRetries=0; pricingRevision=${offer.pricingRevision}; estimatedUsdMicros=${offer.estimatedUsdMicros}`,
+      }, session);
+      return newRun;
+    }, recoveryTransaction);
+    offers.delete(id);
+    return replay(run);
+  } catch (error) {
+    if (!(error instanceof MongoServerError && error.code === 11000)) throw error;
+    const saved = await findRun(id);
+    if (saved) return replay(saved);
+    throw changed("Another approval already owns this recovery identity. Check the existing run.");
+  }
+}
+
+export async function readScopedLocalizationRecovery(input: {
+  actorUserId: string; languageId: string; id: string;
+}): Promise<LocalizationRecoveryRun> {
+  const { record } = await loadAdminPersistedLanguageForDiagnostics(input.actorUserId, input.languageId);
+  const run = idPattern.test(input.id) ? await findRun(input.id) : null;
+  if (!run || run.languageId !== record.languageId || run.identity.locale !== record.locale) {
+    throw new LanguageRegistryNotFoundError("Recovery run not found.");
+  }
+  return projectRecoveryRun(run, Date.now());
+}
+
+export async function listScopedLocalizationRecovery(input: {
+  actorUserId: string; languageId: string;
+}): Promise<readonly LocalizationRecoveryRun[]> {
+  const { record } = await loadAdminPersistedLanguageForDiagnostics(input.actorUserId, input.languageId);
+  const runs = await recoveryRuns().find({
+    documentType: "run", languageId: record.languageId, "identity.locale": record.locale,
+  }, recoveryReadOptions).sort({ updatedAt: -1 }).limit(10).toArray();
+  return runs.map((run) => projectRecoveryRun(run, Date.now()));
+}

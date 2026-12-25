@@ -2,6 +2,9 @@ import { HUMANITY_UNION_TRANSLATION_TERMINOLOGY } from "../hu-terminology-glossa
 import { resolveLanguageRegistryLocale } from "../language-registry/language-registry.repository.js";
 import { truncatedPayloadKindFromFinishReason } from "../content-translation-provider-payload.js";
 import {
+  isScopedRecoveryDispatch, recordScopedGeminiResponse, reserveScopedGeminiRequest,
+} from "../scoped-localization-recovery-provider-gate.js";
+import {
   assertGeminiTranslationConfigured,
   resolveTranslationConfig,
   TranslationProviderError,
@@ -269,12 +272,15 @@ export class GeminiTranslationProvider implements TranslationProvider {
 
     const body = JSON.stringify({
       ...buildGeminiTranslationContents(request, sourceLanguageName, targetLanguageName),
-      generationConfig: buildGeminiGenerationConfig({
-        maxOutputTokens: this.config.maxOutputTokens,
-        responseSchema: request.responseSchema,
-      }),
+      generationConfig: {
+        ...buildGeminiGenerationConfig({
+          maxOutputTokens: this.config.maxOutputTokens,
+          responseSchema: request.responseSchema,
+        }),
+        ...(isScopedRecoveryDispatch() && { thinkingConfig: { thinkingLevel: "MINIMAL" } }),
+      },
     });
-    return (await this.sendGenerateContent(body, false)).result;
+    return (await this.sendGenerateContent(body, false, request)).result;
   }
 
   /** Caller has already validated this exact serialized, bounded generateContent request. */
@@ -288,6 +294,9 @@ export class GeminiTranslationProvider implements TranslationProvider {
 
   /** Count the immutable generation body as a GenerateContentRequest, not just its contents. */
   async countPreparedRequest(body: string): Promise<number> {
+    if (isScopedRecoveryDispatch()) {
+      throw new TranslationProviderError("bad_request", "Provider token counting is not part of scoped recovery.");
+    }
     assertGeminiTranslationConfigured(this.config);
     const request = `{"generateContentRequest":${body}}`;
     const signal = AbortSignal.timeout(Math.min(this.config.timeoutMs, 5_000));
@@ -332,15 +341,24 @@ export class GeminiTranslationProvider implements TranslationProvider {
     }
   }
 
-  private async sendGenerateContent(serializedBody: string, bounded: boolean): Promise<{
+  private async sendGenerateContent(
+    serializedBody: string, bounded: boolean,
+    request?: Pick<TranslationProviderRequest, "targetLanguage" | "sourceRecordId" | "sourceVersion" | "terminologyContext">,
+  ): Promise<{
     result: TranslationProviderResult;
     usage: GeminiTranslationUsage | null;
   }> {
+    const receipt = await reserveScopedGeminiRequest({
+      owner: "ct", model: this.config.geminiModel, body: serializedBody,
+      locale: request?.targetLanguage, sourceRecordId: request?.sourceRecordId, sourceVersion: request?.sourceVersion,
+      terminologyContext: request?.terminologyContext,
+      timeoutMs: this.config.timeoutMs,
+    });
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.config.timeoutMs);
 
     try {
-      const response = await this.post("generateContent", serializedBody, controller.signal, bounded);
+      const response = await this.post("generateContent", serializedBody, controller.signal, bounded || !!receipt);
 
       let body: GeminiGenerateContentResponse;
       try {
@@ -355,6 +373,7 @@ export class GeminiTranslationProvider implements TranslationProvider {
         throw new TranslationProviderError("malformed_response", "Gemini response was not JSON");
       }
 
+      await recordScopedGeminiResponse(receipt, response.ok && !!body && typeof body === "object", body?.usageMetadata);
       if (!response.ok) {
         throw classifyGeminiHttpFailure(response.status, body ?? {});
       }

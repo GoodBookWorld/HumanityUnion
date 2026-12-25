@@ -57,7 +57,14 @@ import {
 import { ContentTranslationValidationError } from "./content-translation-failure-metadata.js";
 import { malformedStructuredPayloadKind } from "./content-translation-provider-payload.js";
 import { translateContentTranslationFieldMap } from "./content-translation-chunk-plan.js";
+import {
+  formatScopedCtTerminology,
+  loadScopedCtBlogSource,
+  planScopedCtRequest,
+  readScopedCtRegistryEligibility,
+} from "./content-translation-scoped-recovery.js";
 import { contentTranslationStructuredResponseSchema } from "./content-translation-structured-response.js";
+import { isScopedRecoveryDispatch } from "./scoped-localization-recovery-provider-gate.js";
 import { contentTranslationCoversRequiredSourceFields } from "./content-translation-coverage.js";
 import { classifyContentTranslationForReconciliation } from "./content-translation-validity.js";
 import {
@@ -82,12 +89,14 @@ import {
   markStaleTranslationsForSource,
   upsertContentTranslation,
 } from "./persistence/content-translation.repository.js";
+import { insertContentTranslationMongoIfAbsent } from "./persistence/content-translation.mongo.repository.js";
 import {
   resolveStructuredTranslatedDisplay,
 } from "./resolve-translated-display.js";
 import { resolveTranslationProvider } from "./resolve-translation-provider.js";
 import { TerminologyGlossaryValidationError } from "./terminology-glossary/terminology-glossary.errors.js";
 import { resolveProviderTerminologyContext } from "./terminology-glossary/terminology-glossary.provider-context.js";
+import { listPersistedTerminologyConcepts } from "./terminology-glossary/terminology-glossary.repository.js";
 import {
   assessRequiredTerminologyProtection,
   terminologyQualityDiagnosticsForPublication,
@@ -374,12 +383,21 @@ export async function getOrCreateContentTranslation(input: {
    * translation. Never overrides human / author-approved translations.
    */
   forceRegenerate?: boolean;
+  /** Internal one-shot warm option, supplied only inside the scoped recovery fence. */
+  scopedRecoveryVersion?: string;
 }): Promise<{
   readonly source: LoadedTranslatableSource;
   readonly translation: TranslatedContentRecord | null;
   readonly generated: boolean;
 }> {
   const intent: ContentTranslationIntent = input.intent ?? "on_demand";
+  const scopedVersion = input.scopedRecoveryVersion;
+  const scoped = scopedVersion !== undefined;
+  if (scoped && (!isScopedRecoveryDispatch() || input.sourceKind !== "blog_post" || intent !== "automatic_warm" ||
+      input.forceRegenerate || !input.generateIfMissing ||
+      process.env.CONTENT_TRANSLATION_PERSISTENCE?.trim().toLowerCase() === "memory")) {
+    throw new TranslationProviderError("bad_request", "Invalid scoped content translation request.");
+  }
 
   // Unsupported Search discovery kinds: never silently full-translate (check before load).
   if (intent === "search_discovery" && !isSearchDiscoveryMappedSourceKind(input.sourceKind)) {
@@ -389,21 +407,32 @@ export async function getOrCreateContentTranslation(input: {
     );
   }
 
-  const source = await loadTranslatableSource(input);
+  const loadSource = () => scoped
+    ? loadScopedCtBlogSource(input.sourceRecordId)
+    : loadTranslatableSource(input);
+  const source = await loadSource();
   if (!source) {
     throw new TranslationProviderError("bad_request", "Source content was not found.");
   }
 
-  await markStaleTranslationsForSource({
-    sourceKind: source.sourceKind,
-    sourceRecordId: source.sourceRecordId,
-    liveSourceVersion: source.sourceVersion,
-  });
-  // Pack 02H — stale rows must stop contributing as current searchable text on next rebuild.
-  await invalidateGlobalSearchIndexLazy();
+  if (scoped) {
+    if (source.sourceVersion !== scopedVersion || isContentTranslationFrozen() ||
+        !planScopedCtRequest(source) || !await readScopedCtRegistryEligibility(input.targetLanguage)) {
+      return { source, translation: null, generated: false };
+    }
+  } else {
+    await markStaleTranslationsForSource({
+      sourceKind: source.sourceKind,
+      sourceRecordId: source.sourceRecordId,
+      liveSourceVersion: source.sourceVersion,
+    });
+    // Pack 02H — stale rows must stop contributing as current searchable text on next rebuild.
+    await invalidateGlobalSearchIndexLazy();
+  }
 
   const targetLanguage =
-    intent === "automatic_warm"
+    scoped ? input.targetLanguage
+      : intent === "automatic_warm"
       ? await assertAutomaticContentTranslationTargetLocale(input.targetLanguage)
       : intent === "search_discovery"
         ? await assertSearchDiscoveryTargetLocale(input.targetLanguage)
@@ -448,6 +477,7 @@ export async function getOrCreateContentTranslation(input: {
     sourceVersion: source.sourceVersion,
     targetLanguage,
   });
+  if (scoped && existing) return { source, translation: existing, generated: false };
   if (existing && !existing.stale) {
     const protectedAuthority =
       existing.translationKind === "human" ||
@@ -515,14 +545,22 @@ export async function getOrCreateContentTranslation(input: {
   }
 
   const provider = resolveTranslationProvider();
+  if (scoped && provider.providerId !== "gemini") {
+    return { source, translation: null, generated: false };
+  }
+  const scopedConcepts = scoped ? await listPersistedTerminologyConcepts() : null;
   let terminologyContext: string;
   try {
-    terminologyContext = await resolveProviderTerminologyContext(targetLanguage);
+    terminologyContext = scopedConcepts ? formatScopedCtTerminology(scopedConcepts, targetLanguage)
+      : await resolveProviderTerminologyContext(targetLanguage);
   } catch (error) {
     if (error instanceof TerminologyGlossaryValidationError) {
       throw new TranslationProviderError("unsupported_language", error.message);
     }
     throw error;
+  }
+  if (scoped && !planScopedCtRequest(source, terminologyContext)) {
+    return { source, translation: null, generated: false };
   }
 
   let translatedFields: Record<string, string>;
@@ -537,8 +575,13 @@ export async function getOrCreateContentTranslation(input: {
     payload: Readonly<Record<string, string>>,
   ): Promise<Record<string, string>> => {
     const responseSchema = contentTranslationStructuredResponseSchema(payload);
-    const result = await runLocalizationProviderRequest(() =>
-      provider.translate({
+    const result = await runLocalizationProviderRequest(async () => {
+      if (scoped && (isContentTranslationFrozen() ||
+          (await loadSource())?.sourceVersion !== scopedVersion ||
+          !await readScopedCtRegistryEligibility(targetLanguage))) {
+        throw new TranslationProviderError("bad_request", "Scoped translation identity changed before dispatch.");
+      }
+      return provider.translate({
         sourceLanguage: source.sourceLanguage,
         targetLanguage,
         text: JSON.stringify(payload),
@@ -548,8 +591,8 @@ export async function getOrCreateContentTranslation(input: {
         terminologyContext,
         safetyCleared: true,
         ...(responseSchema ? { responseSchema } : {}),
-      }),
-    );
+      });
+    });
     translationProviderId = result.providerId;
     try {
       return parseStructuredTranslation(result.translatedText);
@@ -594,10 +637,13 @@ export async function getOrCreateContentTranslation(input: {
       translatedFields,
     });
   } else {
-    translatedFields = await translateContentTranslationFieldMap({
-      fields: providerFields,
-      translate: translateStructuredPayload,
-    });
+    // Scoped recovery proved exactly one structured group. Do not enter the
+    // ordinary segment executor's pacing wait/retry path.
+    translatedFields = scoped ? await translateStructuredPayload(providerFields)
+      : await translateContentTranslationFieldMap({
+          fields: providerFields,
+          translate: translateStructuredPayload,
+        });
 
     // Pack 02G Task 07C / 07E.1 / 08J / Pack 1.2 — keep AUTO_TRANSLATABLE projection
     // keys; require full eligible coverage; reject all-unchanged prose; require civic titles.
@@ -640,11 +686,15 @@ export async function getOrCreateContentTranslation(input: {
       content: sanitizeBlogHtml(translatedFields.content),
     };
   }
+  if (scoped) {
+    assertEligibleSourceFieldsFullyTranslated({
+      sourceKind: source.sourceKind,
+      sourceFields: providerFields,
+      translatedFields,
+    });
+  }
 
-  const liveSource = await loadTranslatableSource({
-    sourceKind: source.sourceKind,
-    sourceRecordId: source.sourceRecordId,
-  });
+  const liveSource = await loadSource();
   if (!liveSource || liveSource.sourceVersion !== source.sourceVersion) {
     throw new TranslationProviderError(
       "unavailable",
@@ -652,7 +702,7 @@ export async function getOrCreateContentTranslation(input: {
     );
   }
 
-  const concepts = await loadPublishedTerminologyConcepts();
+  const concepts = scopedConcepts ?? await loadPublishedTerminologyConcepts();
   const sourceText = collectSourceTextLeaves(providerFields);
   const translatedText = collectSourceTextLeaves(translatedFields);
   const inputVersion = buildLocalizationInputVersionFromConcepts({
@@ -699,7 +749,15 @@ export async function getOrCreateContentTranslation(input: {
     localizationInputVersion: inputVersion.localizationInputVersion,
   };
 
-  await upsertContentTranslation(record);
+  if (scoped) {
+    if (isContentTranslationFrozen() || !await readScopedCtRegistryEligibility(targetLanguage) ||
+        (await loadSource())?.sourceVersion !== scopedVersion ||
+        !await insertContentTranslationMongoIfAbsent(record)) {
+      return { source, translation: null, generated: false };
+    }
+  } else {
+    await upsertContentTranslation(record);
+  }
   // Pack 02H — translation upsert invalidates search index; rebuild on next query.
   await invalidateGlobalSearchIndexLazy();
   return { source, translation: record, generated: true };

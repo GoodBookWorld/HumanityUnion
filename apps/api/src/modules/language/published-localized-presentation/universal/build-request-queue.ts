@@ -22,6 +22,7 @@ import {
   PUBLISHED_LOCALIZATION_SCHEMA_VERSION,
 } from "@hu/types";
 
+import { logger } from "../../../../shared/observability/logger.js";
 import { planPlpProviderBatches } from "../../media-plp-materializer/provider-response-contract.js";
 import { collectMachineAutoValues } from "./process-plp-build-request.js";
 import { resolveFieldPolicyForEntityType } from "./resolve-field-policy.js";
@@ -53,6 +54,7 @@ import {
   claimNextPlpAutoBuildWork,
   deferPlpAutoBuildWorkForUnusableCanonical,
   findEarliestPlpFutureDueAt,
+  finishScopedPlpAutoBuildWork,
   listPlpAutoBuildWorkForTests,
   probePlpAutoBuildImmediatelyDue,
   readPlpProviderNotBeforeMs,
@@ -543,6 +545,28 @@ async function processClaimedWork(
   runningRequest: PlpBuildRequest,
 ): Promise<void> {
   recordPlpAutoBuildStarted();
+  if (work.scopedRecovery) {
+    // No scoped claim may enter the ordinary retry, rebase or checkpoint paths.
+    let outcome: "succeeded" | "skipped" | "failed" = "failed";
+    try {
+      const { processScopedPlpAutoBuildWork } = await import("../../scoped-localization-recovery-plp.js");
+      outcome = await processScopedPlpAutoBuildWork(work);
+    } catch {
+      // Closed failure: this one-shot claim must not use normal queue retries.
+    }
+    try {
+      await finishScopedPlpAutoBuildWork(work.workKey, outcome);
+    } catch {
+      logger.warn("plp_auto_build.scoped_work_terminal_write_failed", { component: "plp-auto-build" });
+    }
+    if (outcome === "succeeded") {
+      recordPlpAutoBuildSucceeded();
+      recordPlpAutoBuildPublish();
+    } else if (outcome === "failed") {
+      recordPlpAutoBuildFailed("UNKNOWN");
+    }
+    return;
+  }
   try {
     if (processor == null) {
       await markPlpAutoBuildWorkFailed({

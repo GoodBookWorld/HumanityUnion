@@ -11,6 +11,9 @@ import type {
   LocalizationGeminiPricingSettings,
   LocalizationGeminiPricingUpdate,
   LocalizationPreparedPublicationResult,
+  LocalizationRecoveryIdentity,
+  LocalizationRecoveryPreview,
+  LocalizationRecoveryRun,
   LocalizationSynchronizationPlan,
   WebUiMessagePackAddMissingPreview,
   WebUiMessagePackAddMissingResult,
@@ -129,6 +132,57 @@ export function reconcileAdminLanguageActivationStatus(
       signal,
     },
   );
+}
+
+function localizationRecoveryPath(languageId: string): string {
+  return `${ADMIN_LANGUAGES_PATH}/${encodeURIComponent(languageId)}/localization-recovery`;
+}
+
+export function previewAdminLanguageLocalizationRecovery(
+  languageId: string,
+  identity: LocalizationRecoveryIdentity,
+  signal?: AbortSignal,
+): Promise<LocalizationRecoveryPreview> {
+  return apiRequest<LocalizationRecoveryPreview>(`${localizationRecoveryPath(languageId)}/preview`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(identity),
+    signal,
+  });
+}
+
+export function startAdminLanguageLocalizationRecovery(
+  languageId: string,
+  token: string,
+  signal?: AbortSignal,
+): Promise<LocalizationRecoveryRun> {
+  return apiRequest<LocalizationRecoveryRun>(localizationRecoveryPath(languageId), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token }),
+    signal,
+  });
+}
+
+export function fetchAdminLanguageLocalizationRecovery(
+  languageId: string,
+  runId: string,
+  signal?: AbortSignal,
+): Promise<LocalizationRecoveryRun> {
+  return apiRequest<LocalizationRecoveryRun>(
+    `${localizationRecoveryPath(languageId)}/${encodeURIComponent(runId)}`,
+    { method: "GET", signal },
+  );
+}
+
+export function fetchAdminLanguageLocalizationRecoveryActivity(
+  languageId: string,
+  signal?: AbortSignal,
+): Promise<readonly LocalizationRecoveryRun[]> {
+  return apiRequest<readonly LocalizationRecoveryRun[]>(localizationRecoveryPath(languageId), {
+    method: "GET",
+    signal,
+  });
 }
 
 export async function prepareAdminLocalizationWithGemini(

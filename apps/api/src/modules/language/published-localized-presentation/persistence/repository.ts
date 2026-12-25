@@ -225,6 +225,7 @@ export async function saveBuildingOrFailedSnapshot(
 
 export async function publishAtomicPublishedPresentation(input: {
   readonly candidate: PublishedLocalizedPresentationRecord;
+  readonly expectedCurrentSnapshotId?: string | null;
 }): Promise<
   | {
       readonly ok: true;
@@ -252,6 +253,9 @@ export async function publishAtomicPublishedPresentation(input: {
   if (getPublishedLocalizationPersistenceMode() === "mongo") {
     const { publishAtomicMongo } = await import("./mongo.repository.js");
     return publishAtomicMongo(input);
+  }
+  if (input.expectedCurrentSnapshotId !== undefined) {
+    return { ok: false, reason: "PERSISTENCE_ERROR" };
   }
   const result = publishAtomicMemory(input);
   if (!result.ok) {

@@ -39,7 +39,7 @@ import {
   type ContentTranslationWarmAttemptSnapshot,
 } from "./content-translation-warm-enqueue.js";
 import { listAutomaticContentTranslationTargetLocales } from "./content-translation-warm-targets.js";
-import { loadTranslatableSource } from "./content-translation.service.js";
+import { loadTranslatableSource, type LoadedTranslatableSource } from "./content-translation.service.js";
 import { findContentTranslation } from "./persistence/content-translation.repository.js";
 import { failedAttemptSuppressesLiveSourceVersion } from "./warm-attempt-version-ownership.js";
 import {
@@ -159,10 +159,21 @@ export async function buildPublicLocalizationRetryPreflight(input: {
   readonly persistedEvidence?: {
     readonly localeEligible: boolean;
     readonly concepts: Awaited<ReturnType<typeof loadPublishedTerminologyConcepts>>;
+    /** Exact durable Blog source already checked for public deliverability. */
+    readonly resolvedSource?: LoadedTranslatableSource;
+    /** The caller already proved the exact current-version row does not exist. */
+    readonly currentVersionTranslationAbsent?: true;
+    /** The caller's bounded outbox query found zero rows for the source. */
+    readonly warmHistoryAbsent?: true;
+    /** A new one-shot authorization must fail closed if retry history can't be read. */
+    readonly strictAttemptHistory?: true;
   };
 }): Promise<PublicLocalizationRetryPreflight> {
   const item = input.workItem;
-  const peek = await peekContentTranslationWarmOutboxFailure({
+  const warmHistoryAbsent = input.persistedEvidence?.warmHistoryAbsent === true;
+  const peek = warmHistoryAbsent ? {
+    disposition: "none" as const, latestAttempt: null, failureMetadata: null, lastErrorRaw: null,
+  } : await peekContentTranslationWarmOutboxFailure({
     sourceKind: item.sourceKind,
     sourceRecordId: item.sourceRecordId,
     targetLocale: item.targetLanguage,
@@ -176,7 +187,7 @@ export async function buildPublicLocalizationRetryPreflight(input: {
   let sourceFields: Record<string, string> | null = null;
 
   try {
-    const source = await loadTranslatableSource({
+    const source = input.persistedEvidence?.resolvedSource ?? await loadTranslatableSource({
       sourceKind: item.sourceKind,
       sourceRecordId: item.sourceRecordId,
     });
@@ -218,7 +229,7 @@ export async function buildPublicLocalizationRetryPreflight(input: {
   let currentTranslationAbsent = true;
   let liveTranslationStale = false;
   let liveTranslationInvalid = false;
-  if (liveSourceVersion && liveSourceVersion !== "unloaded") {
+  if (liveSourceVersion && liveSourceVersion !== "unloaded" && !input.persistedEvidence?.currentVersionTranslationAbsent) {
     const row = await findContentTranslation({
       sourceKind: item.sourceKind,
       sourceRecordId: item.sourceRecordId,
@@ -543,11 +554,12 @@ export async function buildPublicLocalizationRetryPreflight(input: {
           semanticRetryDeferred = true;
           semanticRetryEligibleAt = null;
         }
-      } catch {
+      } catch (error) {
+        if (input.persistedEvidence?.strictAttemptHistory) throw error;
         // Listing failure leaves the existing ready decision. The next pass recounts.
       }
     }
-    if (liveSourceVersion && liveSourceVersion !== "unloaded") {
+    if (!warmHistoryAbsent && liveSourceVersion && liveSourceVersion !== "unloaded") {
       try {
         const history = await listContentTranslationWarmAttempts({
           sourceKind: item.sourceKind,
@@ -581,7 +593,8 @@ export async function buildPublicLocalizationRetryPreflight(input: {
           semanticRetryDeferred = true;
           semanticRetryEligibleAt = null;
         }
-      } catch {
+      } catch (error) {
+        if (input.persistedEvidence?.strictAttemptHistory) throw error;
         // Listing failure leaves the existing ready decision. The next pass recounts.
       }
     }

@@ -46,6 +46,12 @@ import { planLocalizationSynchronization } from "../localization-synchronization
 import { readAdminLocalizationContentStatus } from "../localization-content-status.service.js";
 import { activationStatusReconciliation } from "../language-localization-activation/activation-status-reconciliation.js";
 import {
+  approveScopedLocalizationRecovery,
+  listScopedLocalizationRecovery,
+  previewScopedLocalizationRecovery,
+  readScopedLocalizationRecovery,
+} from "../scoped-localization-recovery.service.js";
+import {
   WebUiMessagePackRevisionConflictError,
   WebUiMessagePackValidationError,
 } from "../../web-ui-message-packs/web-ui-message-pack.errors.js";
@@ -393,6 +399,47 @@ adminLanguagesRouter.get(
 );
 
 const activationStatusReconciliationPath = "/:languageId/activation-status-reconciliation";
+
+const scopedRecoveryPath = "/:languageId/localization-recovery";
+
+async function respondToScopedRecovery(res: Response, run: () => Promise<unknown>) {
+  res.set("Cache-Control", "private, no-store");
+  try {
+    res.json(createSuccessResponse(await run()));
+  } catch (error) {
+    if (resolveErrorStatus(error) >= 500) {
+      res.status(503).json(createFailureResponse("Could not verify the recovery result. Check status before trying again."));
+    } else {
+      handleError(res, error);
+    }
+  }
+}
+
+adminLanguagesRouter.post(`${scopedRecoveryPath}/preview`, requireJwtAuthenticationMiddleware, async (req, res) => {
+  await respondToScopedRecovery(res, () => previewScopedLocalizationRecovery({
+    actorUserId: req.auth!.id, languageId: (req.params as { languageId: string }).languageId, identity: req.body,
+  }));
+});
+
+adminLanguagesRouter.post(scopedRecoveryPath, requireJwtAuthenticationMiddleware, async (req, res) => {
+  await respondToScopedRecovery(res, () => approveScopedLocalizationRecovery({
+    actorUserId: req.auth!.id, languageId: (req.params as { languageId: string }).languageId,
+    token: (req.body as { token?: unknown } | undefined)?.token,
+  }));
+});
+
+adminLanguagesRouter.get(scopedRecoveryPath, requireJwtAuthenticationMiddleware, async (req, res) => {
+  await respondToScopedRecovery(res, () => listScopedLocalizationRecovery({
+    actorUserId: req.auth!.id, languageId: (req.params as { languageId: string }).languageId,
+  }));
+});
+
+adminLanguagesRouter.get(`${scopedRecoveryPath}/:id`, requireJwtAuthenticationMiddleware, async (req, res) => {
+  const { languageId, id } = req.params as { languageId: string; id: string };
+  await respondToScopedRecovery(res, () => readScopedLocalizationRecovery({
+    actorUserId: req.auth!.id, languageId, id,
+  }));
+});
 
 adminLanguagesRouter.get(
   activationStatusReconciliationPath,

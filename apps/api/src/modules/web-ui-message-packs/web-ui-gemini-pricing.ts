@@ -27,6 +27,7 @@ type PricingDocument = {
   _id: string;
   revision: string;
   policy: LocalizationGeminiPricingPolicy;
+  recoveryAdmissionRevision?: number;
 };
 
 const collection = () => getMongoCollection<PricingDocument>(MONGO_COLLECTIONS.webUiGeminiPricingPolicy);
@@ -74,6 +75,18 @@ function readDocument(session?: ClientSession) {
 
 export async function readWebUiGeminiPricingSettings(): Promise<LocalizationGeminiPricingSettings> {
   return settings(await readDocument(), Date.now());
+}
+
+/** Orders paid content dispatch against pricing replacement without changing the configured policy. */
+export async function fenceGeminiPricingForRecovery(
+  revision: string, session: ClientSession,
+): Promise<LocalizationGeminiPricingPolicy | null> {
+  const current = settings(await readDocument(session), Date.now());
+  if (current.status !== "current" || current.revision !== revision) return null;
+  const touched = await collection().updateOne(
+    { _id: MODEL, revision }, { $inc: { recoveryAdmissionRevision: 1 } }, { session },
+  );
+  return touched.matchedCount === 1 ? current.policy : null;
 }
 
 /** Install the last verified baseline at first production startup, never renew or restore edited pricing. */

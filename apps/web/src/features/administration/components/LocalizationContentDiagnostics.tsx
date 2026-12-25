@@ -1,6 +1,7 @@
 import type {
   LocalizationActivationReconciliation,
   LocalizationContentStatus,
+  LocalizationContentStatusEntry,
   LocalizationContentStatusOwner,
   LocalizationLanguagePlan,
 } from "@hu/types";
@@ -16,6 +17,11 @@ import {
   type ContentCheck,
   type ContentCheckAction,
 } from "../localization-content-check";
+import {
+  exactRecoveryIdentity,
+  LocalizationContentRecovery,
+  type RunLocalizationRequest,
+} from "./LocalizationContentRecovery";
 
 const ownerLabel = {
   ct: "Content Translation",
@@ -95,10 +101,17 @@ export function contentCheckLabel(
   }
 }
 
-function ContentPageEvidence({ report }: { readonly report: LocalizationContentStatus }) {
+function ContentPageEvidence({
+  report,
+  busy,
+  onPreview,
+}: {
+  readonly report: LocalizationContentStatus;
+  readonly busy: boolean;
+  readonly onPreview?: (entry: LocalizationContentStatusEntry) => void;
+}) {
   return (
-    <details className="localization-center__language">
-      <summary>CT/PLP evidence and exact recovery details</summary>
+    <>
       <p className="hu-caption">
         Activation observed at check: {report.activation.status.replaceAll("_", " ")}
         {report.activation.updatedAt ? (
@@ -137,8 +150,11 @@ function ContentPageEvidence({ report }: { readonly report: LocalizationContentS
       ) : null}
       <p className="hu-caption">
         Historical failures are not current gaps. CT failure history covers the last 30 days. Queue
-        states do not prove worker liveness. These details are read-only.
+        states do not prove worker liveness. Only a confirmed, versioned gap can be previewed for recovery.
       </p>
+      {onPreview && !report.entries.some((entry) => exactRecoveryIdentity(entry, report.locale)) ? (
+        <p className="hu-caption">0 recovery candidates on this page.</p>
+      ) : null}
       {report.entries.length === 0 ? (
         <p className="hu-caption">No item details on this page.</p>
       ) : (
@@ -156,11 +172,24 @@ function ContentPageEvidence({ report }: { readonly report: LocalizationContentS
               ) : null}{" "}
               · State: <Exact>{entry.state}</Exact> · Reason: <Exact>{entry.reason}</Exact>
               {entry.recoveryCandidate ? " · Recovery candidate at check" : ""}
+              {onPreview && exactRecoveryIdentity(entry, report.locale) ? (
+                <div className="localization-center__actions">
+                  <button
+                    type="button"
+                    className="hu-button hu-button--secondary"
+                    aria-label={`Preview recovery for ${entry.owner} ${entry.kind} ${entry.sourceId}`}
+                    disabled={busy}
+                    onClick={() => onPreview(entry)}
+                  >
+                    Preview recovery
+                  </button>
+                </div>
+              ) : null}
             </li>
           ))}
         </ul>
       )}
-    </details>
+    </>
   );
 }
 
@@ -173,10 +202,6 @@ const activationReconciliationLabel = {
   concurrent: "Status could not be reconciled",
 } satisfies Record<LocalizationActivationReconciliation["state"], string>;
 
-export type RunReconciliationRequest = (
-  operation: (signal: AbortSignal) => Promise<void>,
-) => Promise<void>;
-
 type ReconciliationCheck =
   | { readonly phase: "idle" | "checking" | "applying" | "check_failed" | "apply_failed" }
   | { readonly phase: "checked"; readonly report: LocalizationActivationReconciliation };
@@ -185,10 +210,12 @@ function ActivationStatusReconciliation({
   language,
   busy,
   runRequest,
+  invalidateEvidence,
 }: {
   readonly language: LocalizationLanguagePlan;
   readonly busy: boolean;
-  readonly runRequest: RunReconciliationRequest;
+  readonly runRequest: RunLocalizationRequest;
+  readonly invalidateEvidence?: () => void;
 }) {
   const [check, setCheck] = useState<ReconciliationCheck>({ phase: "idle" });
   const [confirmed, setConfirmed] = useState(false);
@@ -201,6 +228,7 @@ function ActivationStatusReconciliation({
       // Discard the previous token and confirmation on every attempt, including unknown outcomes.
       setConfirmed(false);
       setCheck({ phase: action === "check" ? "checking" : "applying" });
+      if (action === "apply") invalidateEvidence?.();
       const deadline = AbortSignal.any([signal, AbortSignal.timeout(30_000)]);
       try {
         const result = await (action === "apply" && token
@@ -300,7 +328,8 @@ export function LocalizationContentDiagnostics({
   busy,
   checking,
   onCheck,
-  runReconciliationRequest,
+  runContentRequest,
+  invalidateEvidence,
 }: {
   readonly language: LocalizationLanguagePlan;
   readonly check?: ContentCheck;
@@ -308,7 +337,8 @@ export function LocalizationContentDiagnostics({
   readonly busy: boolean;
   readonly checking: boolean;
   readonly onCheck: (action: ContentCheckAction) => void;
-  readonly runReconciliationRequest?: RunReconciliationRequest;
+  readonly runContentRequest?: RunLocalizationRequest;
+  readonly invalidateEvidence?: () => void;
 }) {
   const { activation } = language;
   const page = check?.page;
@@ -365,7 +395,32 @@ export function LocalizationContentDiagnostics({
           ))}
         </ul>
       ) : null}
-      {page ? <ContentPageEvidence report={page.report} /> : null}
+      {page || (runContentRequest && invalidateEvidence) ? (
+        <details className="localization-center__language">
+          <summary>CT/PLP evidence and exact recovery details</summary>
+          {runContentRequest && invalidateEvidence ? (
+            <LocalizationContentRecovery
+              key={language.locale}
+              language={language}
+              evidence={page && !stale && !checking && canCheckContent(language) ? page.report : null}
+              busy={busy}
+              runRequest={runContentRequest}
+              invalidateEvidence={invalidateEvidence}
+            >
+              {(onPreview) => page ? (
+                <>
+                  {stale && canCheckContent(language) ? (
+                    <p className="hu-caption">Recheck civic content coverage to preview recovery again.</p>
+                  ) : null}
+                  <ContentPageEvidence report={page.report} busy={busy} onPreview={onPreview} />
+                </>
+              ) : (
+                <p className="hu-caption">Check civic content coverage to find exact recovery candidates.</p>
+              )}
+            </LocalizationContentRecovery>
+          ) : page ? <ContentPageEvidence report={page.report} busy={busy} /> : null}
+        </details>
+      ) : null}
       {canCheckContent(language) ? (
         <div className="localization-center__actions">
           <button
@@ -392,12 +447,13 @@ export function LocalizationContentDiagnostics({
           ) : null}
         </div>
       ) : null}
-      {runReconciliationRequest && activation.status !== "not_applicable" ? (
+      {runContentRequest && activation.status !== "not_applicable" ? (
         <ActivationStatusReconciliation
           key={language.locale}
           language={language}
           busy={busy}
-          runRequest={runReconciliationRequest}
+          runRequest={runContentRequest}
+          invalidateEvidence={invalidateEvidence}
         />
       ) : null}
     </>

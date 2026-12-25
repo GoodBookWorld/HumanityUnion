@@ -25,8 +25,10 @@ import { setPublishedLocalizationPersistenceModeForTests } from "../../../src/mo
 test("measures persisted activation, exact-locale PLP work and live sources without writes or outbound requests", async () => {
   const server = await MongoMemoryServer.create({ instance: { ip: "127.0.0.1" } });
   const originalFetch = globalThis.fetch;
+  const originalFreeze = process.env.CONTENT_TRANSLATION_FROZEN;
   try {
     process.env.NODE_TEST_ENV = "true";
+    process.env.CONTENT_TRANSLATION_FROZEN = "false";
     lockExplicitIsolatedMongoTestConfig({
       uri: server.getUri(),
       database: `hu_test_content_status_${randomBytes(4).toString("hex")}`,
@@ -212,7 +214,8 @@ test("measures persisted activation, exact-locale PLP work and live sources with
       ),
     );
     assert.ok(
-      entries.some((entry) => entry.sourceId === "potential" && entry.state === "potential"),
+      entries.some((entry) => entry.sourceId === "potential" && entry.state === "gap" &&
+        entry.reason === "ct_exact_missing_translation_ready"),
     );
     assert.ok(entries.some((entry) => entry.sourceId === "removed" && entry.state === "obsolete"));
     assert.ok(!entries.some((entry) => entry.state === "running"));
@@ -224,6 +227,8 @@ test("measures persisted activation, exact-locale PLP work and live sources with
     assert.deepEqual(await snapshot(), before);
   } finally {
     globalThis.fetch = originalFetch;
+    if (originalFreeze === undefined) delete process.env.CONTENT_TRANSLATION_FROZEN;
+    else process.env.CONTENT_TRANSLATION_FROZEN = originalFreeze;
     setLanguageRegistryAdminAssertOverrideForTests(null);
     await disconnectMongoClient();
     await server.stop();

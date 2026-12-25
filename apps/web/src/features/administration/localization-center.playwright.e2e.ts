@@ -7,6 +7,9 @@ import type {
   LocalizationGeminiPreparation,
   LocalizationLanguagePlan,
   LocalizationPreparedPublicationResult,
+  LocalizationRecoveryIdentity,
+  LocalizationRecoveryPreview,
+  LocalizationRecoveryRun,
   LocalizationSynchronizationPlan,
   LocalizationTranslationReviewBatch,
 } from "@hu/types";
@@ -149,7 +152,8 @@ async function mockApi(
     call: ApiCall;
     response: LocalizationSynchronizationPlan | LocalizationPreparedPublicationResult |
       LocalizationActivationReconciliation |
-      LocalizationContentStatus | Record<string, unknown> | null;
+      LocalizationContentStatus | LocalizationRecoveryPreview | LocalizationRecoveryRun |
+      readonly LocalizationRecoveryRun[] | Record<string, unknown> | null;
     status?: number;
     wait?: Promise<void>;
   }[],
@@ -178,7 +182,7 @@ async function mockApi(
       url.pathname !== path &&
       !url.pathname.startsWith(`${path}/`) &&
       url.pathname !== pricingPath &&
-      !/^\/api\/v1\/admin\/languages\/[^/]+\/(?:content-localization-status|activation-status-reconciliation)$/.test(url.pathname)
+      !/^\/api\/v1\/admin\/languages\/[^/]+\/(?:content-localization-status|activation-status-reconciliation|localization-recovery(?:\/[^/]+)?)$/.test(url.pathname)
     ) {
       return reply(null, 404);
     }
@@ -419,6 +423,211 @@ test("clears stale or concurrent activation results and requires a fresh check a
   await expect(arabic.getByText(gap.reason, { exact: true })).toBeVisible();
   await expect(arabic.getByRole("alert")).toHaveCount(0);
   await expect(apply).toHaveCount(0);
+  expect(calls).toEqual(steps.map(({ call }) => call));
+});
+
+const recoveryPath = "/api/v1/admin/languages/lang-ar/localization-recovery";
+const recoveryCoverage = "/api/v1/admin/languages/lang-ar/content-localization-status";
+const recoveryIdentity: LocalizationRecoveryIdentity = {
+  owner: "plp", kind: "civic_media_editorial", sourceId: "media/1", version: "version/01",
+  locale: "ar", schemaVersion: "schema/v2",
+};
+const ctIdentity: LocalizationRecoveryIdentity = {
+  owner: "ct", kind: "blog_post", sourceId: "post/2", version: "version/02", locale: "ar",
+};
+const plpGap = {
+  ...recoveryIdentity, state: "gap", reason: "missing_current_artifact", recoveryCandidate: true,
+} as const;
+const ctGap = { ...ctIdentity, state: "gap", reason: "needs_current_translation", recoveryCandidate: true } as const;
+const measuredRecovery: LocalizationContentStatus = {
+  locale: "ar", checkedAt: date, expiresAt: "2026-03-01T10:05:00Z", nextCursor: "another-page",
+  activation: { status: "not_recorded", updatedAt: null, reconciliation: "requires_more_evidence" },
+  owners: [],
+  entries: [
+    plpGap, ctGap,
+    { ...ctGap, sourceId: "potential/1", state: "potential" },
+    { ...ctGap, sourceId: "unversioned/1", version: null },
+    { ...ctGap, sourceId: "unmarked/1", recoveryCandidate: undefined },
+    { ...ctGap, sourceId: "old/1", state: "historical_failure" },
+  ],
+};
+const recoveryOffer: LocalizationRecoveryPreview = {
+  identity: recoveryIdentity, state: "ready", reason: "One current PLP artifact is missing.",
+  token: "opaque-recovery-token", expiresAt: "2026-03-01T10:02:00Z",
+  operations: ["build_presentation"], model: "test-gemini", estimatedRequests: 1, maxRequests: 1,
+  maxRetries: 0, estimatedInputTokens: 123, maxOutputTokens: 456, maxRequestBytes: 48000,
+  estimatedUsdMicros: 231,
+};
+const queuedRecovery: LocalizationRecoveryRun = {
+  id: "run/ar +1", identity: recoveryIdentity, state: "queued", reason: "Approved and queued.",
+  requests: 0, maxRequests: 1, inputTokens: null, generatedTokens: null, estimatedUsdMicros: 231,
+  observedUsdMicros: null, updatedAt: "2026-03-01T10:00:15Z",
+};
+const loadRecovery: ApiCall = { method: "GET", path: recoveryPath };
+const fetchRecovery: ApiCall = { method: "GET", path: `${recoveryPath}/run%2Far%20%2B1` };
+const previewRecovery = (identity: LocalizationRecoveryIdentity): ApiCall => ({
+  method: "POST", path: `${recoveryPath}/preview`, body: identity,
+});
+const approveRecovery: ApiCall = {
+  method: "POST", path: recoveryPath, body: { token: recoveryOffer.token },
+};
+
+async function openRecoveryDetails(arabic: Locator) {
+  const toggle = detailToggle(arabic, /^CT\/PLP evidence and exact recovery details$/);
+  await toggle.click();
+  return toggle.locator("..");
+}
+
+test("approves one exact CT/PLP gap with bounded terms and refreshes the durable run by ID", async ({ page }) => {
+  await page.clock.install({ time: new Date(date) });
+  const report = plan(language("ar", "Arabic"));
+  const running: LocalizationRecoveryRun = { ...queuedRecovery, state: "running", requests: 1, reason: "Request in progress." };
+  const succeeded: LocalizationRecoveryRun = {
+    ...running, state: "succeeded", reason: "Artifact created.", inputTokens: 114,
+    generatedTokens: 222, observedUsdMicros: 0,
+  };
+  const steps = [
+    { call: checkPlan, response: report },
+    { call: { method: "GET", path: recoveryCoverage }, response: measuredRecovery },
+    { call: previewRecovery(recoveryIdentity), response: recoveryOffer },
+    { call: approveRecovery, response: queuedRecovery },
+    { call: fetchRecovery, response: running },
+    { call: fetchRecovery, response: succeeded },
+  ];
+  const calls = await mockApi(page, steps);
+  const center = await openCenter(page);
+  await expect(center.getByRole("button", { name: /Preview recovery|Refresh recovery activity/ })).toHaveCount(0);
+  const arabic = await openReconciliationLocale(center);
+  const recovery = await openRecoveryDetails(arabic);
+  expect(calls).toEqual([checkPlan]);
+  await arabic.getByRole("button", { name: "Check civic content coverage", exact: true }).click();
+  await expect(recovery.getByRole("button", { name: /^Preview recovery for/ })).toHaveCount(2);
+  await expect(recovery.getByText("potential/1", { exact: true })).toBeVisible();
+  await expect(recovery.getByText("unversioned/1", { exact: true })).toBeVisible();
+  await recovery.getByRole("button", { name: "Preview recovery for plp civic_media_editorial media/1", exact: true }).click();
+
+  const approve = recovery.getByRole("button", { name: "Approve CT/PLP recovery" });
+  const consent = recovery.getByRole("checkbox", { name: /I approve recovery for this one item/ });
+  await expect(approve).toBeDisabled();
+  await expect(recovery).toContainText("1 candidate · Ready for confirmation");
+  await expect(recovery).toContainText("Confirmed gap: missing_current_artifact");
+  await expect(recovery).toContainText("Operations: build_presentation · Model: test-gemini");
+  await expect(recovery).toContainText("Estimated provider requests: 1 · Request limit: 1 · Retry attempts: 0");
+  await expect(recovery).toContainText("Estimated input: 123 tokens · Estimated output: up to 456 tokens (limit)");
+  await expect(recovery).toContainText("Request size limit: 48000 bytes");
+  await expect(recovery).toContainText("Estimated cost: $0.000231 USD (not a billing total)");
+  await expect(recovery.locator(`time[datetime="${recoveryOffer.expiresAt}"]`)).toBeVisible();
+  await expect(recovery).not.toContainText(recoveryOffer.token!);
+  await consent.check();
+  expect(calls).toEqual(steps.slice(0, 3).map(({ call }) => call));
+  await approve.evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
+  await expect(recovery.getByText("Queued", { exact: true })).toBeVisible();
+  await expect(recovery).toContainText("Provider requests: 0 of 1 · Usage: unknown input tokens");
+  await expect(recovery).toContainText("Observed usage cost: unknown");
+  await expect(approve).toHaveCount(0);
+  await expect(consent).toHaveCount(0);
+  await expect(recovery.getByRole("button", { name: /^Preview recovery for/ })).toHaveCount(0);
+  await expect(arabic).toContainText("Stale — last checked page 1");
+
+  const refreshRun = recovery.getByRole("button", { name: `Refresh recovery run ${queuedRecovery.id}` });
+  await page.clock.fastForward(30_000);
+  expect(calls).toEqual(steps.slice(0, 4).map(({ call }) => call));
+  await refreshRun.click();
+  await expect(recovery.getByText("Running", { exact: true })).toBeVisible();
+  await refreshRun.click();
+  await expect(recovery.getByText("Succeeded", { exact: true })).toBeVisible();
+  await expect(recovery).toContainText("Provider requests: 1 of 1 · Usage: 114 input tokens · 222 generated tokens");
+  await expect(recovery).toContainText("Observed usage cost: $0.00 USD");
+  expect(calls).toEqual(steps.map(({ call }) => call));
+});
+
+test("offers no approval for excluded, unavailable, mismatched, expired, or replaced evidence", async ({ page }) => {
+  await page.clock.install({ time: new Date(date) });
+  const report = plan(language("ar", "Arabic"));
+  const ctPreview: LocalizationRecoveryPreview = {
+    ...recoveryOffer, identity: ctIdentity, operations: ["translate_blog_post"],
+    expiresAt: "2026-03-01T10:04:00Z",
+  };
+  const steps = [
+    { call: checkPlan, response: report },
+    { call: { method: "GET", path: recoveryCoverage }, response: measuredRecovery },
+    { call: previewRecovery(recoveryIdentity), response: recoveryOffer },
+    { call: previewRecovery(ctIdentity), response: { ...ctPreview, state: "excluded", reason: "Already queued." } as const },
+    { call: previewRecovery(ctIdentity), response: { ...ctPreview, state: "unavailable", reason: "Pricing verification expired." } as const },
+    { call: previewRecovery(ctIdentity), response: recoveryOffer },
+    { call: previewRecovery(recoveryIdentity), response: recoveryOffer },
+    { call: previewRecovery(ctIdentity), response: ctPreview },
+    { call: { method: "GET", path: `${recoveryCoverage}?cursor=another-page` }, response: { ...measuredRecovery, entries: [], nextCursor: null } },
+  ];
+  const calls = await mockApi(page, steps);
+  const arabic = await openReconciliationLocale(await openCenter(page));
+  const recovery = await openRecoveryDetails(arabic);
+  await arabic.getByRole("button", { name: "Check civic content coverage", exact: true }).click();
+  const plp = recovery.getByRole("button", { name: "Preview recovery for plp civic_media_editorial media/1", exact: true });
+  const ct = recovery.getByRole("button", { name: "Preview recovery for ct blog_post post/2", exact: true });
+  const consent = recovery.getByRole("checkbox", { name: /I approve recovery for this one item/ });
+  const approve = recovery.getByRole("button", { name: "Approve CT/PLP recovery" });
+  await plp.click();
+  await consent.check();
+  await ct.click();
+  await expect(recovery).toContainText("0 candidates · Excluded from recovery. Already queued.");
+  await expect(approve).toHaveCount(0);
+  await ct.click();
+  await expect(recovery).toContainText("0 candidates · Recovery unavailable. Pricing verification expired.");
+  await expect(approve).toHaveCount(0);
+  await ct.click();
+  await expect(recovery.getByRole("alert")).toContainText("Could not verify recovery terms");
+  await expect(approve).toHaveCount(0);
+  await plp.click();
+  await expect(consent).not.toBeChecked();
+  await consent.check();
+  await page.clock.fastForward(120_000);
+  await expect(recovery).toContainText("0 candidates · Preview expired");
+  await expect(approve).toHaveCount(0);
+  await ct.click();
+  await expect(consent).not.toBeChecked();
+  await consent.check();
+  await arabic.getByRole("button", { name: "Next civic content page" }).click();
+  await expect(recovery).toContainText("No item details on this page.");
+  await expect(approve).toHaveCount(0);
+  await expect(recovery.getByText("CT/PLP recovery preview", { exact: true })).toHaveCount(0);
+  expect(calls).toEqual(steps.map(({ call }) => call));
+});
+
+test("does not replay an unconfirmed approval and manually recovers run history", async ({ page }) => {
+  await page.clock.install({ time: new Date(date) });
+  const report = plan(language("ar", "Arabic"));
+  const steps = [
+    { call: checkPlan, response: report },
+    { call: { method: "GET", path: recoveryCoverage }, response: measuredRecovery },
+    { call: previewRecovery(recoveryIdentity), response: recoveryOffer },
+    { call: approveRecovery, response: null },
+    { call: checkPlan, response: report },
+    { call: loadRecovery, response: [
+      { ...queuedRecovery, state: "uncertain", reason: "No confirmed provider response.", requests: 1 },
+      { ...queuedRecovery, id: "run-2", state: "failed", reason: "Provider unavailable." },
+      { ...queuedRecovery, id: "run-3", state: "skipped", reason: "Already current." },
+    ] as const },
+  ];
+  const calls = await mockApi(page, steps);
+  const arabic = await openReconciliationLocale(await openCenter(page));
+  const recovery = await openRecoveryDetails(arabic);
+  await arabic.getByRole("button", { name: "Check civic content coverage", exact: true }).click();
+  await recovery.getByRole("button", { name: "Preview recovery for plp civic_media_editorial media/1", exact: true }).click();
+  await recovery.getByRole("checkbox", { name: /I approve recovery for this one item/ }).check();
+  await recovery.getByRole("button", { name: "Approve CT/PLP recovery" }).click();
+  await expect(recovery.getByRole("alert")).toContainText("Could not confirm whether recovery was queued");
+  await expect(recovery.getByRole("button", { name: "Approve CT/PLP recovery" })).toHaveCount(0);
+  await expect(recovery.getByRole("button", { name: /^Preview recovery for/ })).toHaveCount(0);
+  expect(calls).toEqual(steps.slice(0, 4).map(({ call }) => call));
+
+  const reloaded = await openRecoveryDetails(await openReconciliationLocale(await openCenter(page)));
+  expect(calls).toEqual(steps.slice(0, 5).map(({ call }) => call));
+  await reloaded.getByRole("button", { name: "Refresh recovery activity", exact: true }).click();
+  for (const state of ["Uncertain", "Failed", "Skipped"]) {
+    await expect(reloaded.getByText(state, { exact: true })).toBeVisible();
+  }
+  await expect(reloaded).toContainText("No confirmed provider response");
   expect(calls).toEqual(steps.map(({ call }) => call));
 });
 

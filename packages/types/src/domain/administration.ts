@@ -161,6 +161,7 @@ export type AdministrationAuditAction =
   | "language_registry.enable"
   | "language_registry.disable"
   | "localization.gemini_pricing.update"
+  | "localization.scoped_recovery.approve"
   | "localization.web_ui_catalog.write"
   | "terminology_glossary.update"
   | "brand_localization.create"

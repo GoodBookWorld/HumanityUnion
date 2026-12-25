@@ -177,6 +177,7 @@ export async function findCurrentPublishedMongo(input: {
  */
 export async function publishAtomicMongo(input: {
   readonly candidate: PublishedLocalizedPresentationRecord;
+  readonly expectedCurrentSnapshotId?: string | null;
 }): Promise<
   | {
       readonly ok: true;
@@ -216,6 +217,12 @@ export async function publishAtomicMongo(input: {
       },
       { projection: { _id: 0 } },
     );
+
+    const expected = input.expectedCurrentSnapshotId;
+    const scoped = expected !== undefined;
+    if (scoped && (expected === null ? existing != null : existing?.snapshotId !== expected)) {
+      return { ok: false, reason: "PERSISTENCE_ERROR" };
+    }
 
     if (existing) {
       const sameVersion = sameCanonicalIdentity(
@@ -279,10 +286,16 @@ export async function publishAtomicMongo(input: {
     // RESET 05D.8 — never upsert when a current row exists: a lost same-version
     // CAS race must not insert a duplicate and then mis-map E11000 as bare stale.
     const result = await collection.findOneAndUpdate(
-      filter,
+      scoped
+        ? { ...filter, snapshotId: expected ?? publishedDoc.snapshotId }
+        : filter,
       { $set: publishedDoc },
       { upsert: existing == null, returnDocument: "before" },
     );
+
+    if (scoped && existing && result == null) {
+      return { ok: false, reason: "PERSISTENCE_ERROR" };
+    }
 
     if (sameVersionFilter && existing && result == null) {
       const latest = await collection.findOne(
