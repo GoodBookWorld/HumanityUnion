@@ -10,9 +10,10 @@ import {
   buildImprovementProposalCtFields,
   type ContentTranslationSourceKind,
   type LanguageCode,
+  type TrustedMediaResource,
 } from "@hu/types";
 
-import { getCivicMediaCenter } from "../civic-media-center/civic-media-center.service.js";
+import { getCivicMediaEditorialContent } from "../civic-media-center/civic-media-center.service.js";
 import { isPublicDecisionSessionStatus } from "../decision-session/decision-session-public-access.js";
 import { getSessionById } from "../decision-session/decision-session.store.js";
 import { getPublicInitiativeCollectiveDecision } from "../initiative-collective-decision/public-initiative-collective-decision.projection.js";
@@ -452,11 +453,17 @@ export async function loadCivicMediaTranslationSource(
   if (!isCivicMediaTranslationRecordId(sourceRecordId)) {
     return null;
   }
-  const center = await getCivicMediaCenter();
   const { listAllPublicTrustedMediaForTranslation } = await import(
     "../media-resources/media-resource.service.js"
   );
-  const allTrustedForTranslation = await listAllPublicTrustedMediaForTranslation();
+  return buildCivicMediaTranslatableSource(await listAllPublicTrustedMediaForTranslation());
+}
+
+/** Reuse the canonical fingerprint with resources obtained without seeding. */
+export function buildCivicMediaTranslatableSource(
+  allTrustedForTranslation: readonly TrustedMediaResource[],
+): CivicTranslatableSourceLoad {
+  const center = getCivicMediaEditorialContent();
   const fields = {
     overviewTitle: center.overview.title,
     overviewSummary: center.overview.summary,

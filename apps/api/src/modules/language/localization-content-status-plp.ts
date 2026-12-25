@@ -12,6 +12,7 @@ import {
   normalizeLanguageRegistryLocaleKey,
   type PlpLocalizableEntityContract,
 } from "@hu/types";
+import type { ClientSession } from "mongodb";
 
 import { MONGO_COLLECTIONS } from "../../infrastructure/mongodb/mongo-collections.js";
 import { connectMongoClient } from "../../infrastructure/mongodb/mongo-connection.js";
@@ -26,12 +27,15 @@ import {
 } from "../media-resources/persistence/media-resource.repository.js";
 import type {
   ContentStatusIdentity,
+  ContentStatusLive,
   ContentStatusObserved,
+  ContentStatusPage,
   ContentStatusReader,
 } from "./localization-content-status.types.js";
 import { MEDIA_PLP_CAROUSEL_TRUSTED_WORLD_LIMIT } from "./media-plp-carousel/constants.js";
 import { resolveTrustedMediaEditorialCanonical } from "./published-localized-presentation/media/trusted-editorial-source.js";
 import { findCurrentPublishedPresentation } from "./published-localized-presentation/persistence/repository.js";
+import { mediaPlpDomainAdapter } from "./published-localized-presentation/universal/adapters/media-plp-adapter.js";
 import { getPlpDomainAdapter } from "./published-localized-presentation/universal/domain-adapter-registry.js";
 import {
   listPlpAutoBuildWorkForTests,
@@ -44,10 +48,11 @@ import { classifyUsableLocalizedPresentation } from "./published-localized-prese
 
 const MAX_PAGE_SIZE = 50;
 const PAGE_QUERY_TIMEOUT_MS = 1_500;
-const UNMEASURED_SOURCE_SCOPE = ["PLP_NON_MEDIA_SOURCES"] as const;
+export const PLP_NON_MEDIA_SOURCE_SCOPE = "PLP_NON_MEDIA_SOURCES";
 const TRUSTED_KIND = MEDIA_PLP_ENTITY_TYPE.CIVIC_MEDIA_TRUSTED;
 const TRUSTED_CURSOR_PREFIX = "trusted:";
-const WORK_STATES = ["failed", "pending", "running"] as const;
+const ACTIVE_WORK_STATES = ["pending", "running"] as const;
+const WORK_STATES = ["failed", ...ACTIVE_WORK_STATES] as const;
 type ObservedWorkState = (typeof WORK_STATES)[number];
 type WorkRow = Pick<
   PlpAutoBuildWorkRecord,
@@ -90,8 +95,31 @@ function compareKeys(a: string, b: string): number {
   return Buffer.compare(Buffer.from(a), Buffer.from(b));
 }
 
-async function listPersistedTrustedIds(after: string, limit: number): Promise<string[]> {
+function validTrustedId(id: unknown): id is string {
+  return typeof id === "string" && id.length > 0 && id === id.trim() && !id.includes("\0");
+}
+
+// String keyset pagination cannot account for malformed active identities.
+async function hasUnpageableTrustedId(session?: ClientSession): Promise<boolean> {
   if (mediaResourcePersistenceUsesMemory()) {
+    if (session) throw new Error("Cannot verify durable Trusted Media inventory.");
+    const rows = await listMediaResources({ resourceType: "TRUSTED_MEDIA", active: true });
+    return rows.some(({ id }) => !validTrustedId(id));
+  }
+  await connectMongoClient();
+  return !!await getMongoCollection(MONGO_COLLECTIONS.mediaResources).findOne(
+    {
+      resourceType: "TRUSTED_MEDIA",
+      active: true,
+      $or: [{ id: "" }, { $expr: { $ne: [{ $type: "$id" }, "string"] } }],
+    },
+    { session, projection: { _id: 1 }, maxTimeMS: PAGE_QUERY_TIMEOUT_MS },
+  );
+}
+
+async function listPersistedTrustedIds(after: string, limit: number, session?: ClientSession): Promise<string[]> {
+  if (mediaResourcePersistenceUsesMemory()) {
+    if (session) throw new Error("Cannot verify durable Trusted Media inventory.");
     const rows = await listMediaResources({ resourceType: "TRUSTED_MEDIA", active: true });
     return rows.map(({ id }) => id)
       .filter((id) => compareKeys(id, after) > 0)
@@ -102,7 +130,7 @@ async function listPersistedTrustedIds(after: string, limit: number): Promise<st
   const rows = await getMongoCollection<{ id: string }>(MONGO_COLLECTIONS.mediaResources)
     .find(
       { resourceType: "TRUSTED_MEDIA", active: true, id: { $type: "string", $gt: after } },
-      { projection: { _id: 0, id: 1 } },
+      { session, projection: { _id: 0, id: 1 } },
     )
     .sort({ id: 1 })
     .maxTimeMS(PAGE_QUERY_TIMEOUT_MS)
@@ -164,10 +192,20 @@ function observe(row: WorkRow): ContentStatusObserved {
   };
 }
 
-export const plpContentStatusReader: ContentStatusReader = {
-  async listSources(locale, cursor, limit) {
+type ActivationPlpLive = ContentStatusLive & {
+  published?: readonly [id: string, revision: number, version: string, schemaVersion: string];
+};
+
+const readers = {
+  async listSources(
+    locale: string,
+    cursor: string | null,
+    limit: number,
+    strictMedia = false,
+    session?: ClientSession,
+  ): Promise<ContentStatusPage<ContentStatusIdentity>> {
     const localeKey = normalizeLanguageRegistryLocaleKey(locale);
-    const unmeasured = UNMEASURED_SOURCE_SCOPE;
+    const unmeasured = [PLP_NON_MEDIA_SOURCE_SCOPE];
     if (!localeKey || localeKey === DEFAULT_PLATFORM_LANGUAGE) {
       return { items: [], nextCursor: null, unmeasured };
     }
@@ -191,7 +229,10 @@ export const plpContentStatusReader: ContentStatusReader = {
       throw new Error("INVALID_PLP_SOURCE_CURSOR");
     }
     const after = cursor.slice(TRUSTED_CURSOR_PREFIX.length);
-    const persisted = await listPersistedTrustedIds(after, size + 1);
+    if (strictMedia && !after && await hasUnpageableTrustedId(session)) {
+      return { items: [], nextCursor: null, unmeasured: [...unmeasured, "PLP_TRUSTED_ID_UNPROVEN"] };
+    }
+    const persisted = await listPersistedTrustedIds(after, size + 1, session);
     const candidates = [...new Set([
       ...persisted,
       ...[...PACKAGED_TRUSTED_IDS].filter((id) => compareKeys(id, after) > 0),
@@ -199,8 +240,14 @@ export const plpContentStatusReader: ContentStatusReader = {
     const page = candidates.slice(0, size);
     const items: ContentStatusIdentity[] = [];
     for (const sourceId of page) {
-      const live = await resolveTrustedMediaEditorialCanonical(sourceId);
-      if (live.sourcePublic && live.canonicalUsable) {
+      if (strictMedia && !validTrustedId(sourceId)) {
+        return { items: [], nextCursor: null, unmeasured: [...unmeasured, "PLP_TRUSTED_ID_UNPROVEN"] };
+      }
+      const live = await resolveTrustedMediaEditorialCanonical(sourceId, session);
+      if (strictMedia && !live.sourceFound) {
+        return { items: [], nextCursor: null, unmeasured: [...unmeasured, "PLP_TRUSTED_SOURCE_CHANGED"] };
+      }
+      if (live.sourcePublic && (live.canonicalUsable || strictMedia)) {
         items.push({ kind: TRUSTED_KIND, sourceId });
       }
     }
@@ -213,7 +260,7 @@ export const plpContentStatusReader: ContentStatusReader = {
     };
   },
 
-  async listObserved(locale, cursor, limit) {
+  async listObserved(locale: string, cursor: string | null, limit: number) {
     const localeKey = normalizeLanguageRegistryLocaleKey(locale);
     if (!localeKey) return { items: [], nextCursor: null };
     const size = pageSize(limit);
@@ -225,7 +272,12 @@ export const plpContentStatusReader: ContentStatusReader = {
     };
   },
 
-  async inspect(locale, identity) {
+  async inspect(
+    locale: string,
+    identity: ContentStatusIdentity,
+    includePublished = false,
+    session?: ClientSession,
+  ): Promise<ActivationPlpLive> {
     const { kind: entityType, sourceId: entityId } = identity;
     if (isLocalizationSourceOriginalEntityType(entityType)) {
       return { state: "ineligible", version: null, reason: "SOURCE_ORIGINAL" };
@@ -244,11 +296,13 @@ export const plpContentStatusReader: ContentStatusReader = {
       // In-process policy registration, as on the public PLP read path.
       ensureMediaPlpAdapterRegistered();
       const adapter = getPlpDomainAdapter(entityType);
-      if (!adapter) return { state: "unknown", version: null, reason: "PLP_ADAPTER_UNAVAILABLE" };
+      if (!adapter || (session && adapter !== mediaPlpDomainAdapter)) {
+        return { state: "unknown", version: null, reason: "PLP_ADAPTER_UNAVAILABLE" };
+      }
       // The build adapter exposes the live schema, but not source visibility.
       // Check trusted visibility using the same read-only canonical authority.
       const trusted = entityType === TRUSTED_KIND
-        ? await resolveTrustedMediaEditorialCanonical(entityId)
+        ? await resolveTrustedMediaEditorialCanonical(entityId, session)
         : null;
       if (trusted) {
         if (
@@ -261,7 +315,9 @@ export const plpContentStatusReader: ContentStatusReader = {
           return { state: "unknown", version: null, reason: "CANONICAL_SOURCE_UNUSABLE" };
         }
       }
-      contract = await adapter.resolveCanonicalEntity(input);
+      contract = session
+        ? await mediaPlpDomainAdapter.resolveCanonicalEntity(input, session)
+        : await adapter.resolveCanonicalEntity(input);
       if (trusted && contract?.canonicalVersion !== trusted.canonicalVersion) {
         return { state: "unknown", version: null, reason: "PLP_SOURCE_CHANGED_DURING_READ" };
       }
@@ -274,8 +330,35 @@ export const plpContentStatusReader: ContentStatusReader = {
 
     const version = contract.canonicalVersion;
     const schemaVersion = contract.localizationSchemaVersion;
+    if (
+      includePublished &&
+      (contract.entityType !== entityType ||
+        contract.entityId !== entityId ||
+        normalizeLanguageRegistryLocaleKey(contract.targetLocale) !== localeKey)
+    ) {
+      return { state: "unknown", version, schemaVersion, reason: "PLP_SOURCE_IDENTITY_MISMATCH" };
+    }
     try {
-      const snapshot = await findCurrentPublishedPresentation(input);
+      const snapshot = await findCurrentPublishedPresentation(input, session);
+      let published: ActivationPlpLive["published"];
+      if (includePublished && snapshot) {
+        const observed = snapshot.identity;
+        if (
+          observed.entityType !== entityType ||
+          observed.entityId !== entityId ||
+          normalizeLanguageRegistryLocaleKey(observed.locale) !== localeKey ||
+          !snapshot.snapshotId?.trim() ||
+          !Number.isSafeInteger(snapshot.contentRevision) ||
+          !observed.canonicalVersion?.trim() ||
+          !observed.localizationSchemaVersion?.trim()
+        ) {
+          return { state: "unknown", version, schemaVersion, reason: "PLP_SNAPSHOT_IDENTITY_UNPROVEN" };
+        }
+        published = [
+          snapshot.snapshotId, snapshot.contentRevision,
+          observed.canonicalVersion, observed.localizationSchemaVersion,
+        ];
+      }
       const usability = classifyUsableLocalizedPresentation({
         locale: localeKey,
         liveCanonicalVersion: version,
@@ -288,9 +371,57 @@ export const plpContentStatusReader: ContentStatusReader = {
         version,
         schemaVersion,
         reason: usability.resolveReasonCode ?? usability.reason,
+        ...(published && { published }),
       };
     } catch {
       return { state: "unknown", version, schemaVersion, reason: "PLP_SNAPSHOT_LOOKUP_UNAVAILABLE" };
     }
   },
 };
+
+export const plpContentStatusReader: ContentStatusReader = readers;
+
+/** Activation needs to inspect even publicly eligible sources with unusable canonical content. */
+export function listActivationPlpSources(locale: string, cursor: string | null, limit: number, session?: ClientSession) {
+  return readers.listSources(locale, cursor, limit, true, session);
+}
+
+export function inspectActivationPlpSource(locale: string, identity: ContentStatusIdentity, session?: ClientSession) {
+  return readers.inspect(locale, identity, true, session);
+}
+
+/** Fresh exact-locale check, independent of the paged diagnostic/history stream. */
+export async function hasActiveWorkForPlpSources(
+  locale: string,
+  identities: readonly ContentStatusIdentity[],
+  session?: ClientSession,
+): Promise<boolean> {
+  if (!identities.length) return false;
+  const localeKey = normalizeLanguageRegistryLocaleKey(locale);
+  const sourceIdsByKind = new Map<string, Set<string>>();
+  for (const { kind, sourceId } of identities) {
+    const ids = sourceIdsByKind.get(kind);
+    if (ids) ids.add(sourceId);
+    else sourceIdsByKind.set(kind, new Set([sourceId]));
+  }
+  if (usePlpAutoBuildWorkMemory()) {
+    if (session) throw new Error("Cannot verify the PLP queue in a Mongo snapshot from memory.");
+    return listPlpAutoBuildWorkForTests().some((row) =>
+      row.locale === localeKey &&
+      (row.status === "pending" || row.status === "running") &&
+      sourceIdsByKind.get(row.entityType)?.has(row.entityId),
+    );
+  }
+  await connectMongoClient();
+  return !!await getMongoCollection(MONGO_COLLECTIONS.plpAutoBuildWork).findOne(
+    {
+      locale: localeKey,
+      status: { $in: [...ACTIVE_WORK_STATES] },
+      $or: [...sourceIdsByKind].map(([entityType, ids]) => ({
+        entityType,
+        entityId: { $in: [...ids] },
+      })),
+    },
+    { session, projection: { _id: 1 }, maxTimeMS: PAGE_QUERY_TIMEOUT_MS },
+  );
+}

@@ -33,6 +33,16 @@ export interface LanguageActivationJobMongoDocument extends Document {
   createdByParticipantId: string | null;
   searchEnabledSnapshot: boolean;
   seoIndexingEnabledSnapshot: boolean;
+  /** Internal fence for status reconciliation; older records start at zero. */
+  recordRevision?: number;
+  executionClaims?: string[];
+  statusReconciliation?: {
+    actorParticipantId: string;
+    checkedAt: string;
+    previousStatus: LanguageActivationJobStatus;
+    previousUpdatedAt: string;
+    evidenceBasis: string;
+  };
 }
 
 function defaultBrandDomain(): LanguageActivationBrandDomainProgress {

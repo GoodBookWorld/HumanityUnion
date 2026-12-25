@@ -30,7 +30,11 @@ import {
   summarizeLocalization,
   type LocalizationRun,
 } from "../localization-synchronization-run";
-import { contentCheckLabel, LocalizationContentDiagnostics } from "./LocalizationContentDiagnostics";
+import {
+  contentCheckLabel,
+  LocalizationContentDiagnostics,
+  type RunReconciliationRequest,
+} from "./LocalizationContentDiagnostics";
 import { LocalizationGeminiPreparationPanel } from "./LocalizationGeminiPreparationPanel";
 import { LocalizationGeminiPricingSettings } from "./LocalizationGeminiPricingSettings";
 import {
@@ -452,6 +456,7 @@ export function LocalizationCenterReport({
   publicationNeedsRefresh = false,
   onCheckContent,
   onPublishPrepared,
+  runReconciliationRequest,
 }: {
   readonly plan: LocalizationSynchronizationPlan;
   readonly contentChecks?: ContentChecks;
@@ -461,6 +466,7 @@ export function LocalizationCenterReport({
   readonly publicationNeedsRefresh?: boolean;
   readonly onCheckContent: (languageId: string, action: ContentCheckAction) => void;
   readonly onPublishPrepared?: (languageId: string) => void;
+  readonly runReconciliationRequest?: RunReconciliationRequest;
 }) {
   const busy = checking || checkingContentId != null || (run != null && run.phase !== "finished");
   const [clockTick, refreshClock] = useState(0);
@@ -607,6 +613,7 @@ export function LocalizationCenterReport({
                 busy={busy}
                 checking={checkingContentId === languageId}
                 onCheck={(action) => onCheckContent(languageId, action)}
+                runReconciliationRequest={runReconciliationRequest}
               />
             </details>
           );
@@ -621,6 +628,7 @@ export function LocalizationCenter() {
   const [checking, setChecking] = useState(true);
   const [checkingContentId, setCheckingContentId] = useState<string | null>(null);
   const [contentChecks, setContentChecks] = useState<ContentChecks>({});
+  const [reconciling, setReconciling] = useState(false);
   const [reportWarning, setReportWarning] = useState<string | null>(null);
   const [approving, setApproving] = useState(false);
   const [reviewNotice, setReviewNotice] = useState<{ ok: boolean; message: string } | null>(null);
@@ -721,6 +729,21 @@ export function LocalizationCenter() {
       setCheckingContentId(null);
     }
   }
+
+  const runReconciliationRequest: RunReconciliationRequest = async (operation) => {
+    if (requestInFlight.current) return;
+    requestInFlight.current = true;
+    const controller = new AbortController();
+    mutationController.current = controller;
+    setReconciling(true);
+    try {
+      await operation(controller.signal);
+    } finally {
+      requestInFlight.current = false;
+      mutationController.current = null;
+      setReconciling(false);
+    }
+  };
 
   async function synchronize(languageId?: string) {
     if (requestInFlight.current || reportWarning || !plan) return;
@@ -851,7 +874,7 @@ export function LocalizationCenter() {
 
   const summary = plan ? summarizeLocalization(plan) : null;
   const running = run != null && run.phase !== "finished";
-  const busy = checking || checkingContentId != null || running || approving || preparing;
+  const busy = checking || checkingContentId != null || running || approving || preparing || reconciling;
   const supportsReview =
     plan?.reviewBatches != null ||
     (plan?.languages.some(({ catalog }) => catalog.preparedPublication?.operationCounts != null) ??
@@ -958,12 +981,13 @@ export function LocalizationCenter() {
         <LocalizationCenterReport
           plan={plan}
           contentChecks={contentChecks}
-          checking={checking || approving || preparing}
+          checking={checking || approving || preparing || reconciling}
           checkingContentId={checkingContentId}
           run={run}
           publicationNeedsRefresh={reportWarning != null}
           onCheckContent={(languageId, action) => void checkContent(languageId, action)}
           onPublishPrepared={(languageId) => void synchronize(languageId)}
+          runReconciliationRequest={runReconciliationRequest}
         />
       ) : null}
       <LocalizationGeminiPricingSettings

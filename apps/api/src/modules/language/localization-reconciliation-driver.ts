@@ -24,6 +24,12 @@ import { listAutomaticContentTranslationTargetLocales } from "./content-translat
 import { resolveLanguageRegistryLocale } from "./language-registry/language-registry.repository.js";
 import { assessWebUiCatalogReadinessForLocale } from "./language-localization-activation/assess-web-ui-catalog-readiness.js";
 import { ensureWebUiPreparationForUnreadyLocale } from "./language-localization-activation/language-activation-job.service.js";
+import { isActivationStatusReconciliationEnabled } from "./language-localization-activation/activation-status-reconciliation-config.js";
+import {
+  claimLanguageActivationExecution,
+  getLatestLanguageActivationJobByLocale,
+  releaseLanguageActivationExecution,
+} from "./language-localization-activation/language-activation-job.repository.js";
 import { stampWebUiLeafSourceFingerprintsIfCatalogUnchanged } from "../web-ui-message-packs/web-ui-leaf-source-stamp.js";
 import type { WebUiPreparationEnsureResult } from "./language-localization-activation/language-activation-job.service.js";
 import { readLocalizationProviderCooldown } from "./localization-provider-governor.js";
@@ -157,6 +163,12 @@ const PROVIDER_PRESSURE_REASON =
 
 function canonicalKey(locale: string): string {
   return normalizeLanguageRegistryLocaleKey(locale.trim());
+}
+
+/** Observe local execution only. This never wakes or claims a pass. */
+export function hasLocalContentReconciliationWork(locale: string): boolean {
+  const key = canonicalKey(locale);
+  return inFlight.has(key) || pendingWake.has(key) || delayedTimers.has(key);
 }
 
 function activeDeps(): LocalizationReconciliationDriverDeps {
@@ -482,6 +494,33 @@ function idlePassResult(input: {
  * Enqueues via Gate C residual + PLP consumer; never calls the provider directly.
  */
 export async function runLocalizationReconciliationPass(
+  localeInput: string,
+  deps?: LocalizationReconciliationDriverDeps,
+): Promise<LocalizationReconciliationPassResult> {
+  if (isActivationStatusReconciliationEnabled() && canonicalKey(localeInput) && canonicalKey(localeInput) !== "en") {
+    // This driver is independent of the activation scheduler and can run on
+    // another API replica. Publish in-flight ownership before planning.
+    const generation = await getLatestLanguageActivationJobByLocale(localeInput);
+    if (generation && generation.status !== "completed") {
+      const claim = await claimLanguageActivationExecution(generation, { includeFailed: true });
+      if (!claim) {
+        return idlePassResult({
+          locale: localeInput,
+          reason: "activation_changed",
+          before: { eligible: false, canonicalLocale: localeInput, reason: "no_actionable_work", ...emptyCoverageFields() },
+        });
+      }
+      try {
+        return await runClaimedReconciliationPass(localeInput, deps);
+      } finally {
+        await releaseLanguageActivationExecution(generation.jobId, claim);
+      }
+    }
+  }
+  return runClaimedReconciliationPass(localeInput, deps);
+}
+
+async function runClaimedReconciliationPass(
   localeInput: string,
   deps?: LocalizationReconciliationDriverDeps,
 ): Promise<LocalizationReconciliationPassResult> {

@@ -1,4 +1,5 @@
 import type { MediaResource, MediaResourceScopeType, MediaResourceType } from "@hu/types";
+import type { ClientSession } from "mongodb";
 
 import { MONGO_COLLECTIONS } from "../../../infrastructure/mongodb/mongo-collections.js";
 import { isMongoConfigured } from "../../../infrastructure/mongodb/mongo-config.js";
@@ -103,8 +104,9 @@ export async function listMediaResources(
 export async function getMediaResourceByIdentity(input: {
   readonly resourceType: MediaResourceType;
   readonly id: string;
-}): Promise<MediaResource | null> {
+}, session?: ClientSession): Promise<MediaResource | null> {
   if (shouldUseMemoryAdapter()) {
+    if (session) throw new Error("Cannot read Media resources in a Mongo snapshot from memory.");
     return getMediaResourceByIdentityMemory(input.resourceType, input.id);
   }
 
@@ -112,7 +114,7 @@ export async function getMediaResourceByIdentity(input: {
   const document = await collection().findOne({
     resourceType: input.resourceType,
     id: input.id,
-  });
+  }, session ? { session, maxTimeMS: 1500 } : undefined);
   return document ? fromMediaResourceMongoDocument(document) : null;
 }
 

@@ -53,10 +53,12 @@ import {
 } from "./language-activation-job.domains.js";
 import { LanguageActivationJobValidationError } from "./language-activation-job.errors.js";
 import {
+  claimLanguageActivationExecution,
   getActiveLanguageActivationJobByLocale,
   getLatestLanguageActivationJobByLocale,
   getLanguageActivationJobById,
   listLanguageActivationJobs,
+  releaseLanguageActivationExecution,
   saveLanguageActivationJob,
 } from "./language-activation-job.repository.js";
 import { evaluateLanguageLocalizationReadiness } from "./language-localization-readiness-evaluator.js";
@@ -86,8 +88,12 @@ import {
   getWebUiActivationCheckpoint,
   getWebUiActivationCheckpointByJobId,
 } from "../../web-ui-message-packs/web-ui-activation-checkpoint.repository.js";
-import { getWebUiCatalogWriteMode } from "../../web-ui-message-packs/web-ui-catalog-write-guard.js";
+import {
+  getWebUiCatalogWriteMode,
+  withWebUiActivationGenerationFence,
+} from "../../web-ui-message-packs/web-ui-catalog-write-guard.js";
 import { WebUiMessagePackRevisionConflictError } from "../../web-ui-message-packs/web-ui-message-pack.errors.js";
+import { isActivationStatusReconciliationEnabled } from "./activation-status-reconciliation-config.js";
 
 type AdminActor = {
   userId: string;
@@ -292,6 +298,11 @@ export async function applySuppliedReadinessToRunningActivation(input: {
     plpEnqueueAttempted: domains.plp.enqueueAttempted,
     automaticProgress,
   });
+  if (status === "completed" && isActivationStatusReconciliationEnabled()) {
+    // This legacy observation does not exhaust the required content scope.
+    // The full activation worker and explicit reconciliation have their own fences.
+    return (await getLanguageActivationJobById(job.jobId)) ?? job;
+  }
   const saved = await saveLanguageActivationJob({
     ...job,
     status,
@@ -387,6 +398,7 @@ export async function convergeFailedActivationWhenAuthoritativeReady(
   if (!job || job.status !== "failed") {
     return job?.status === "completed" ? job : null;
   }
+  if (isActivationStatusReconciliationEnabled()) return null;
   let measured = readiness;
   if (!measured) {
     let registry: LanguageRegistryRecord | null;
@@ -538,8 +550,7 @@ async function claimLanguageActivationJob(
     searchEnabledSnapshot: job.searchEnabledSnapshot,
     seoIndexingEnabledSnapshot: job.seoIndexingEnabledSnapshot,
   };
-  await saveLanguageActivationJob(claimed);
-  return claimed;
+  return saveLanguageActivationJob(claimed);
 }
 
 function toAdminView(input: {
@@ -709,6 +720,9 @@ async function startOrResumeLanguageActivationJobCore(input: {
       skipCorpusPlan: deps.skipCorpusInReadiness === true,
     });
     const claimed = await claimLanguageActivationJob(active, readiness);
+    if (claimed.status === "completed") {
+      return toAdminView({ job: claimed, readiness, notes: ["Activation already completed for this locale."] });
+    }
     if (claimed.domains.webUi.preparationPhase === "structure_blocked") {
       // Outer recovery, when still open, already has a durable nextAttemptAt.
       // Do not create a generation, reset counters, or move that wake earlier.
@@ -834,12 +848,12 @@ async function startOrResumeLanguageActivationJobCore(input: {
         diagnosticSummary: resume.webUi.detail ?? "running — Preparing public interface…",
         updatedAt: nowIso(),
       };
-      await saveLanguageActivationJob(resumed);
-      if (input.scheduleProcess !== false) {
+      const saved = await saveLanguageActivationJob(resumed);
+      if (saved.status !== "completed" && input.scheduleProcess !== false) {
         scheduleLanguageActivationJobProcess(resumed.jobId);
       }
       return toAdminView({
-        job: resumed,
+        job: saved,
         readiness,
         notes: [
           "Resumed existing failed WEB_UI activation on the same checkpoint. Completed batches are preserved; no provider in this request.",
@@ -863,7 +877,10 @@ async function startOrResumeLanguageActivationJobCore(input: {
         diagnosticSummary: `failed — WEB_UI: ${resume.detail}`,
         updatedAt: nowIso(),
       };
-      await saveLanguageActivationJob(failed);
+      const saved = await saveLanguageActivationJob(failed);
+      if (saved.status === "completed") {
+        return toAdminView({ job: saved, readiness, notes: ["Activation already completed for this locale."] });
+      }
       // Fall through to create a new generation — catalog identity changed.
     }
   }
@@ -887,7 +904,18 @@ async function startOrResumeLanguageActivationJobCore(input: {
     searchEnabledSnapshot: record.searchEnabled,
     seoIndexingEnabledSnapshot: record.seoIndexingEnabled,
   };
-  await saveLanguageActivationJob(job);
+  if (isActivationStatusReconciliationEnabled()) {
+    await withWebUiActivationGenerationFence(locale, async (session) => {
+      const current = await getLatestLanguageActivationJobByLocale(locale, session);
+      if (current?.jobId !== latest?.jobId || current?.generation !== latest?.generation ||
+          current?.status !== latest?.status || current?.updatedAt !== latest?.updatedAt) {
+        throw new WebUiMessagePackRevisionConflictError("Activation changed. Check its status before trying again.");
+      }
+      return saveLanguageActivationJob(job, session);
+    });
+  } else {
+    await saveLanguageActivationJob(job);
+  }
 
   if (input.scheduleProcess !== false) {
     scheduleLanguageActivationJobProcess(job.jobId);
@@ -972,9 +1000,30 @@ export async function processLanguageActivationJob(
   if (existing.status === "completed" || existing.status === "failed") {
     return existing;
   }
-  if (getWebUiCatalogWriteMode() === "frozen") {
+  const mode = getWebUiCatalogWriteMode();
+  if (mode === "frozen") {
     return existing;
   }
+  if (mode !== "guarded") return processClaimedLanguageActivationJob(existing, options);
+
+  const claim = await claimLanguageActivationExecution(existing);
+  if (!claim) return (await getLanguageActivationJobById(jobId)) ?? existing;
+  try {
+    const current = await getLanguageActivationJobById(jobId);
+    if (!current || current.status === "completed" || current.status === "failed") {
+      return current ?? existing;
+    }
+    return await processClaimedLanguageActivationJob(current, options);
+  } finally {
+    await releaseLanguageActivationExecution(jobId, claim);
+  }
+}
+
+async function processClaimedLanguageActivationJob(
+  existing: LanguageActivationJobRecord,
+  options?: ProcessLanguageActivationJobOptions,
+): Promise<LanguageActivationJobRecord> {
+  const jobId = existing.jobId;
 
   const deps = processDeps();
   const evaluate = deps.evaluateReadiness ?? evaluateLanguageLocalizationReadiness;
@@ -1755,6 +1804,8 @@ export async function getLanguageActivationAdminView(input: {
         raced.domains.webUi.preparationPhase === "structure_blocked");
     if (tickWon && raced) {
       job = raced;
+    } else if (status === "completed" && isActivationStatusReconciliationEnabled()) {
+      job = raced ?? latest;
     } else if (
       status !== latest.status ||
       domains.webUi.status !== latest.domains.webUi.status ||
@@ -1781,7 +1832,7 @@ export async function getLanguageActivationAdminView(input: {
           previous: latest.lastError,
         }),
       };
-      await saveLanguageActivationJob(job);
+      job = await saveLanguageActivationJob(job);
     } else {
       job = latest;
     }
@@ -1807,6 +1858,11 @@ const webUiDelayedNextAttemptAt = new Map<string, string>();
 /** Delayed full-process wake for Brand/Terminology provider cooldown. */
 const ownerDelayedTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const ownerDelayedNextAttemptAt = new Map<string, string>();
+
+export function hasScheduledActivationExecution(jobId: string): boolean {
+  return scheduled.has(jobId) || scheduledWebUi.has(jobId) ||
+    webUiDelayedTimers.has(jobId) || ownerDelayedTimers.has(jobId);
+}
 
 export function scheduleLanguageActivationJobProcess(jobId: string): void {
   if (getWebUiCatalogWriteMode() === "frozen") return;

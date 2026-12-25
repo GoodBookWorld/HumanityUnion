@@ -11,6 +11,7 @@ import {
   MEDIA_PLP_ENTITY_TYPES,
   PLP_UNIVERSAL_DEFAULT_SCHEMA_VERSION,
 } from "@hu/types";
+import type { ClientSession } from "mongodb";
 
 import type { PlpDomainAdapter } from "../domain-adapter-registry.js";
 import {
@@ -26,7 +27,7 @@ import {
 import { loadMediaPlpLiveCanonicalSource } from "../../media/live-source.js";
 import { resolveMediaPlpFieldPolicy } from "./media-plp-field-policies.js";
 
-export const mediaPlpDomainAdapter: PlpDomainAdapter = {
+export const mediaPlpDomainAdapter = {
   adapterId: "media_plp",
   supportedEntityTypes: MEDIA_PLP_ENTITY_TYPES,
   /** News rail MUST match /media consumer selection (03E.13). */
@@ -35,11 +36,14 @@ export const mediaPlpDomainAdapter: PlpDomainAdapter = {
     return fingerprintMediaPlpCanonicalVersion(presentation);
   },
   fieldPolicyFor: resolveMediaPlpFieldPolicy,
-  async resolveCanonicalEntity(input): Promise<PlpLocalizableEntityContract | null> {
+  async resolveCanonicalEntity(
+    input: Parameters<PlpDomainAdapter["resolveCanonicalEntity"]>[0],
+    session?: ClientSession,
+  ): Promise<PlpLocalizableEntityContract | null> {
     const live = await loadMediaPlpLiveCanonicalSource({
       entityType: input.entityType as never,
       entityId: input.entityId,
-    });
+    }, session);
     if (
       !live.SOURCE_FOUND ||
       live.CANONICAL_USABLE === false ||
@@ -59,7 +63,7 @@ export const mediaPlpDomainAdapter: PlpDomainAdapter = {
       contentRevision: 1,
     };
   },
-};
+} satisfies PlpDomainAdapter;
 
 export {
   buildCanonicalPublicNewsPresentation,

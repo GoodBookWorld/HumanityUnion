@@ -357,6 +357,18 @@ export async function listAdminPersistedLanguagesForDiagnostics(
   return listPersistedLanguageRegistry();
 }
 
+export async function loadAdminPersistedLanguageForDiagnostics(
+  actorUserId: string,
+  languageId: string,
+): Promise<{ record: LanguageRegistryRecord; participantId: string }> {
+  const { participantId } = await assertAdminActor(actorUserId);
+  const record = (await listPersistedLanguageRegistry()).find(
+    (language) => language.languageId === languageId,
+  );
+  if (!record) throw new LanguageRegistryNotFoundError("Language not found.");
+  return { record, participantId };
+}
+
 export async function createAdminLanguage(input: {
   actorUserId: string;
   body: unknown;

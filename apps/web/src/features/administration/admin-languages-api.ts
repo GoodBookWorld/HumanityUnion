@@ -6,6 +6,7 @@ import type {
   LanguageTextDirection,
   LanguageUiTranslationStatus,
   LanguageWebUiReadinessSlice,
+  LocalizationActivationReconciliation,
   LocalizationContentStatus,
   LocalizationGeminiPricingSettings,
   LocalizationGeminiPricingUpdate,
@@ -95,6 +96,38 @@ export function fetchAdminLanguageContentLocalizationStatus(
   return apiRequest<LocalizationContentStatus>(
     `${ADMIN_LANGUAGES_PATH}/${encodeURIComponent(languageId)}/content-localization-status${query.size ? `?${query}` : ""}`,
     { method: "GET", signal: options?.signal },
+  );
+}
+
+function activationStatusReconciliationPath(languageId: string): string {
+  return `${ADMIN_LANGUAGES_PATH}/${encodeURIComponent(languageId)}/activation-status-reconciliation`;
+}
+
+/** Fresh, read-only preflight for one language's activation status. */
+export function checkAdminLanguageActivationReconciliation(
+  languageId: string,
+  signal?: AbortSignal,
+): Promise<LocalizationActivationReconciliation> {
+  return apiRequest<LocalizationActivationReconciliation>(
+    activationStatusReconciliationPath(languageId),
+    { method: "GET", signal },
+  );
+}
+
+/** Re-measure and update activation status only; never start or resume activation. */
+export function reconcileAdminLanguageActivationStatus(
+  languageId: string,
+  token: string,
+  signal?: AbortSignal,
+): Promise<LocalizationActivationReconciliation> {
+  return apiRequest<LocalizationActivationReconciliation>(
+    activationStatusReconciliationPath(languageId),
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }),
+      signal,
+    },
   );
 }
 

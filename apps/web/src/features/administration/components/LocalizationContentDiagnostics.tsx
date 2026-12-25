@@ -1,12 +1,18 @@
 import type {
+  LocalizationActivationReconciliation,
   LocalizationContentStatus,
   LocalizationContentStatusOwner,
   LocalizationLanguagePlan,
 } from "@hu/types";
-import React from "react";
+import React, { useState } from "react";
 
 import {
+  checkAdminLanguageActivationReconciliation,
+  reconcileAdminLanguageActivationStatus,
+} from "../admin-languages-api";
+import {
   canCheckContent,
+  sameContentLocale,
   type ContentCheck,
   type ContentCheckAction,
 } from "../localization-content-check";
@@ -158,6 +164,135 @@ function ContentPageEvidence({ report }: { readonly report: LocalizationContentS
   );
 }
 
+const activationReconciliationLabel = {
+  ready: "Ready for confirmation",
+  completed: "Activation is complete",
+  gap: "Current coverage gap",
+  active: "Activation or content work is active",
+  insufficient: "Not enough evidence",
+  concurrent: "Status could not be reconciled",
+} satisfies Record<LocalizationActivationReconciliation["state"], string>;
+
+export type RunReconciliationRequest = (
+  operation: (signal: AbortSignal) => Promise<void>,
+) => Promise<void>;
+
+type ReconciliationCheck =
+  | { readonly phase: "idle" | "checking" | "applying" | "check_failed" | "apply_failed" }
+  | { readonly phase: "checked"; readonly report: LocalizationActivationReconciliation };
+
+function ActivationStatusReconciliation({
+  language,
+  busy,
+  runRequest,
+}: {
+  readonly language: LocalizationLanguagePlan;
+  readonly busy: boolean;
+  readonly runRequest: RunReconciliationRequest;
+}) {
+  const [check, setCheck] = useState<ReconciliationCheck>({ phase: "idle" });
+  const [confirmed, setConfirmed] = useState(false);
+  const report = check.phase === "checked" ? check.report : null;
+  const token = report?.state === "ready" ? report.token : undefined;
+
+  function run(action: "check" | "apply") {
+    if (busy || (action === "apply" && (!confirmed || !token))) return;
+    void runRequest(async (signal) => {
+      // Discard the previous token and confirmation on every attempt, including unknown outcomes.
+      setConfirmed(false);
+      setCheck({ phase: action === "check" ? "checking" : "applying" });
+      const deadline = AbortSignal.any([signal, AbortSignal.timeout(30_000)]);
+      try {
+        const result = await (action === "apply" && token
+          ? reconcileAdminLanguageActivationStatus(language.languageId, token, deadline)
+          : checkAdminLanguageActivationReconciliation(language.languageId, deadline));
+        if (
+          !result ||
+          typeof result.locale !== "string" ||
+          !sameContentLocale(result.locale, language.locale) ||
+          !Object.hasOwn(activationReconciliationLabel, result.state) ||
+          typeof result.reason !== "string" ||
+          typeof result.checkedAt !== "string" ||
+          !Number.isFinite(Date.parse(result.checkedAt)) ||
+          (result.state === "ready" &&
+            (action !== "check" || typeof result.token !== "string" || !result.token))
+        ) {
+          throw new Error("Missing activation reconciliation evidence");
+        }
+        if (!signal.aborted) setCheck({ phase: "checked", report: result });
+      } catch {
+        if (!signal.aborted) setCheck({ phase: action === "check" ? "check_failed" : "apply_failed" });
+      }
+    });
+  }
+
+  return (
+    <>
+      <h4 className="hu-caption">Status-only activation reconciliation</h4>
+      <p className="hu-caption">
+        Check whether the existing activation record can be marked complete. This only updates
+        activation status; it doesn’t run translation or change UI catalogs.
+      </p>
+      {report ? (
+        <p className="hu-caption" role="status">
+          <strong>{activationReconciliationLabel[report.state]}.</strong>{" "}
+          <bdi>{report.reason}</bdi> · Checked <LocalTime value={report.checkedAt} />.
+          {report.state === "concurrent" ? " Run a fresh check before trying again." : null}
+        </p>
+      ) : check.phase === "check_failed" || check.phase === "apply_failed" ? (
+        <p className="hu-caption" role="alert">
+          {check.phase === "check_failed"
+            ? "Could not check whether activation can be reconciled."
+            : "Could not confirm the activation status update."}{" "}
+          Run a fresh check before trying again.
+        </p>
+      ) : check.phase === "applying" ? (
+        <p className="hu-caption" role="status">
+          Rechecking evidence before updating activation status…
+        </p>
+      ) : null}
+      {token ? (
+        <p className="hu-caption">
+          <label>
+            <input
+              type="checkbox"
+              checked={confirmed}
+              disabled={busy}
+              onChange={(event) => setConfirmed(event.target.checked)}
+            />{" "}
+            I confirm updating only the activation status for {language.englishName} (
+            <bdi>{language.locale}</bdi>).
+          </label>
+        </p>
+      ) : null}
+      <div className="localization-center__actions">
+        <button
+          type="button"
+          className="hu-button hu-button--secondary"
+          disabled={busy}
+          onClick={() => run("check")}
+        >
+          {check.phase === "checking"
+            ? "Checking activation status for reconciliation…"
+            : check.phase === "idle"
+              ? "Check activation status for reconciliation"
+              : "Recheck activation status for reconciliation"}
+        </button>
+        {token ? (
+          <button
+            type="button"
+            className="hu-button hu-button--secondary"
+            disabled={busy || !confirmed}
+            onClick={() => run("apply")}
+          >
+            Reconcile activation status
+          </button>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
 export function LocalizationContentDiagnostics({
   language,
   check,
@@ -165,6 +300,7 @@ export function LocalizationContentDiagnostics({
   busy,
   checking,
   onCheck,
+  runReconciliationRequest,
 }: {
   readonly language: LocalizationLanguagePlan;
   readonly check?: ContentCheck;
@@ -172,6 +308,7 @@ export function LocalizationContentDiagnostics({
   readonly busy: boolean;
   readonly checking: boolean;
   readonly onCheck: (action: ContentCheckAction) => void;
+  readonly runReconciliationRequest?: RunReconciliationRequest;
 }) {
   const { activation } = language;
   const page = check?.page;
@@ -194,6 +331,7 @@ export function LocalizationContentDiagnostics({
         ) : (
           ""
         )}
+        {" "}(at the last synchronization check).
       </p>
       <p className="hu-caption" role="status">
         Content Translation / Published Localized Presentation:{" "}
@@ -253,6 +391,14 @@ export function LocalizationContentDiagnostics({
             </button>
           ) : null}
         </div>
+      ) : null}
+      {runReconciliationRequest && activation.status !== "not_applicable" ? (
+        <ActivationStatusReconciliation
+          key={language.locale}
+          language={language}
+          busy={busy}
+          runRequest={runReconciliationRequest}
+        />
       ) : null}
     </>
   );

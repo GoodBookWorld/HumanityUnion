@@ -12,6 +12,7 @@
 
 import type { PublishedLocalizedPresentationRecord } from "@hu/types";
 
+import type { ClientSession } from "mongodb";
 import { isMongoConfigured } from "../../../../infrastructure/mongodb/mongo-config.js";
 import {
   findCurrentPublishedMemory,
@@ -195,15 +196,16 @@ export async function findCurrentPublishedPresentation(input: {
   readonly entityType: string;
   readonly entityId: string;
   readonly locale: string;
-}): Promise<PublishedLocalizedPresentationRecord | null> {
+}, session?: ClientSession): Promise<PublishedLocalizedPresentationRecord | null> {
   assertPublishedLocalizationHttpPersistenceSafe();
   if (findFailureForTests) {
     throw new Error("PUBLISHED_LOCALIZATION_FIND_FAILURE_FOR_TESTS");
   }
   if (getPublishedLocalizationPersistenceMode() === "mongo") {
     const { findCurrentPublishedMongo } = await import("./mongo.repository.js");
-    return findCurrentPublishedMongo(input);
+    return findCurrentPublishedMongo(input, session);
   }
+  if (session) throw new Error("Cannot read PLP publication in a Mongo snapshot from memory.");
   return findCurrentPublishedMemory(input);
 }
 

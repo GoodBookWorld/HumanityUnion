@@ -134,6 +134,7 @@ export type {
   PwaCivicReadinessStatus,
 } from "./language-localization-readiness.js";
 export type {
+  LocalizationActivationReconciliation,
   LocalizationContentOwner,
   LocalizationContentStatus,
   LocalizationContentStatusEntry,

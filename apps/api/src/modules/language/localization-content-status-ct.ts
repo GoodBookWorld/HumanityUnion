@@ -1,5 +1,11 @@
-import { CONTENT_TRANSLATION_WARM_REQUESTED, type ContentTranslationSourceKind, type LanguageCode } from "@hu/types";
-import type { Db, Document } from "mongodb";
+import {
+  CONTENT_TRANSLATION_WARM_REQUESTED,
+  LANGUAGE_ACTIVATION_CT_OWNED_KINDS,
+  normalizeLanguageRegistryLocaleKey,
+  type ContentTranslationSourceKind,
+  type LanguageCode,
+} from "@hu/types";
+import type { ClientSession, Db, Document } from "mongodb";
 
 import { CATALOGUE_EVENTS } from "../../infrastructure/events/catalogue-events.js";
 import { MONGO_COLLECTIONS as collections } from "../../infrastructure/mongodb/mongo-collections.js";
@@ -19,7 +25,10 @@ import {
   resolveLocaleFailureFromMetadata,
 } from "./content-translation-failure-metadata.js";
 import type { LoadedTranslatableSource } from "./content-translation.service.js";
-import { classifyContentTranslationForReconciliation } from "./content-translation-validity.js";
+import {
+  classifyContentTranslationForReconciliation,
+  type AttemptedCurrentInputFailure,
+} from "./content-translation-validity.js";
 import type {
   ContentStatusIdentity,
   ContentStatusLive,
@@ -423,3 +432,98 @@ async function inspect(locale: string, identity: ContentStatusIdentity): Promise
 }
 
 export const ctContentStatusReader: ContentStatusReader = { listSources, listObserved, inspect };
+
+const ACTIVATION_CT_KINDS = new Set<string>(LANGUAGE_ACTIVATION_CT_OWNED_KINDS);
+const ACTIVATION_PENDING_LIMIT = 128;
+const ACTIVE_PROJECTION = { _id: 0, eventId: 1, aggregateId: 1, envelope: 1 };
+const warmFilter = { eventName: OUTBOX_EVENT, aggregateType: OUTBOX_TYPE };
+
+/** Unlike the status UI, activation must block even on broad or corrupted pending rows. */
+export function projectActivationCtActiveAttempt(row: AttemptRow, locale: string) {
+  const payload = payloadFor(row);
+  const identity = attemptIdentity(payload?.sourceKind, payload?.sourceRecordId, row);
+  const scope = Array.isArray(payload?.targetLocales) &&
+      payload.targetLocales.every((value) => token(value))
+    ? [...new Set<string>(payload.targetLocales.map(normalizeLanguageRegistryLocaleKey))].sort()
+    : [];
+  if (identity && (!ACTIVATION_CT_KINDS.has(identity.kind) ||
+      (scope.length > 0 && !scope.includes(locale)))) return null;
+  return [
+    row.eventId ?? null,
+    row.aggregateId ?? null,
+    identity?.kind ?? null,
+    identity?.sourceId ?? null,
+    versionToken(payload?.sourceVersion),
+    scope,
+  ] as const;
+}
+
+export async function readActivationCtActiveAttempts(db: Db, locale: string, session?: ClientSession) {
+  // Pending remains pending through dispatch (including deferrals and live claims).
+  // Check recent claims separately so an unjoined or legacy claim cannot prove quiet.
+  const pending = await db.collection<AttemptRow>(collections.outbox).find({
+    eventName: OUTBOX_EVENT, status: "pending",
+  }, { session, projection: ACTIVE_PROJECTION, maxTimeMS: QUERY_TIMEOUT_MS })
+    .sort({ eventId: 1 }).limit(ACTIVATION_PENDING_LIMIT + 1).toArray();
+  type ActiveBasis = readonly [string | null, string | null, string | null, string | null, string | null, readonly string[]];
+  const active: (readonly ["pending" | "running", ActiveBasis])[] = pending.slice(0, ACTIVATION_PENDING_LIMIT).flatMap((row) => {
+    const observation = projectActivationCtActiveAttempt(row, locale);
+    return observation ? [["pending", observation] as const] : [];
+  });
+  if (active.length > 0 || pending.length > ACTIVATION_PENDING_LIMIT) {
+    return { active, truncated: pending.length > ACTIVATION_PENDING_LIMIT };
+  }
+  const claims = await db.collection<{ eventId: string }>(collections.processedEvents).find({
+    consumerId: CT_CONSUMER_ID,
+    status: "processing",
+    claimedAt: { $gt: new Date(Date.now() - CLAIM_STALE_MS).toISOString() },
+  }, { session, projection: { _id: 0, eventId: 1 }, maxTimeMS: QUERY_TIMEOUT_MS })
+    .sort({ eventId: 1 }).limit(ACTIVATION_PENDING_LIMIT + 1).toArray();
+  const pendingIds = new Set(pending.map(({ eventId }) => eventId));
+  const additionalClaims = claims.slice(0, ACTIVATION_PENDING_LIMIT)
+    .map(({ eventId }) => eventId).filter((id) => !pendingIds.has(id));
+  if (additionalClaims.length > 0) {
+    const rows = await db.collection<AttemptRow>(collections.outbox).find({
+      eventName: OUTBOX_EVENT, eventId: { $in: additionalClaims },
+    }, { session, projection: ACTIVE_PROJECTION, maxTimeMS: QUERY_TIMEOUT_MS })
+      .limit(additionalClaims.length).toArray();
+    const byId = new Map(rows.map((row) => [row.eventId, row]));
+    for (const id of additionalClaims) {
+      const row = byId.get(id);
+      if (!row) active.push(["running", [id ?? null, null, null, null, null, []]]);
+      else {
+        const observation = projectActivationCtActiveAttempt(row, locale);
+        if (observation) active.push(["running", observation]);
+      }
+    }
+  }
+  return {
+    active,
+    truncated: claims.length > ACTIVATION_PENDING_LIMIT,
+  };
+}
+
+/** Historical failures only matter for the exact terminology-input exception. */
+export async function readActivationCtInputFailure(
+  db: Db, identity: ContentStatusIdentity, version: string, locale: string, session?: ClientSession,
+): Promise<{ failure: AttemptedCurrentInputFailure | null; truncated: boolean }> {
+  const rows = await db.collection<AttemptRow>(collections.outbox).find({
+    ...warmFilter, status: "failed", aggregateId: `${identity.kind}::${identity.sourceId}`,
+  }, { session, projection: OUTBOX_PROJECTION, maxTimeMS: QUERY_TIMEOUT_MS })
+    .sort({ createdAt: -1, eventId: -1 }).limit(IDENTITY_ATTEMPT_LIMIT + 1).toArray();
+  for (const row of rows.slice(0, IDENTITY_ATTEMPT_LIMIT)) {
+    const evidence = attemptEvidence(row, locale);
+    if (!evidence?.identity || !evidence.metadata || evidence.version !== version) continue;
+    const metadata = evidence.metadata;
+    const failure = resolveLocaleFailureFromMetadata(metadata, locale);
+    if (!failure.attributed) continue;
+    return { failure: {
+      failureReasonCode: failure.failureReasonCode,
+      sourceVersion: metadata.sourceVersion,
+      localizationInputVersion: metadata.localizationInputVersion ?? null,
+      targetLocale: locale,
+      localeFailures: metadata.localeFailures,
+    }, truncated: false };
+  }
+  return { failure: null, truncated: rows.length > IDENTITY_ATTEMPT_LIMIT };
+}

@@ -9,6 +9,7 @@
  */
 
 import type { PublicPresentationNode, TrustedMediaResource } from "@hu/types";
+import type { ClientSession } from "mongodb";
 
 import { TRUSTED_MEDIA_RESOURCES } from "../../../civic-media-center/content/trusted-media.js";
 import { toTrustedMediaResource } from "../../../media-resources/media-resource.projections.js";
@@ -109,6 +110,7 @@ export function trustedExplanationCanonicalVersion(
 
 export async function resolveTrustedMediaEditorialCanonical(
   entityId: string,
+  session?: ClientSession,
 ): Promise<TrustedMediaEditorialCanonical> {
   const id = entityId.trim();
   if (!id) {
@@ -118,7 +120,7 @@ export async function resolveTrustedMediaEditorialCanonical(
   const row = await getMediaResourceByIdentity({
     resourceType: "TRUSTED_MEDIA",
     id,
-  });
+  }, session);
   if (row) {
     const projected = toTrustedMediaResource(row);
     if (projected) {

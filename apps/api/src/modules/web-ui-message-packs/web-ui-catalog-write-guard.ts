@@ -26,7 +26,13 @@ export function getWebUiCatalogWriteMode(): Mode {
 }
 
 type Owner = { localeKey: string; jobId: string; generation: number; nonce: string };
-type Guard = { _id: string; epoch: number; owner: Omit<Owner, "localeKey"> | null; updatedAt: string };
+type Guard = {
+  _id: string;
+  epoch: number;
+  owner: Omit<Owner, "localeKey"> | null;
+  updatedAt: string;
+  statusFenceRevision?: number;
+};
 
 const ownership = new AsyncLocalStorage<Owner>();
 const publicationEpoch = new AsyncLocalStorage<number>();
@@ -224,6 +230,7 @@ export async function runWithWebUiActivationCatalogOwner<T>(
 export async function withWebUiCatalogWriteAuthority<T>(
   locale: string,
   work: (session?: ClientSession) => Promise<T>,
+  options?: { readonly statusOnly?: true },
 ): Promise<T> {
   const mode = getWebUiCatalogWriteMode();
   if (mode === "legacy") return work();
@@ -238,7 +245,18 @@ export async function withWebUiCatalogWriteAuthority<T>(
       conflict("A WEB_UI activation owns this catalog or its claim is no longer current.");
     }
     if (expected !== undefined && expected !== epoch) conflict("WEB_UI catalog ownership changed. Check synchronization status again.");
-    await advanceGuard(localeKey, guard, guard?.owner ?? null, session);
+    if (options?.statusOnly && guard && !owner) {
+      // Touch the same document for serialization without invalidating unrelated
+      // WEB_UI publication receipts at this epoch.
+      const touched = await guards().updateOne(
+        { _id: localeKey, epoch, owner: null },
+        { $inc: { statusFenceRevision: 1 } },
+        { session },
+      );
+      if (touched.matchedCount !== 1) conflict("WEB_UI catalog ownership changed. Check again.");
+    } else {
+      await advanceGuard(localeKey, guard, guard?.owner ?? null, session);
+    }
     if (owner) {
       const latest = await jobs().findOne({ localeKey }, { session, sort: { generation: -1, updatedAt: -1 } });
       if (latest?.jobId !== owner.jobId || latest.generation !== owner.generation ||
@@ -246,6 +264,27 @@ export async function withWebUiCatalogWriteAuthority<T>(
     } else if (!(await observeLegacyUiOwnership(locale, session))) {
       conflict("WEB_UI activation ownership is unresolved. Check synchronization status again.");
     }
+    return work(session);
+  }, durableTransaction);
+}
+
+/**
+ * Serialize generation creation against a status-only completion and against
+ * UI ownership. A new generation can be needed before a catalog exists, so it
+ * does not require the catalog to be ready and cannot write it.
+ */
+export async function withWebUiActivationGenerationFence<T>(
+  locale: string,
+  work: (session?: ClientSession) => Promise<T>,
+): Promise<T> {
+  const mode = getWebUiCatalogWriteMode();
+  if (mode === "legacy") return work();
+  if (mode !== "guarded") conflict("WEB_UI activation is paused.");
+  const localeKey = keyFor(locale);
+  return runMongoTransaction(async session => {
+    const guard = await guards().findOne({ _id: localeKey }, { session });
+    if (guard?.owner) conflict("A WEB_UI activation already owns this catalog.");
+    await advanceGuard(localeKey, guard, null, session);
     return work(session);
   }, durableTransaction);
 }

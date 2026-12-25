@@ -2,6 +2,20 @@ import type { LanguageActivationJobStatus } from "./language-activation-job.js";
 
 export type LocalizationContentOwner = "ct" | "plp";
 
+export interface LocalizationActivationReconciliation {
+  readonly locale: string;
+  readonly state:
+    | "ready"
+    | "completed"
+    | "gap"
+    | "active"
+    | "insufficient"
+    | "concurrent";
+  readonly reason: string;
+  readonly checkedAt: string;
+  readonly token?: string;
+}
+
 export interface LocalizationContentStatusOwner {
   readonly owner: LocalizationContentOwner;
   /** Complete only when the full source scope was measured on this check. */

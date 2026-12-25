@@ -23,6 +23,7 @@ import {
   fingerprintMediaPlpCanonicalVersion,
 } from "./canonical-trees.js";
 import { resolveTrustedMediaEditorialCanonical } from "./trusted-editorial-source.js";
+import type { ClientSession } from "mongodb";
 
 export type MediaPlpLiveCanonicalSource = {
   readonly SOURCE_FOUND: boolean;
@@ -67,8 +68,8 @@ function resolvePrinciple(entityId: string): MediaPlpLiveCanonicalSource {
   );
 }
 
-async function resolveTrusted(entityId: string): Promise<MediaPlpLiveCanonicalSource> {
-  const editorial = await resolveTrustedMediaEditorialCanonical(entityId);
+async function resolveTrusted(entityId: string, session?: ClientSession): Promise<MediaPlpLiveCanonicalSource> {
+  const editorial = await resolveTrustedMediaEditorialCanonical(entityId, session);
   if (!editorial.sourceFound) {
     return empty();
   }
@@ -172,12 +173,12 @@ async function resolvePublicNews(entityId: string): Promise<MediaPlpLiveCanonica
 export async function loadMediaPlpLiveCanonicalSource(input: {
   readonly entityType: MediaPlpEntityType;
   readonly entityId: string;
-}): Promise<MediaPlpLiveCanonicalSource> {
+}, session?: ClientSession): Promise<MediaPlpLiveCanonicalSource> {
   switch (input.entityType) {
     case MEDIA_PLP_ENTITY_TYPE.CIVIC_MEDIA_PRINCIPLE:
       return resolvePrinciple(input.entityId);
     case MEDIA_PLP_ENTITY_TYPE.CIVIC_MEDIA_TRUSTED:
-      return resolveTrusted(input.entityId);
+      return resolveTrusted(input.entityId, session);
     case MEDIA_PLP_ENTITY_TYPE.CIVIC_MEDIA_EDITORIAL:
       return resolveEditorial(input.entityId);
     case MEDIA_PLP_ENTITY_TYPE.CIVIC_MEDIA_FACT_CHECK:

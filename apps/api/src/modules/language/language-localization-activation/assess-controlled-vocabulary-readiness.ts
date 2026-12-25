@@ -108,20 +108,27 @@ function webUiLabelFromPack(conceptId: string, messages: WebUiMessageTree): stri
 export async function assessControlledVocabularyReadinessForLocale(input: {
   readonly locale: string;
   readonly listConcepts?: typeof listTerminologyConcepts;
+  /** Caller supplied canonical locale and persisted inputs, without lazy seeding. */
+  readonly persistedEvidence?: {
+    readonly concepts: readonly TerminologyConcept[];
+    readonly messages: WebUiMessageTree;
+  };
 }): Promise<LanguageControlledVocabularyReadinessSlice> {
   const listConcepts = input.listConcepts ?? listTerminologyConcepts;
   /** Gate A — glossary map keys are Registry CANONICAL LOCALE. */
-  const locale =
-    (await resolveCanonicalRegistryLocale(input.locale)) ?? input.locale.trim();
-  let concepts: readonly TerminologyConcept[] = [];
-  try {
-    concepts = await listConcepts();
-  } catch {
-    concepts = [];
+  const locale = input.persistedEvidence ? input.locale
+    : (await resolveCanonicalRegistryLocale(input.locale)) ?? input.locale.trim();
+  let concepts = input.persistedEvidence?.concepts;
+  if (!concepts) {
+    try {
+      concepts = await listConcepts();
+    } catch {
+      concepts = [];
+    }
   }
 
-  const effective = await resolveEffectiveWebUiMessagePack(locale);
-  const messages = effective?.messages ?? null;
+  const messages = input.persistedEvidence?.messages ??
+    (await resolveEffectiveWebUiMessagePack(locale))?.messages ?? null;
 
   let withTerm = 0;
   let withWebUiOnly = 0;

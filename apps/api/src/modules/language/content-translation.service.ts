@@ -3,7 +3,10 @@ import { randomUUID } from "node:crypto";
 import type {
   ContentTranslationIntent,
   ContentTranslationSourceKind,
+  Initiative,
+  InitiativeComment,
   LanguageCode,
+  Petition,
   ResolvedTranslatedDisplay,
   TranslatedContentRecord,
   TranslationDisplayPreference,
@@ -163,56 +166,14 @@ export async function loadTranslatableSource(input: {
 }): Promise<LoadedTranslatableSource | null> {
   if (input.sourceKind === "initiative") {
     const initiative = getInitiativeById(input.sourceRecordId);
-    if (!initiative) {
-      return null;
-    }
-    const fields = {
-      title: initiative.title,
-      description: initiative.description,
-    };
-    return {
-      sourceKind: "initiative",
-      sourceRecordId: initiative.initiativeId,
-      sourceVersion: buildContentTranslationSourceVersion({
-        fields,
-        versionStamp: initiative.updatedAt,
-      }),
-      sourceLanguage: normalizeLanguageCode(
-        initiative.metadata?.language,
-        DEFAULT_PLATFORM_LANGUAGE,
-      ),
-      fields,
-      authorParticipantId: initiative.stewardId,
-      isPublished: canExposePublicInitiativeProjection(initiative),
-    };
+    return initiative ? buildInitiativeTranslatableSource(initiative) : null;
   }
 
   if (input.sourceKind === "collaborative_analysis") {
     const analysis = getAnalysisById(input.sourceRecordId);
-    if (!analysis) {
-      return null;
-    }
-    const fields = {
-      title: analysis.title,
-      summary: analysis.summary,
-      supportingEvidence: analysis.supportingEvidence,
-      risks: analysis.risks,
-      openQuestions: analysis.openQuestions ?? "",
-      suggestedImprovements: analysis.suggestedImprovements,
-      references: analysis.references,
-    };
-    return {
-      sourceKind: "collaborative_analysis",
-      sourceRecordId: analysis.analysisId,
-      sourceVersion: buildContentTranslationSourceVersion({
-        fields,
-        versionStamp: analysis.updatedAt,
-      }),
-      sourceLanguage: DEFAULT_PLATFORM_LANGUAGE,
-      fields,
-      authorParticipantId: analysis.authorId,
-      isPublished: analysis.status === "published" && isPublicInitiativeId(analysis.initiativeId),
-    };
+    return analysis
+      ? buildAnalysisTranslatableSource(analysis, isPublicInitiativeId(analysis.initiativeId))
+      : null;
   }
 
   if (input.sourceKind === "petition") {
@@ -222,28 +183,7 @@ export async function loadTranslatableSource(input: {
     if (!petition || !isPetitionPubliclyReadable(petition)) {
       return null;
     }
-    const fields = {
-      title: petition.subject.title,
-      summary: petition.subject.summary,
-      requestStatement: petition.subject.requestStatement ?? "",
-      expectedOutcome: petition.subject.expectedOutcome ?? "",
-      supportingContext: petition.subject.supportingContext ?? "",
-      keyArguments: (petition.subject.keyArguments ?? []).join("\n"),
-    };
-    return {
-      sourceKind: "petition",
-      sourceRecordId: petition.petitionId,
-      // Published Petition text is immutable; status transitions only touch
-      // updatedAt, so the version follows the translatable fields alone.
-      sourceVersion: buildContentTranslationSourceVersion({
-        fields,
-        versionStamp: PETITION_SOURCE_VERSION_STAMP,
-      }),
-      sourceLanguage: DEFAULT_PLATFORM_LANGUAGE,
-      fields,
-      authorParticipantId: null,
-      isPublished: true,
-    };
+    return buildPublishedPetitionTranslatableSource(petition);
   }
 
   if (input.sourceKind === "blog_post") {
@@ -264,19 +204,7 @@ export async function loadTranslatableSource(input: {
     if (!comment || comment.status !== "approved" || comment.deletedAt) {
       return null;
     }
-    const fields = { body: comment.body };
-    return {
-      sourceKind: "discussion_comment",
-      sourceRecordId: comment.commentId,
-      sourceVersion: buildContentTranslationSourceVersion({
-        fields,
-        versionStamp: comment.updatedAt,
-      }),
-      sourceLanguage: DEFAULT_PLATFORM_LANGUAGE,
-      fields,
-      authorParticipantId: comment.authorUserId,
-      isPublished: isPublicInitiativeId(comment.initiativeId),
-    };
+    return buildCommentTranslatableSource(comment, isPublicInitiativeId(comment.initiativeId));
   }
 
   if (input.sourceKind === "improvement_proposal") {
@@ -314,6 +242,84 @@ export async function loadTranslatableSource(input: {
   }
 
   return null;
+}
+
+// Shared by the runtime adapters and bounded status reads of the durable records.
+export function buildInitiativeTranslatableSource(initiative: Initiative): LoadedTranslatableSource {
+  const fields = { title: initiative.title, description: initiative.description };
+  return {
+    sourceKind: "initiative",
+    sourceRecordId: initiative.initiativeId,
+    sourceVersion: buildContentTranslationSourceVersion({ fields, versionStamp: initiative.updatedAt }),
+    sourceLanguage: normalizeLanguageCode(initiative.metadata?.language, DEFAULT_PLATFORM_LANGUAGE),
+    fields,
+    authorParticipantId: initiative.stewardId,
+    isPublished: canExposePublicInitiativeProjection(initiative),
+  };
+}
+
+export function buildAnalysisTranslatableSource(
+  analysis: NonNullable<ReturnType<typeof getAnalysisById>>,
+  publicParent: boolean,
+): LoadedTranslatableSource {
+  const fields = {
+    title: analysis.title,
+    summary: analysis.summary,
+    supportingEvidence: analysis.supportingEvidence,
+    risks: analysis.risks,
+    openQuestions: analysis.openQuestions ?? "",
+    suggestedImprovements: analysis.suggestedImprovements,
+    references: analysis.references,
+  };
+  return {
+    sourceKind: "collaborative_analysis",
+    sourceRecordId: analysis.analysisId,
+    sourceVersion: buildContentTranslationSourceVersion({ fields, versionStamp: analysis.updatedAt }),
+    sourceLanguage: DEFAULT_PLATFORM_LANGUAGE,
+    fields,
+    authorParticipantId: analysis.authorId,
+    isPublished: analysis.status === "published" && publicParent,
+  };
+}
+
+export function buildPublishedPetitionTranslatableSource(
+  petition: Pick<Petition, "petitionId" | "subject">,
+): LoadedTranslatableSource {
+  const fields = {
+    title: petition.subject.title,
+    summary: petition.subject.summary,
+    requestStatement: petition.subject.requestStatement ?? "",
+    expectedOutcome: petition.subject.expectedOutcome ?? "",
+    supportingContext: petition.subject.supportingContext ?? "",
+    keyArguments: (petition.subject.keyArguments ?? []).join("\n"),
+  };
+  return {
+    sourceKind: "petition",
+    sourceRecordId: petition.petitionId,
+    // Published text is immutable; status transitions only touch updatedAt.
+    sourceVersion: buildContentTranslationSourceVersion({ fields, versionStamp: PETITION_SOURCE_VERSION_STAMP }),
+    sourceLanguage: DEFAULT_PLATFORM_LANGUAGE,
+    fields,
+    authorParticipantId: null,
+    isPublished: true,
+  };
+}
+
+export function buildCommentTranslatableSource(
+  comment: Pick<InitiativeComment, "commentId" | "body" | "updatedAt" | "authorUserId" | "status"> &
+    { readonly deletedAt?: string | null },
+  publicParent: boolean,
+): LoadedTranslatableSource {
+  const fields = { body: comment.body };
+  return {
+    sourceKind: "discussion_comment",
+    sourceRecordId: comment.commentId,
+    sourceVersion: buildContentTranslationSourceVersion({ fields, versionStamp: comment.updatedAt }),
+    sourceLanguage: DEFAULT_PLATFORM_LANGUAGE,
+    fields,
+    authorParticipantId: comment.authorUserId,
+    isPublished: publicParent && comment.status === "approved" && !comment.deletedAt,
+  };
 }
 
 function parseStructuredTranslation(text: string): Record<string, string> {

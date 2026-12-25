@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type {
+  LocalizationActivationReconciliation,
   LocalizationContentStatus,
   LocalizationGeminiPreparation,
   LocalizationLanguagePlan,
@@ -147,7 +148,9 @@ async function mockApi(
   steps: readonly {
     call: ApiCall;
     response: LocalizationSynchronizationPlan | LocalizationPreparedPublicationResult |
+      LocalizationActivationReconciliation |
       LocalizationContentStatus | Record<string, unknown> | null;
+    status?: number;
     wait?: Promise<void>;
   }[],
 ) {
@@ -175,7 +178,7 @@ async function mockApi(
       url.pathname !== path &&
       !url.pathname.startsWith(`${path}/`) &&
       url.pathname !== pricingPath &&
-      !/^\/api\/v1\/admin\/languages\/[^/]+\/content-localization-status$/.test(url.pathname)
+      !/^\/api\/v1\/admin\/languages\/[^/]+\/(?:content-localization-status|activation-status-reconciliation)$/.test(url.pathname)
     ) {
       return reply(null, 404);
     }
@@ -186,7 +189,7 @@ async function mockApi(
     calls.push(call);
     if (!step || !isDeepStrictEqual(call, step.call)) return reply(null, 409);
     await step.wait;
-    return step.response == null ? reply(null, 503) : reply(step.response);
+    return reply(step.response, step.status ?? (step.response == null ? 503 : 200));
   });
   return calls;
 }
@@ -265,7 +268,7 @@ test("checks civic coverage only on demand, pages locally, and keeps stale evide
   await detailToggle(arabic, /^CT\/PLP evidence and exact recovery details$/).click();
   await expect(arabic.locator("bdi code", { hasText: /^مبادرة-1$/ })).toBeVisible();
   await expect(arabic.locator("bdi code", { hasText: /^version\/01$/ })).toBeVisible();
-  await expect(arabic.getByRole("button")).toHaveCount(2);
+  await expect(arabic.getByRole("button", { name: "Reconcile activation status", exact: true })).toHaveCount(0);
 
   const refreshOverview = center.getByRole("button", { name: "Check synchronization status", exact: true });
   await refreshOverview.click();
@@ -293,6 +296,129 @@ test("checks civic coverage only on demand, pages locally, and keeps stale evide
   await page.clock.fastForward(3 * 60_000);
   await expect(arabicToggle).toContainText("Stale — last checked page 1");
   await expect(next).toHaveCount(0);
+  expect(calls).toEqual(steps.map(({ call }) => call));
+});
+
+const reconciliationPath = "/api/v1/admin/languages/lang-ar/activation-status-reconciliation";
+const checkReconciliation: ApiCall = { method: "GET", path: reconciliationPath };
+const applyReconciliation = (token: string): ApiCall => ({
+  method: "POST",
+  path: reconciliationPath,
+  body: { token },
+});
+const ready: LocalizationActivationReconciliation = {
+  locale: "ar",
+  state: "ready",
+  reason: "Exact CT and PLP evidence supports completion.",
+  checkedAt: date,
+  token: "opaque-preflight",
+};
+
+async function openReconciliationLocale(center: Locator) {
+  await detailToggle(center, /^Language details and diagnostics$/).click();
+  const arabicToggle = detailToggle(center, /^Arabic/);
+  await arabicToggle.click();
+  return arabicToggle.locator("..");
+}
+
+test("reconciles one activation status only after a fresh check and explicit confirmation", async ({ page }) => {
+  const report = plan(language("ar", "Arabic"), language("fr", "French", { planToken: "ui-only" }));
+  const heldCheck = holdResponse();
+  const steps = [
+    { call: checkPlan, response: report },
+    { call: checkReconciliation, response: ready, wait: heldCheck.wait },
+    {
+      call: applyReconciliation("opaque-preflight"),
+      response: { locale: "ar", state: "completed", reason: "Activation status recorded as complete.", checkedAt: date } as const,
+    },
+  ];
+  const calls = await mockApi(page, steps);
+  const posts: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (request.method() === "POST" && url.pathname.startsWith("/api/v1/admin/languages/")) {
+      posts.push(url.pathname);
+    }
+  });
+  const center = await openCenter(page);
+  await expect(center.getByRole("button", { name: "Check activation status for reconciliation", exact: true })).toHaveCount(0);
+  const arabic = await openReconciliationLocale(center);
+  const check = arabic.getByRole("button", { name: "Check activation status for reconciliation", exact: true });
+  const apply = arabic.getByRole("button", { name: "Reconcile activation status", exact: true });
+  const sync = center.getByRole("button", { name: "Synchronize all languages", exact: true });
+  await expect(sync).toBeEnabled();
+  expect(calls).toEqual([checkPlan]);
+  await expect(apply).toHaveCount(0);
+  try {
+    await check.evaluate((button: HTMLButtonElement) => {
+      button.click();
+      button.click();
+    });
+    await expect(arabic.getByRole("button", { name: "Checking activation status for reconciliation…" })).toBeDisabled();
+    await expect.poll(() => [...calls]).toEqual([checkPlan, checkReconciliation]);
+    await expect(apply).toHaveCount(0);
+  } finally {
+    heldCheck.release();
+  }
+  await expect(arabic.getByText(ready.reason, { exact: true })).toBeVisible();
+  await expect(apply).toBeDisabled();
+  const consent = arabic.getByRole("checkbox", { name: /updating only the activation status for Arabic/ });
+  await consent.check();
+  expect(posts).toEqual([]);
+  await apply.evaluate((button: HTMLButtonElement) => {
+    button.click();
+    button.click();
+  });
+  await expect(arabic.getByText("Activation status recorded as complete.", { exact: true })).toBeVisible();
+  await expect(apply).toHaveCount(0);
+  await expect(consent).toHaveCount(0);
+  await expect(arabic).not.toContainText("opaque-preflight");
+  await expect(arabic.getByRole("button", { name: "Check civic content coverage", exact: true })).toBeEnabled();
+  const frenchToggle = detailToggle(center, /^French/);
+  await frenchToggle.click();
+  const french = frenchToggle.locator("..");
+  await expect(french.getByRole("button", { name: "Check activation status for reconciliation", exact: true })).toBeVisible();
+  await expect(french.getByRole("button", { name: "Reconcile activation status", exact: true })).toHaveCount(0);
+  await expect(french).not.toContainText("Activation status recorded as complete.");
+  await expect(sync).toBeEnabled();
+  expect(calls).toEqual(steps.map(({ call }) => call));
+  expect(posts).toEqual([reconciliationPath]);
+});
+
+test("clears stale or concurrent activation results and requires a fresh check and confirmation", async ({ page }) => {
+  const report = plan(language("ar", "Arabic"));
+  const gap = { locale: "ar", state: "gap", reason: "A current source is missing coverage.", checkedAt: date } as const;
+  const concurrent = { locale: "ar", state: "concurrent", reason: "Evidence changed during reconciliation.", checkedAt: date } as const;
+  const steps = [
+    { call: checkPlan, response: report },
+    { call: checkReconciliation, response: ready },
+    { call: applyReconciliation("opaque-preflight"), response: concurrent },
+    { call: checkReconciliation, response: { ...ready, token: "second-token" } },
+    { call: applyReconciliation("second-token"), response: null, status: 409 },
+    { call: checkReconciliation, response: gap },
+  ];
+  const calls = await mockApi(page, steps);
+  const arabic = await openReconciliationLocale(await openCenter(page));
+  const recheck = arabic.getByRole("button", { name: "Recheck activation status for reconciliation", exact: true });
+  const apply = arabic.getByRole("button", { name: "Reconcile activation status", exact: true });
+  const consent = arabic.getByRole("checkbox", { name: /updating only the activation status for Arabic/ });
+  await arabic.getByRole("button", { name: "Check activation status for reconciliation", exact: true }).click();
+  await consent.check();
+  await apply.click();
+  await expect(arabic.getByText(concurrent.reason, { exact: true })).toBeVisible();
+  await expect(apply).toHaveCount(0);
+  await recheck.click();
+  await expect(arabic.getByText(concurrent.reason, { exact: true })).toHaveCount(0);
+  await expect(consent).not.toBeChecked();
+  await expect(apply).toBeDisabled();
+  await consent.check();
+  await apply.click();
+  await expect(arabic.getByRole("alert")).toContainText("Run a fresh check before trying again.");
+  await expect(apply).toHaveCount(0);
+  await recheck.click();
+  await expect(arabic.getByText(gap.reason, { exact: true })).toBeVisible();
+  await expect(arabic.getByRole("alert")).toHaveCount(0);
+  await expect(apply).toHaveCount(0);
   expect(calls).toEqual(steps.map(({ call }) => call));
 });
 

@@ -19,6 +19,17 @@ import { TRUSTED_MEDIA_CATEGORIES } from "./content/trusted-media-categories.js"
 
 const UPDATED_AT = "2026-06-27T00:00:00.000Z";
 
+/** Static editorial content, independent of lazy media-resource seeding. */
+export function getCivicMediaEditorialContent() {
+  return {
+    overview: CIVIC_MEDIA_OVERVIEW,
+    initiativeFlow: CIVIC_MEDIA_INITIATIVE_FLOW,
+    selectionPrinciples: [...CIVIC_MEDIA_SELECTION_PRINCIPLES],
+    faq: [...CIVIC_MEDIA_FAQ],
+    updatedAt: UPDATED_AT,
+  };
+}
+
 export async function getCivicMediaCenter(): Promise<CivicMediaCenterPublic> {
   const [trustedMedia, factChecking, propagandaAnalysis] = await Promise.all([
     listPublicWorldTrustedMedia(),
@@ -27,15 +38,11 @@ export async function getCivicMediaCenter(): Promise<CivicMediaCenterPublic> {
   ]);
 
   return {
-    overview: CIVIC_MEDIA_OVERVIEW,
+    ...getCivicMediaEditorialContent(),
     trustedMediaCategories: [...TRUSTED_MEDIA_CATEGORIES],
     trustedMedia,
     factChecking,
     propagandaAnalysis,
-    initiativeFlow: CIVIC_MEDIA_INITIATIVE_FLOW,
-    selectionPrinciples: [...CIVIC_MEDIA_SELECTION_PRINCIPLES],
-    faq: [...CIVIC_MEDIA_FAQ],
-    updatedAt: UPDATED_AT,
   };
 }
 

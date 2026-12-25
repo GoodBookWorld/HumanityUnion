@@ -44,6 +44,7 @@ import {
 } from "../admin-content-translation-recovery.js";
 import { planLocalizationSynchronization } from "../localization-synchronization-plan.service.js";
 import { readAdminLocalizationContentStatus } from "../localization-content-status.service.js";
+import { activationStatusReconciliation } from "../language-localization-activation/activation-status-reconciliation.js";
 import {
   WebUiMessagePackRevisionConflictError,
   WebUiMessagePackValidationError,
@@ -384,6 +385,49 @@ adminLanguagesRouter.get(
     } catch (error) {
       if (resolveErrorStatus(error) >= 500) {
         res.status(503).json(createFailureResponse("Could not check content localization status."));
+      } else {
+        handleError(res, error);
+      }
+    }
+  },
+);
+
+const activationStatusReconciliationPath = "/:languageId/activation-status-reconciliation";
+
+adminLanguagesRouter.get(
+  activationStatusReconciliationPath,
+  requireJwtAuthenticationMiddleware,
+  async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    try {
+      const { languageId } = req.params as { languageId: string };
+      res.json(createSuccessResponse(await activationStatusReconciliation.preview({
+        actorUserId: req.auth!.id, languageId,
+      })));
+    } catch (error) {
+      if (resolveErrorStatus(error) >= 500) {
+        res.status(503).json(createFailureResponse("Could not check activation status reconciliation."));
+      } else {
+        handleError(res, error);
+      }
+    }
+  },
+);
+
+adminLanguagesRouter.post(
+  activationStatusReconciliationPath,
+  requireJwtAuthenticationMiddleware,
+  async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    try {
+      const { languageId } = req.params as { languageId: string };
+      res.json(createSuccessResponse(await activationStatusReconciliation.apply({
+        actorUserId: req.auth!.id, languageId,
+        token: (req.body as { token?: unknown } | undefined)?.token,
+      })));
+    } catch (error) {
+      if (resolveErrorStatus(error) >= 500) {
+        res.status(503).json(createFailureResponse("Could not confirm activation status reconciliation."));
       } else {
         handleError(res, error);
       }

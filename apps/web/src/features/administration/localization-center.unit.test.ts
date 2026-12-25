@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import type {
+  LocalizationActivationReconciliation,
   LocalizationContentStatus,
   LocalizationGeminiPreparation,
   LocalizationLanguagePlan,
@@ -15,9 +16,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import {
   approveAdminLocalizationReviewBatch,
+  checkAdminLanguageActivationReconciliation,
   fetchAdminLanguageContentLocalizationStatus,
   prepareAdminLocalizationWithGemini,
   publishAdminPreparedLocalization,
+  reconcileAdminLanguageActivationStatus,
 } from "./admin-languages-api";
 import {
   LocalizationCenter,
@@ -640,6 +643,44 @@ it("gets only the requested civic content page and encodes the language, cursor,
   await fetchAdminLanguageContentLocalizationStatus("language/ar", { cursor: "key/ar +=&" });
   await fetchAdminLanguageContentLocalizationStatus("language/ar", { refresh: true });
   assert.deepEqual(requests, [path, `${path}?cursor=key%2Far+%2B%3D%26`, `${path}?refresh=1`]);
+});
+
+it("preflights activation without a body and posts only the token to the same locale endpoint", async (t) => {
+  const ready: LocalizationActivationReconciliation = {
+    locale: "ar",
+    state: "ready",
+    reason: "Current coverage is sufficient.",
+    checkedAt: "2026-03-01T10:35:00Z",
+    token: "opaque/=token",
+  };
+  const completed: LocalizationActivationReconciliation = {
+    locale: "ar",
+    state: "completed",
+    reason: "Recorded as complete.",
+    checkedAt: "2026-03-01T10:36:00Z",
+  };
+  const path = "/api/v1/admin/languages/language%2Far/activation-status-reconciliation";
+  const signal = new AbortController().signal;
+  const fetch = t.mock.method(globalThis, "fetch", async (input: string, init?: RequestInit) => {
+    const url = new URL(input);
+    assert.equal(url.pathname + url.search, path);
+    assert.equal(init?.cache, "no-store");
+    assert.equal(init?.signal, signal);
+    if (init?.method === "GET") {
+      assert.equal(init.body, undefined);
+      return Response.json({ success: true, data: ready });
+    }
+    assert.equal(init?.method, "POST");
+    assert.equal(new Headers(init?.headers).get("Content-Type"), "application/json");
+    assert.deepEqual(JSON.parse(String(init?.body)), { token: ready.token });
+    return Response.json({ success: true, data: completed });
+  });
+  assert.deepEqual(await checkAdminLanguageActivationReconciliation("language/ar", signal), ready);
+  assert.deepEqual(
+    await reconcileAdminLanguageActivationStatus("language/ar", "opaque/=token", signal),
+    completed,
+  );
+  assert.equal(fetch.mock.callCount(), 2);
 });
 
 it("posts only the token to the selected language and returns the publication result", async (t) => {

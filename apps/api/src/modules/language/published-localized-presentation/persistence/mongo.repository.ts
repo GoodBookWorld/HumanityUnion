@@ -12,6 +12,7 @@
 
 import type { PublishedLocalizedPresentationRecord } from "@hu/types";
 
+import type { ClientSession } from "mongodb";
 import { MONGO_COLLECTIONS } from "../../../../infrastructure/mongodb/mongo-collections.js";
 import { isMongoConfigured } from "../../../../infrastructure/mongodb/mongo-config.js";
 import { connectMongoClient } from "../../../../infrastructure/mongodb/mongo-connection.js";
@@ -145,7 +146,7 @@ export async function findCurrentPublishedMongo(input: {
   readonly entityType: string;
   readonly entityId: string;
   readonly locale: string;
-}): Promise<PublishedLocalizedPresentationRecord | null> {
+}, session?: ClientSession): Promise<PublishedLocalizedPresentationRecord | null> {
   await ensureMongoReady();
   const collection = getMongoCollection<CurrentDocument>(
     MONGO_COLLECTIONS.publishedLocalizedPresentationsCurrent,
@@ -159,6 +160,7 @@ export async function findCurrentPublishedMongo(input: {
     },
     {
       projection: { _id: 0 },
+      ...(session && { session, maxTimeMS: 1500 }),
     },
   );
   if (!doc) {
