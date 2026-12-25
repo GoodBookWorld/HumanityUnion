@@ -1,11 +1,10 @@
 /**
  * Pack 22E.3 — evaluate platform health → Admin operational inbox (no outbox recursion).
+ * AUTO-07B.2A — reuse condition recovery so resolved episodes leave the inbox.
  *
  * Trigger: Admin Diagnostics refresh calls evaluateAdminOperationalAlerts (idempotent).
  * Does NOT run on public /health probes or every Admin page load.
  */
-import { randomUUID } from "node:crypto";
-
 import type {
   AdminNotificationSeverity,
   AdminOpsDedupeKey,
@@ -20,16 +19,19 @@ import {
 import { getOutboxHealthStatus } from "../../../infrastructure/outbox/outbox.dispatcher.js";
 import type { OutboxHealthStatus } from "../../../infrastructure/outbox/outbox.types.js";
 import { getEmailProviderHealth } from "../../email/email.service.js";
+import type { AdminNotificationProjectionDeps } from "../admin-notification.service.js";
+import type {
+  AdminConditionDetection,
+  DetectedAdminCondition,
+  EvaluateAdminConditionsResult,
+} from "../conditions/admin-condition.types.js";
 import {
-  ADMIN_NOTIFICATION_RETENTION_DAYS,
-  projectAdminNotificationForAdmins,
-  updateAdminNotificationsBySourceEventId,
-  type AdminNotificationProjectionDeps,
-} from "../admin-notification.service.js";
-import {
-  resolveAdminOperationalIncidentStore,
-} from "./admin-operational-incident.store.js";
-import type { AdminOperationalIncident } from "./admin-operational-incident.types.js";
+  evaluateAdminConditionIncidents,
+  type EvaluateAdminConditionIncidentsDeps,
+} from "../conditions/evaluate-admin-condition-incidents.js";
+import { resolveAdminOperationalIncidentStore } from "./admin-operational-incident.store.js";
+
+export type OperationalEvidenceState = "confirmed" | "unavailable";
 
 export interface OperationalHealthSnapshot {
   apiReady: boolean;
@@ -40,6 +42,13 @@ export interface OperationalHealthSnapshot {
   outboxDegradesApi: boolean;
   outboxSeverity: OutboxOperationalSeverity;
   email: Pick<EmailProviderHealth, "configured" | "healthy">;
+  /** AUTO-07B.2A — unavailable evidence must not open or recover that condition. */
+  evidence?: {
+    apiReady?: OperationalEvidenceState;
+    mongodb?: OperationalEvidenceState;
+    outbox?: OperationalEvidenceState;
+    email?: OperationalEvidenceState;
+  };
 }
 
 export interface DetectedOpsCondition {
@@ -54,6 +63,7 @@ export interface EvaluateAdminOperationalAlertsResult {
   escalated: string[];
   recovered: string[];
   unchanged: string[];
+  skipped: string[];
 }
 
 export interface EvaluateAdminOperationalAlertsDeps extends AdminNotificationProjectionDeps {
@@ -65,15 +75,17 @@ export interface EvaluateAdminOperationalAlertsDeps extends AdminNotificationPro
 
 const OPS_TITLE = "Platform alert";
 const OPS_HREF = "/admin/diagnostics";
+const TRACKED_KEYS: AdminOpsDedupeKey[] = [
+  "ops:api-readiness",
+  "ops:mongodb",
+  "ops:outbox-failed",
+  "ops:email",
+];
 
-function incidentExpireAt(fromIso: string, days = ADMIN_NOTIFICATION_RETENTION_DAYS): string {
-  const base = new Date(fromIso).getTime();
-  const t = Number.isFinite(base) ? base : Date.now();
-  return new Date(t + days * 24 * 60 * 60 * 1000).toISOString();
-}
+let inFlight: Promise<EvaluateAdminOperationalAlertsResult> | null = null;
 
-function sourceEventIdForIncident(dedupeKey: AdminOpsDedupeKey, incidentId: string): string {
-  return `${dedupeKey}:${incidentId}`;
+export function resetAdminOperationalAlertEvaluationForTests(): void {
+  inFlight = null;
 }
 
 export function detectOperationalConditions(
@@ -120,25 +132,100 @@ export function detectOperationalConditions(
   return conditions;
 }
 
+function evidenceForKey(
+  snapshot: OperationalHealthSnapshot,
+  key: AdminOpsDedupeKey,
+): OperationalEvidenceState {
+  if (key === "ops:api-readiness") {
+    return snapshot.evidence?.apiReady ?? "confirmed";
+  }
+  if (key === "ops:mongodb") {
+    return snapshot.evidence?.mongodb ?? "confirmed";
+  }
+  if (key === "ops:outbox-failed") {
+    if (snapshot.evidence?.outbox === "unavailable" || snapshot.outboxSeverity === "unknown") {
+      return "unavailable";
+    }
+    return snapshot.evidence?.outbox ?? "confirmed";
+  }
+  return snapshot.evidence?.email ?? "confirmed";
+}
+
+function toDetectedCondition(condition: DetectedOpsCondition): DetectedAdminCondition {
+  return {
+    dedupeKey: condition.dedupeKey,
+    severity: condition.severity,
+    title: OPS_TITLE,
+    targetLabel: condition.targetLabel,
+    targetHref: OPS_HREF,
+  };
+}
+
+function emptyResult(
+  conditions: DetectedOpsCondition[],
+  skipped: string[],
+): EvaluateAdminOperationalAlertsResult {
+  return {
+    conditions,
+    opened: [],
+    escalated: [],
+    recovered: [],
+    unchanged: [],
+    skipped,
+  };
+}
+
+function mergeLifecycle(
+  result: EvaluateAdminOperationalAlertsResult,
+  lifecycle: EvaluateAdminConditionsResult,
+): void {
+  result.opened.push(...lifecycle.opened);
+  result.escalated.push(...lifecycle.escalated);
+  result.recovered.push(...lifecycle.recovered);
+  result.unchanged.push(...lifecycle.unchanged);
+  result.skipped.push(...lifecycle.skipped);
+}
+
 export async function collectLiveOperationalHealthSnapshot(): Promise<OperationalHealthSnapshot> {
   const mongo = await checkMongoConnection();
-  const email = await getEmailProviderHealth();
-  const outbox: OutboxHealthStatus = await getOutboxHealthStatus();
+  let email: Pick<EmailProviderHealth, "configured" | "healthy"> = {
+    configured: false,
+    healthy: false,
+  };
+  let emailEvidence: OperationalEvidenceState = "confirmed";
+  try {
+    const health = await getEmailProviderHealth();
+    email = { configured: health.configured, healthy: health.healthy };
+  } catch {
+    emailEvidence = "unavailable";
+  }
+
+  let outbox: OutboxHealthStatus | null = null;
+  let outboxEvidence: OperationalEvidenceState = "confirmed";
+  try {
+    outbox = await getOutboxHealthStatus();
+  } catch {
+    outboxEvidence = "unavailable";
+  }
+
   const failed =
-    outbox.configured && outbox.stats && typeof outbox.stats.failed === "number"
+    outbox?.configured && outbox.stats && typeof outbox.stats.failed === "number"
       ? outbox.stats.failed
       : 0;
   const outboxAssessment = assessOutboxOperations({
-    configured: outbox.configured,
-    enabled: outbox.enabled,
-    running: outbox.running,
-    stats: outbox.stats
+    configured: outbox?.configured ?? false,
+    enabled: outbox?.enabled ?? false,
+    running: outbox?.running ?? false,
+    stats: outbox?.stats
       ? { pending: outbox.stats.pending, failed: outbox.stats.failed }
       : null,
-    oldestDuePendingCreatedAt: outbox.oldestDuePendingCreatedAt,
-    newestFailedAt: outbox.newestFailedAt,
-    lastDispatchErrorAt: outbox.lastDispatchErrorAt,
+    oldestDuePendingCreatedAt: outbox?.oldestDuePendingCreatedAt ?? null,
+    newestFailedAt: outbox?.newestFailedAt ?? null,
+    lastDispatchErrorAt: outbox?.lastDispatchErrorAt ?? null,
   });
+  if (outboxAssessment.severity === "unknown") {
+    outboxEvidence = "unavailable";
+  }
 
   return {
     // Align with /health/ready: durable plane readiness = Mongo connected.
@@ -147,8 +234,53 @@ export async function collectLiveOperationalHealthSnapshot(): Promise<Operationa
     outboxFailedCount: failed,
     outboxDegradesApi: outboxAssessment.degradesApi,
     outboxSeverity: outboxAssessment.severity,
-    email: { configured: email.configured, healthy: email.healthy },
+    email,
+    evidence: {
+      apiReady: "confirmed",
+      mongodb: "confirmed",
+      outbox: outboxEvidence,
+      email: emailEvidence,
+    },
   };
+}
+
+async function runOperationalEvaluation(
+  deps: EvaluateAdminOperationalAlertsDeps,
+): Promise<EvaluateAdminOperationalAlertsResult> {
+  let snapshot: OperationalHealthSnapshot;
+  try {
+    snapshot = deps.collectSnapshot
+      ? await deps.collectSnapshot()
+      : await collectLiveOperationalHealthSnapshot();
+  } catch {
+    return emptyResult([], [...TRACKED_KEYS]);
+  }
+
+  const conditions = detectOperationalConditions(snapshot);
+  const result = emptyResult(conditions, []);
+  const lifecycleDeps: EvaluateAdminConditionIncidentsDeps = {
+    ...deps,
+    notificationType: "operational_alert",
+    reprojectOnSeverityEscalation: false,
+  };
+
+  for (const key of TRACKED_KEYS) {
+    if (evidenceForKey(snapshot, key) !== "confirmed") {
+      result.skipped.push(key);
+      continue;
+    }
+    const condition = conditions.find((entry) => entry.dedupeKey === key);
+    const detection: AdminConditionDetection = {
+      evidence: "confirmed",
+      conditions: condition ? [toDetectedCondition(condition)] : [],
+    };
+    mergeLifecycle(
+      result,
+      await evaluateAdminConditionIncidents([key], detection, lifecycleDeps),
+    );
+  }
+
+  return result;
 }
 
 /**
@@ -158,110 +290,24 @@ export async function collectLiveOperationalHealthSnapshot(): Promise<Operationa
 export async function evaluateAdminOperationalAlerts(
   deps: EvaluateAdminOperationalAlertsDeps = {},
 ): Promise<EvaluateAdminOperationalAlertsResult> {
-  const now = deps.now?.() ?? new Date().toISOString();
-  const snapshot = deps.collectSnapshot
-    ? await deps.collectSnapshot()
-    : await collectLiveOperationalHealthSnapshot();
-  const conditions = detectOperationalConditions(snapshot);
-  const store = deps.incidentStore ?? resolveAdminOperationalIncidentStore();
-  const result: EvaluateAdminOperationalAlertsResult = {
-    conditions,
-    opened: [],
-    escalated: [],
-    recovered: [],
-    unchanged: [],
-  };
-  const trackedKeys: AdminOpsDedupeKey[] = [
-    "ops:api-readiness",
-    "ops:mongodb",
-    "ops:outbox-failed",
-    "ops:email",
-  ];
+  const livePath =
+    !deps.collectSnapshot &&
+    !deps.incidentStore &&
+    !deps.persistence &&
+    !deps.listActiveAdminUserIds &&
+    !deps.now &&
+    !deps.createIncidentId;
 
-  for (const key of trackedKeys) {
-    const existing = await store.findByDedupeKey(key);
-    const condition = conditions.find((c) => c.dedupeKey === key);
-
-    if (condition) {
-      if (!existing || existing.state === "recovered") {
-        const incidentId = deps.createIncidentId?.() ?? randomUUID();
-        const incident: AdminOperationalIncident = {
-          dedupeKey: key,
-          incidentId,
-          state: "active",
-          severity: condition.severity,
-          targetLabel: condition.targetLabel,
-          openedAt: now,
-          lastEvaluatedAt: now,
-          expireAt: incidentExpireAt(now),
-        };
-        await store.upsert(incident);
-        await projectAdminNotificationForAdmins(
-          {
-            type: "operational_alert",
-            title: OPS_TITLE,
-            targetLabel: condition.targetLabel,
-            targetHref: OPS_HREF,
-            sourceEventId: sourceEventIdForIncident(key, incidentId),
-            dedupeKey: key,
-            severity: condition.severity,
-            createdAt: now,
-          },
-          deps,
-        );
-        result.opened.push(key);
-        continue;
-      }
-
-      // Active incident: same severity → no new rows; escalate warning→critical if needed.
-      const severityRank = (s: AdminNotificationSeverity) => (s === "critical" ? 2 : 1);
-      const escalated =
-        severityRank(condition.severity) > severityRank(existing.severity) ||
-        condition.targetLabel !== existing.targetLabel;
-
-      const next: AdminOperationalIncident = {
-        ...existing,
-        severity: condition.severity,
-        targetLabel: condition.targetLabel,
-        lastEvaluatedAt: now,
-        expireAt: incidentExpireAt(existing.openedAt),
-      };
-      await store.upsert(next);
-
-      if (escalated) {
-        await updateAdminNotificationsBySourceEventId(
-          {
-            sourceEventId: sourceEventIdForIncident(key, existing.incidentId),
-            title: OPS_TITLE,
-            targetLabel: condition.targetLabel,
-            severity: condition.severity,
-          },
-          deps,
-        );
-        result.escalated.push(key);
-      } else {
-        result.unchanged.push(key);
-      }
-      continue;
-    }
-
-    // Condition healthy: mark recovered if was active. Do not create recovery notifications.
-    if (existing?.state === "active") {
-      await store.upsert({
-        ...existing,
-        state: "recovered",
-        recoveredAt: now,
-        lastEvaluatedAt: now,
-        expireAt: incidentExpireAt(now, 7),
-      });
-      result.recovered.push(key);
-    } else if (existing) {
-      await store.upsert({
-        ...existing,
-        lastEvaluatedAt: now,
-      });
-    }
+  if (!livePath) {
+    return runOperationalEvaluation(deps);
   }
 
-  return result;
+  if (inFlight) {
+    return inFlight;
+  }
+
+  inFlight = runOperationalEvaluation(deps).finally(() => {
+    inFlight = null;
+  });
+  return inFlight;
 }

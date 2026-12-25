@@ -26,6 +26,41 @@ class MemoryAdminOperationalIncidentStore implements AdminOperationalIncidentSto
     this.rows.set(incident.dedupeKey, structuredClone(incident));
   }
 
+  async openIfClear(incident: AdminOperationalIncident): Promise<AdminOperationalIncident> {
+    const existing = this.rows.get(incident.dedupeKey);
+    if (existing?.state === "active") {
+      return structuredClone(existing);
+    }
+    this.rows.set(incident.dedupeKey, structuredClone(incident));
+    return structuredClone(incident);
+  }
+
+  async recoverIfActiveEpisode(
+    dedupeKey: AdminConditionDedupeKey,
+    incidentId: string,
+    recovered: AdminOperationalIncident,
+  ): Promise<boolean> {
+    const existing = this.rows.get(dedupeKey);
+    if (!existing || existing.incidentId !== incidentId || existing.state !== "active") {
+      return false;
+    }
+    this.rows.set(dedupeKey, structuredClone(recovered));
+    return true;
+  }
+
+  async updateIfActiveEpisode(incident: AdminOperationalIncident): Promise<boolean> {
+    const existing = this.rows.get(incident.dedupeKey);
+    if (
+      !existing ||
+      existing.incidentId !== incident.incidentId ||
+      existing.state !== "active"
+    ) {
+      return false;
+    }
+    this.rows.set(incident.dedupeKey, structuredClone(incident));
+    return true;
+  }
+
   clearForTests(): void {
     this.rows.clear();
   }
@@ -61,6 +96,81 @@ class MongoAdminOperationalIncidentStore implements AdminOperationalIncidentStor
       { $set: incident },
       { upsert: true },
     );
+  }
+
+  async openIfClear(incident: AdminOperationalIncident): Promise<AdminOperationalIncident> {
+    if (!isMongoConfigured()) {
+      return incident;
+    }
+    await connectMongoClient();
+    const collection = getMongoCollection<IncidentDocument>(
+      MONGO_COLLECTIONS.adminOperationalIncidents,
+    );
+    const replaced = await collection.findOneAndUpdate(
+      { dedupeKey: incident.dedupeKey, state: "recovered" },
+      { $set: incident, $unset: { recoveredAt: "" } },
+      { returnDocument: "after" },
+    );
+    if (replaced) {
+      const { _id: _ignored, ...row } = replaced;
+      return row;
+    }
+
+    try {
+      await collection.insertOne(incident);
+      return incident;
+    } catch (error) {
+      if (
+        error &&
+        typeof error === "object" &&
+        "code" in error &&
+        (error as { code?: number }).code === 11000
+      ) {
+        const stored = await this.findByDedupeKey(incident.dedupeKey);
+        if (stored) {
+          return stored;
+        }
+      }
+      throw error;
+    }
+  }
+
+  async recoverIfActiveEpisode(
+    dedupeKey: AdminConditionDedupeKey,
+    incidentId: string,
+    recovered: AdminOperationalIncident,
+  ): Promise<boolean> {
+    if (!isMongoConfigured()) {
+      return false;
+    }
+    await connectMongoClient();
+    const collection = getMongoCollection<IncidentDocument>(
+      MONGO_COLLECTIONS.adminOperationalIncidents,
+    );
+    const result = await collection.updateOne(
+      { dedupeKey, incidentId, state: "active" },
+      { $set: recovered },
+    );
+    return (result.modifiedCount ?? 0) > 0;
+  }
+
+  async updateIfActiveEpisode(incident: AdminOperationalIncident): Promise<boolean> {
+    if (!isMongoConfigured()) {
+      return false;
+    }
+    await connectMongoClient();
+    const collection = getMongoCollection<IncidentDocument>(
+      MONGO_COLLECTIONS.adminOperationalIncidents,
+    );
+    const result = await collection.updateOne(
+      {
+        dedupeKey: incident.dedupeKey,
+        incidentId: incident.incidentId,
+        state: "active",
+      },
+      { $set: incident },
+    );
+    return (result.matchedCount ?? 0) > 0;
   }
 }
 

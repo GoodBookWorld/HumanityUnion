@@ -174,7 +174,7 @@ describe("Pack 22E.3 — Admin operational alerts", () => {
     assert.equal(await persistence.countByRecipient(ADMIN_A), 0);
     assert.equal(await persistence.countByRecipient(ADMIN_B), 1);
 
-    // Recovery — no new notification
+    // Recovery removes remaining inbox rows for the resolved episode.
     const recovered = await evaluateAdminOperationalAlerts({
       ...deps,
       collectSnapshot: async () => opsSnapshot({ outboxFailedCount: 6306 }),
@@ -182,6 +182,9 @@ describe("Pack 22E.3 — Admin operational alerts", () => {
     });
     assert.deepEqual(recovered.recovered, ["ops:outbox-failed"]);
     assert.equal(await persistence.countByRecipient(ADMIN_A), 0);
+    assert.equal(await persistence.countByRecipient(ADMIN_B), 0);
+    assert.equal((await store.findByDedupeKey("ops:outbox-failed"))?.state, "recovered");
+    assert.equal((await store.findByDedupeKey("ops:outbox-failed"))?.incidentId, "inc-1");
 
     // New incident after recovery — both Admins get new rows
     const reopened = await evaluateAdminOperationalAlerts({
@@ -197,7 +200,11 @@ describe("Pack 22E.3 — Admin operational alerts", () => {
     });
     assert.deepEqual(reopened.opened, ["ops:outbox-failed"]);
     assert.equal(await persistence.countByRecipient(ADMIN_A), 1);
-    assert.equal(await persistence.countByRecipient(ADMIN_B), 2);
+    assert.equal(await persistence.countByRecipient(ADMIN_B), 1);
+    assert.equal(
+      (await persistence.list({ recipientAdminUserId: ADMIN_B }))[0]?.sourceEventId,
+      "ops:outbox-failed:inc-2",
+    );
   });
 
   it("17–18. ops type in count path and Pack 22E.2 labels", () => {
@@ -265,7 +272,12 @@ describe("Pack 22E.3 — Admin operational alerts", () => {
       "src/modules/admin-notifications/operational/evaluate-admin-operational-alerts.ts",
     );
     assert.doesNotMatch(evaluator, /enqueueDomainEvent|CATALOGUE_EVENTS/);
-    assert.match(evaluator, /projectAdminNotificationForAdmins/);
+    assert.match(evaluator, /evaluateAdminConditionIncidents/);
+    const lifecycle = readApi(
+      "src/modules/admin-notifications/conditions/evaluate-admin-condition-incidents.ts",
+    );
+    assert.match(lifecycle, /projectAdminNotificationForAdmins/);
+    assert.match(lifecycle, /deleteAdminNotificationsBySourceEventId/);
 
     const expireAt = computeAdminNotificationExpireAt("2026-01-01T00:00:00.000Z");
     assert.equal(ADMIN_NOTIFICATION_RETENTION_DAYS, 90);

@@ -1,10 +1,14 @@
 /**
- * AUTO-07B.2 — shared incident lifecycle for actionable Admin conditions.
+ * AUTO-07B.2 / AUTO-07B.2A — shared incident lifecycle for Admin condition alerts.
  * Reuses the Pack 22E.3 incident store and inbox projection.
  */
 import { randomUUID } from "node:crypto";
 
-import type { AdminConditionDedupeKey, AdminNotificationSeverity } from "@hu/types";
+import type {
+  AdminConditionDedupeKey,
+  AdminNotificationSeverity,
+  AdminNotificationType,
+} from "@hu/types";
 
 import {
   ADMIN_NOTIFICATION_RETENTION_DAYS,
@@ -25,6 +29,13 @@ export interface EvaluateAdminConditionIncidentsDeps extends AdminNotificationPr
   incidentStore?: ReturnType<typeof resolveAdminOperationalIncidentStore>;
   now?: () => string;
   createIncidentId?: () => string;
+  /** Defaults to admin_condition. Operational alerts keep Pack 22E.3 type. */
+  notificationType?: Extract<AdminNotificationType, "admin_condition" | "operational_alert">;
+  /**
+   * Localization conditions re-notify dismissed Admins on severity escalation.
+   * Operational alerts keep Pack 22E.3 presentation updates on remaining rows.
+   */
+  reprojectOnSeverityEscalation?: boolean;
 }
 
 function incidentExpireAt(fromIso: string, days = ADMIN_NOTIFICATION_RETENTION_DAYS): string {
@@ -52,7 +63,7 @@ async function projectCondition(
 ): Promise<void> {
   await projectAdminNotificationForAdmins(
     {
-      type: "admin_condition",
+      type: deps.notificationType ?? "admin_condition",
       title: condition.title,
       targetLabel: condition.targetLabel,
       targetHref: condition.targetHref,
@@ -63,6 +74,44 @@ async function projectCondition(
     },
     deps,
   );
+}
+
+async function recoverEpisode(
+  existing: AdminOperationalIncident,
+  now: string,
+  store: ReturnType<typeof resolveAdminOperationalIncidentStore>,
+  deps: EvaluateAdminConditionIncidentsDeps,
+): Promise<boolean> {
+  const recovered: AdminOperationalIncident = {
+    ...existing,
+    state: "recovered",
+    recoveredAt: now,
+    lastEvaluatedAt: now,
+    expireAt: incidentExpireAt(now, 7),
+  };
+  const recoveredNow = await store.recoverIfActiveEpisode(
+    existing.dedupeKey,
+    existing.incidentId,
+    recovered,
+  );
+  if (recoveredNow) {
+    await deleteAdminNotificationsBySourceEventId(
+      sourceEventIdForCondition(existing.dedupeKey, existing.incidentId),
+      deps,
+    );
+    return true;
+  }
+
+  const latest = await store.findByDedupeKey(existing.dedupeKey);
+  if (latest?.incidentId === existing.incidentId && latest.state === "recovered") {
+    await deleteAdminNotificationsBySourceEventId(
+      sourceEventIdForCondition(existing.dedupeKey, existing.incidentId),
+      deps,
+    );
+    return true;
+  }
+
+  return false;
 }
 
 export async function evaluateAdminConditionIncidents(
@@ -85,6 +134,7 @@ export async function evaluateAdminConditionIncidents(
 
   const now = deps.now?.() ?? new Date().toISOString();
   const store = deps.incidentStore ?? resolveAdminOperationalIncidentStore();
+  const reprojectOnSeverityEscalation = deps.reprojectOnSeverityEscalation ?? true;
 
   for (const key of trackedKeys) {
     const existing = await store.findByDedupeKey(key);
@@ -105,11 +155,10 @@ export async function evaluateAdminConditionIncidents(
           lastEvaluatedAt: now,
           expireAt: incidentExpireAt(now),
         };
-        await store.upsert(incident);
-        const stored = await store.findByDedupeKey(key);
+        const stored = await store.openIfClear(incident);
         const openId =
-          stored?.state === "active" && stored.incidentId ? stored.incidentId : incidentId;
-        await projectCondition(condition, openId, now, deps);
+          stored.state === "active" && stored.incidentId ? stored.incidentId : incidentId;
+        await projectCondition(condition, openId, stored.openedAt || now, deps);
         result.opened.push(key);
         continue;
       }
@@ -122,7 +171,7 @@ export async function evaluateAdminConditionIncidents(
         condition.targetLabel !== existing.targetLabel ||
         condition.title !== (existing.title ?? condition.title);
 
-      await store.upsert({
+      const updated = await store.updateIfActiveEpisode({
         ...existing,
         severity: condition.severity,
         title: condition.title,
@@ -131,6 +180,33 @@ export async function evaluateAdminConditionIncidents(
         lastEvaluatedAt: now,
         expireAt: incidentExpireAt(existing.openedAt),
       });
+
+      if (!updated) {
+        const latest = await store.findByDedupeKey(key);
+        if (!latest || latest.state === "recovered") {
+          const incidentId = deps.createIncidentId?.() ?? randomUUID();
+          const stored = await store.openIfClear({
+            dedupeKey: key,
+            incidentId,
+            state: "active",
+            severity: condition.severity,
+            title: condition.title,
+            targetLabel: condition.targetLabel,
+            targetHref: condition.targetHref,
+            openedAt: now,
+            lastEvaluatedAt: now,
+            expireAt: incidentExpireAt(now),
+          });
+          const openId =
+            stored.state === "active" && stored.incidentId ? stored.incidentId : incidentId;
+          await projectCondition(condition, openId, stored.openedAt || now, deps);
+          result.opened.push(key);
+          continue;
+        }
+        await projectCondition(condition, latest.incidentId, latest.openedAt, deps);
+        result.unchanged.push(key);
+        continue;
+      }
 
       if (presentationChanged) {
         const sourceEventId = sourceEventIdForCondition(key, existing.incidentId);
@@ -145,7 +221,7 @@ export async function evaluateAdminConditionIncidents(
         );
       }
 
-      if (severityEscalated) {
+      if (severityEscalated && reprojectOnSeverityEscalation) {
         // Recreate rows for Admins who dismissed the previous warning.
         await projectCondition(condition, existing.incidentId, existing.openedAt, deps);
         result.escalated.push(key);
@@ -158,23 +234,10 @@ export async function evaluateAdminConditionIncidents(
     }
 
     if (existing?.state === "active") {
-      await store.upsert({
-        ...existing,
-        state: "recovered",
-        recoveredAt: now,
-        lastEvaluatedAt: now,
-        expireAt: incidentExpireAt(now, 7),
-      });
-      await deleteAdminNotificationsBySourceEventId(
-        sourceEventIdForCondition(key, existing.incidentId),
-        deps,
-      );
-      result.recovered.push(key);
-    } else if (existing) {
-      await store.upsert({
-        ...existing,
-        lastEvaluatedAt: now,
-      });
+      const recovered = await recoverEpisode(existing, now, store, deps);
+      if (recovered) {
+        result.recovered.push(key);
+      }
     }
   }
 

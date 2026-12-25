@@ -23,5 +23,24 @@ export interface AdminOperationalIncident {
 export interface AdminOperationalIncidentStore {
   findByDedupeKey(dedupeKey: AdminConditionDedupeKey): Promise<AdminOperationalIncident | null>;
   upsert(incident: AdminOperationalIncident): Promise<void>;
+  /**
+   * AUTO-07B.2A — open a new episode only when no active episode exists.
+   * Returns the winning stored incident.
+   */
+  openIfClear(incident: AdminOperationalIncident): Promise<AdminOperationalIncident>;
+  /**
+   * AUTO-07B.2A — recover only the observed active episode.
+   * Returns false when a newer episode is already active.
+   */
+  recoverIfActiveEpisode(
+    dedupeKey: AdminConditionDedupeKey,
+    incidentId: string,
+    recovered: AdminOperationalIncident,
+  ): Promise<boolean>;
+  /**
+   * AUTO-07B.2A — update only the observed active episode.
+   * Returns false when recovery or a newer episode already won.
+   */
+  updateIfActiveEpisode(incident: AdminOperationalIncident): Promise<boolean>;
   clearForTests?(): void;
 }

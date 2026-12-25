@@ -103,6 +103,7 @@ export {
   detectOperationalConditions,
   evaluateAdminOperationalAlerts,
   collectLiveOperationalHealthSnapshot,
+  resetAdminOperationalAlertEvaluationForTests,
 } from "./operational/evaluate-admin-operational-alerts.js";
 export {
   resetAdminOperationalIncidentStoreForTests,
