@@ -433,9 +433,11 @@ describe("AUTO-07B.2 — actionable Admin condition alerts", () => {
     const pricing = readApi(
       "src/modules/admin-notifications/conditions/evaluate-admin-pricing-conditions.ts",
     );
-    assert.match(header, /evaluateAdminPricingConditions/);
+    assert.match(header, /evaluateAdminInboxConditions/);
     assert.doesNotMatch(header, /setInterval|evaluateAdminOperationalAlerts|fetchLocalizationSynchronizationPlan/);
+    assert.match(api, /evaluate-admin-conditions/);
     assert.match(api, /evaluate-pricing-conditions/);
+    assert.match(routes, /evaluate-admin-conditions/);
     assert.match(routes, /evaluate-pricing-conditions/);
     assert.match(languages, /evaluateAdminLocalizationConditions/);
     assert.match(languages, /contentLanguageId == null/);

@@ -74,5 +74,21 @@ export const ADMIN_LOCALIZATION_DEDUPE_KEYS = [
 
 export type AdminLocalizationDedupeKey = (typeof ADMIN_LOCALIZATION_DEDUPE_KEYS)[number];
 
+/** AUTO-07B.4B — Search, WEB memory, and production SEO condition keys (stable). */
+export const ADMIN_EXTENDED_DEDUPE_KEYS = [
+  "search:google",
+  "search:bing",
+  "search:google-sitemaps",
+  "web:memory",
+  "seo:production-origin",
+  "seo:production-indexing",
+] as const;
+
+export type AdminExtendedDedupeKey = (typeof ADMIN_EXTENDED_DEDUPE_KEYS)[number];
+
 /** Extensible incident identity. Future sources add keys without a new store. */
-export type AdminConditionDedupeKey = AdminOpsDedupeKey | AdminLocalizationDedupeKey | (string & {});
+export type AdminConditionDedupeKey =
+  | AdminOpsDedupeKey
+  | AdminLocalizationDedupeKey
+  | AdminExtendedDedupeKey
+  | (string & {});

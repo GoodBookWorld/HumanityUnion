@@ -12,6 +12,7 @@ import { getCountries } from "@hu/geography";
 import {
   ADMIN_SEO_VIEWS,
   ADMIN_SEO_VIEW_LABELS,
+  resolveAdminSeoView,
   buildBlogSeoInventoryRow,
   buildCivicArchiveSeoInventoryRow,
   buildCountrySeoInventoryRows,
@@ -46,7 +47,8 @@ describe("SEO Pack 06 — working screen views", () => {
     assert.equal(ADMIN_SEO_VIEW_LABELS.overview, "Overview");
 
     const section = readWeb("features/administration/components/AdminSeoSection.tsx");
-    assert.match(section, /useState<AdminSeoViewId>\("overview"\)/);
+    assert.match(section, /resolveAdminSeoView/);
+    assert.equal(resolveAdminSeoView(null), "overview");
     assert.match(section, /AdminSeoOverviewView/);
     assert.match(section, /AdminSeoPagesView/);
     assert.match(section, /AdminSeoDiagnosticsView/);

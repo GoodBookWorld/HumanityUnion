@@ -26,6 +26,9 @@ const ADMIN_CONDITION_HREFS = new Set([
   "/admin/languages#localization-issues",
   "/admin/languages#localization-approvals",
   "/admin/diagnostics",
+  "/admin/diagnostics#web-memory-critical-loads",
+  "/admin/seo?view=search-performance",
+  "/admin/seo?view=diagnostics",
 ]);
 
 export function isSafeAdminConditionHref(href: string | null | undefined): boolean {

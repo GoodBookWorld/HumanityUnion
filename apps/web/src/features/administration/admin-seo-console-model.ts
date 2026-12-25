@@ -19,6 +19,13 @@ export const ADMIN_SEO_VIEWS = [
 
 export type AdminSeoViewId = (typeof ADMIN_SEO_VIEWS)[number];
 
+/** Unknown or missing view values keep the default Overview tab. */
+export function resolveAdminSeoView(raw: string | null | undefined): AdminSeoViewId {
+  return (ADMIN_SEO_VIEWS as readonly string[]).includes(raw ?? "")
+    ? (raw as AdminSeoViewId)
+    : "overview";
+}
+
 export const ADMIN_SEO_VIEW_LABELS: Record<AdminSeoViewId, string> = {
   overview: "Overview",
   pages: "Pages",

@@ -117,7 +117,7 @@ describe("Pack 22E.2 — Admin Notification widget & panel", () => {
     }
     // Widget does not evaluate health itself (Pack 22E.3 Diagnostics does).
     assert.doesNotMatch(header, /evaluateAdminOperationalAlerts|fetchApiHealth/);
-    assert.match(header, /evaluateAdminPricingConditions/);
+    assert.match(header, /evaluateAdminInboxConditions/);
     assert.doesNotMatch(header, /setInterval|localization-synchronization-plan/);
     assert.match(header, /item/);
     assert.doesNotMatch(header, /unread/);

@@ -138,6 +138,28 @@ adminNotificationsRouter.post(
 );
 
 /**
+ * AUTO-07B.4B — consolidated Admin inbox refresh.
+ * Pricing, stored Search state, and trusted WEB SEO evidence. No provider calls.
+ */
+adminNotificationsRouter.post(
+  "/evaluate-admin-conditions",
+  authenticationMiddleware,
+  requireAuthenticationMiddleware,
+  async (req, res) => {
+    try {
+      await assertAdminForEvaluate(req.auth!.id);
+      const { evaluateAdminInboxConditions } = await import(
+        "./conditions/evaluate-admin-inbox-conditions.js"
+      );
+      const result = await evaluateAdminInboxConditions();
+      res.json(createSuccessResponse(result, "Admin conditions evaluated."));
+    } catch (error) {
+      handleError(res, error);
+    }
+  },
+);
+
+/**
  * Pack 22E.3 — evaluate operational health transitions into Admin inbox.
  * Idempotent; intended for Diagnostics refresh (not public /health).
  */

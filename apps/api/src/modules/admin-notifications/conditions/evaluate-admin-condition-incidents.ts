@@ -32,8 +32,8 @@ export interface EvaluateAdminConditionIncidentsDeps extends AdminNotificationPr
   /** Defaults to admin_condition. Operational alerts keep Pack 22E.3 type. */
   notificationType?: Extract<AdminNotificationType, "admin_condition" | "operational_alert">;
   /**
-   * Localization conditions re-notify dismissed Admins on severity escalation.
-   * Operational alerts keep Pack 22E.3 presentation updates on remaining rows.
+   * Condition alerts re-notify dismissed Admins on severity escalation.
+   * Defaults to true for localization, operational, Search, SEO, and memory.
    */
   reprojectOnSeverityEscalation?: boolean;
 }

@@ -47,6 +47,19 @@ export async function evaluateAdminPricingConditions(): Promise<{
   });
 }
 
+/** AUTO-07B.4B — one Admin inbox refresh evaluates pricing, Search, and SEO. */
+export async function evaluateAdminInboxConditions(): Promise<{
+  opened: string[];
+  escalated: string[];
+  recovered: string[];
+  unchanged: string[];
+  skipped: string[];
+}> {
+  return apiRequest("/api/v1/admin/notifications/evaluate-admin-conditions", {
+    method: "POST",
+  });
+}
+
 /** Pack 22E.3 — Diagnostics refresh evaluates operational health → Admin inbox. */
 export async function evaluateAdminOperationalAlerts(): Promise<{
   opened: string[];

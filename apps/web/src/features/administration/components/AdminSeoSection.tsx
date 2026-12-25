@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 
 import type { AuthUserPublic } from "@hu/types";
 
@@ -8,6 +9,7 @@ import { formatAuthFormError } from "../../../lib/api-client";
 import {
   ADMIN_SEO_VIEWS,
   ADMIN_SEO_VIEW_LABELS,
+  resolveAdminSeoView,
   type AdminSeoViewId,
   type SeoPageInventoryRow,
 } from "../admin-seo-console-model";
@@ -32,7 +34,9 @@ interface AdminSeoSectionProps {
  * Overview | Pages | Diagnostics | Structured Data | Search performance.
  */
 export function AdminSeoSection({ user: _user }: AdminSeoSectionProps) {
-  const [view, setView] = useState<AdminSeoViewId>("overview");
+  const searchParams = useSearchParams();
+  const requestedView = resolveAdminSeoView(searchParams.get("view"));
+  const [view, setView] = useState<AdminSeoViewId>(requestedView);
   const diagnostics = buildSeoDiagnosticsSnapshot();
   const [pageRows, setPageRows] = useState<readonly SeoPageInventoryRow[]>([]);
   const [pagesLoading, setPagesLoading] = useState(false);
@@ -52,6 +56,10 @@ export function AdminSeoSection({ user: _user }: AdminSeoSectionProps) {
       setPagesLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    setView(requestedView);
+  }, [requestedView]);
 
   useEffect(() => {
     if (view !== "pages" || pagesLoaded || pagesLoading) {

@@ -1849,12 +1849,14 @@ export type {
   AdminNotificationType,
   AdminOpsDedupeKey,
   AdminLocalizationDedupeKey,
+  AdminExtendedDedupeKey,
   AdminConditionDedupeKey,
 } from "./admin-notification.js";
 export {
   ADMIN_NOTIFICATION_TYPES,
   ADMIN_OPS_DEDUPE_KEYS,
   ADMIN_LOCALIZATION_DEDUPE_KEYS,
+  ADMIN_EXTENDED_DEDUPE_KEYS,
 } from "./admin-notification.js";
 export type {
   MemberBadgeCheckoutSessionPayload,

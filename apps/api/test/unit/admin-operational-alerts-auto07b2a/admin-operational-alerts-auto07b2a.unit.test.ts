@@ -129,10 +129,14 @@ describe("AUTO-07B.2A — operational alert lifecycle consistency", () => {
         }),
       ),
     );
-    assert.equal(await persistence.countByRecipient(ADMIN_A), 0);
+    assert.equal(await persistence.countByRecipient(ADMIN_A), 1);
     const remaining = (await persistence.list({ recipientAdminUserId: ADMIN_B }))[0]!;
     assert.equal(remaining.severity, "critical");
     assert.equal(remaining.targetLabel, "Outbox dispatcher stopped with due work");
+    assert.equal(
+      (await persistence.list({ recipientAdminUserId: ADMIN_A }))[0]?.severity,
+      "critical",
+    );
 
     await evaluateAdminOperationalAlerts(deps("ops-esc-1", opsSnapshot()));
     assert.equal(await persistence.countByRecipient(ADMIN_B), 0);

@@ -8,7 +8,7 @@ import type { AdminNotification, AdminNotificationType } from "@hu/types";
 
 import {
   deleteAdminNotification,
-  evaluateAdminPricingConditions,
+  evaluateAdminInboxConditions,
   fetchAdminNotificationCount,
   fetchAdminNotifications,
 } from "../admin-notification-api";
@@ -52,7 +52,7 @@ export function AdminWorkspaceHeader({ title, subtitle }: AdminWorkspaceHeaderPr
 
   const refreshCount = useCallback(async () => {
     try {
-      await evaluateAdminPricingConditions();
+      await evaluateAdminInboxConditions();
     } catch {
       // Pricing evaluation is best-effort; inbox count still loads.
     }

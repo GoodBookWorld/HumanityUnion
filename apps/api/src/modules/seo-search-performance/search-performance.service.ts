@@ -147,7 +147,7 @@ function summarize(
   };
 }
 
-function resolveStatus(
+export function resolveSearchProviderStatus(
   configured: boolean,
   state: { lastSuccessAt: string | null; lastFailureAt: string | null } | null,
   now: Date,
@@ -223,7 +223,7 @@ async function buildProviderView(input: {
     configured: resolution.configured,
     configurationIssues: resolution.issues,
     siteUrl,
-    status: resolveStatus(resolution.configured, sameSite ? state : null, now),
+    status: resolveSearchProviderStatus(resolution.configured, sameSite ? state : null, now),
     lastAttemptAt: sameSite ? (state?.lastAttemptAt ?? null) : null,
     lastSuccessAt: sameSite ? (state?.lastSuccessAt ?? null) : null,
     lastError: sameSite ? (state?.lastError ?? null) : null,

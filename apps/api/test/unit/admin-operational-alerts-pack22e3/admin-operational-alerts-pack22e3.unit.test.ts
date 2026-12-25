@@ -213,7 +213,7 @@ describe("Pack 22E.3 — Admin operational alerts", () => {
     const header = readWeb("features/administration/components/AdminWorkspaceHeader.tsx");
     assert.match(header, /fetchAdminNotifications/);
     assert.doesNotMatch(header, /evaluateAdminOperationalAlerts/);
-    assert.match(header, /evaluateAdminPricingConditions/);
+    assert.match(header, /evaluateAdminInboxConditions/);
   });
 
   it("8. warning→critical escalates presentation without duplicate row", async () => {

@@ -127,3 +127,30 @@ export {
   evaluateAdminLocalizationConditions,
   resetAdminLocalizationConditionEvaluationForTests,
 } from "./conditions/evaluate-admin-localization-conditions.js";
+export {
+  detectAdminSearchProviderCondition,
+  detectAdminGoogleSitemapCondition,
+  ADMIN_SEARCH_GOOGLE_CONDITION_KEY,
+  ADMIN_SEARCH_BING_CONDITION_KEY,
+  ADMIN_SEARCH_GOOGLE_SITEMAPS_CONDITION_KEY,
+} from "./conditions/detect-admin-search-conditions.js";
+export {
+  detectAdminWebMemoryCondition,
+  ADMIN_WEB_MEMORY_CONDITION_KEY,
+} from "./conditions/detect-admin-web-memory-condition.js";
+export {
+  detectAdminSeoConditions,
+  parseTrustedWebSeoEvidence,
+  ADMIN_SEO_PRODUCTION_ORIGIN_CONDITION_KEY,
+  ADMIN_SEO_PRODUCTION_INDEXING_CONDITION_KEY,
+} from "./conditions/detect-admin-seo-conditions.js";
+export { evaluateAdminSearchConditions } from "./conditions/evaluate-admin-search-conditions.js";
+export {
+  evaluateAdminWebMemoryCondition,
+  resetAdminWebMemoryConditionEvaluationForTests,
+} from "./conditions/evaluate-admin-web-memory-condition.js";
+export { evaluateAdminSeoConditions } from "./conditions/evaluate-admin-seo-conditions.js";
+export {
+  evaluateAdminInboxConditions,
+  resetAdminInboxConditionEvaluationForTests,
+} from "./conditions/evaluate-admin-inbox-conditions.js";

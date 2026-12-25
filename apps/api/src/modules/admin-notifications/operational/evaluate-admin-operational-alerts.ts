@@ -261,7 +261,7 @@ async function runOperationalEvaluation(
   const lifecycleDeps: EvaluateAdminConditionIncidentsDeps = {
     ...deps,
     notificationType: "operational_alert",
-    reprojectOnSeverityEscalation: false,
+    reprojectOnSeverityEscalation: true,
   };
 
   for (const key of TRACKED_KEYS) {

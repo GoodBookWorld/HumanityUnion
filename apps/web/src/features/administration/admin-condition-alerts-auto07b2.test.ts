@@ -62,7 +62,7 @@ describe("AUTO-07B.2 Admin condition notification widget", () => {
 
   it("preserves activity navigation and corrects inbox count terminology", () => {
     const header = read("features/administration/components/AdminWorkspaceHeader.tsx");
-    assert.match(header, /evaluateAdminPricingConditions/);
+    assert.match(header, /evaluateAdminInboxConditions/);
     assert.match(header, /Notification, \$\{count\} \$\{count === 1 \? "item" : "items"\}/);
     assert.doesNotMatch(header, /unread/);
     assert.match(header, /admin-workspace-header__severity/);

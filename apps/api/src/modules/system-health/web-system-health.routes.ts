@@ -46,6 +46,10 @@ adminWebSystemHealthRouter.get(
       const snapshot = await readAdminWebMemorySnapshot({
         actorUserId: req.auth!.id,
       });
+      const { evaluateAdminWebMemoryCondition } = await import(
+        "../admin-notifications/conditions/evaluate-admin-web-memory-condition.js"
+      );
+      await evaluateAdminWebMemoryCondition(snapshot).catch(() => undefined);
       res.json(createSuccessResponse(snapshot, "Web process memory loaded."));
     } catch (error) {
       handleAdminError(res, error);
