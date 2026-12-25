@@ -43,6 +43,7 @@ import {
   updateAdminContentTranslations,
 } from "../admin-content-translation-recovery.js";
 import { planLocalizationSynchronization } from "../localization-synchronization-plan.service.js";
+import { readAdminLocalizationContentStatus } from "../localization-content-status.service.js";
 import {
   WebUiMessagePackRevisionConflictError,
   WebUiMessagePackValidationError,
@@ -361,6 +362,31 @@ adminLanguagesRouter.post(
       res.json(createSuccessResponse(result, "Content translation recovery queued."));
     } catch (error) {
       handleError(res, error);
+    }
+  },
+);
+
+adminLanguagesRouter.get(
+  "/:languageId/content-localization-status",
+  authenticationMiddleware,
+  requireAuthenticationMiddleware,
+  async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    try {
+      const { languageId } = req.params as { languageId: string };
+      const result = await readAdminLocalizationContentStatus({
+        actorUserId: req.auth!.id,
+        languageId,
+        cursor: req.query.cursor,
+        refresh: req.query.refresh,
+      });
+      res.json(createSuccessResponse(result, "Content localization status checked."));
+    } catch (error) {
+      if (resolveErrorStatus(error) >= 500) {
+        res.status(503).json(createFailureResponse("Could not check content localization status."));
+      } else {
+        handleError(res, error);
+      }
     }
   },
 );

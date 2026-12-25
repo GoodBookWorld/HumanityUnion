@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import type {
+  LocalizationContentStatus,
   LocalizationGeminiPreparation,
   LocalizationLanguagePlan,
   LocalizationPreparedPublicationPlan,
@@ -14,6 +15,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import {
   approveAdminLocalizationReviewBatch,
+  fetchAdminLanguageContentLocalizationStatus,
   prepareAdminLocalizationWithGemini,
   publishAdminPreparedLocalization,
 } from "./admin-languages-api";
@@ -25,6 +27,11 @@ import {
 } from "./components/LocalizationCenter";
 import { LocalizationGeminiPreparationPanel } from "./components/LocalizationGeminiPreparationPanel";
 import { LocalizationTranslationReview } from "./components/LocalizationTranslationReview";
+import {
+  contentCheckIsStale,
+  reconcileContentChecks,
+  type ContentCheck,
+} from "./localization-content-check";
 
 const language: LocalizationLanguagePlan = {
   languageId: "lang-ar",
@@ -92,6 +99,37 @@ const prepared: LocalizationPreparedPublicationPlan = {
   planToken: "opaque-token",
   translationProviderCalls: 0,
 };
+
+const civicPage: LocalizationContentStatus = {
+  locale: "ar",
+  checkedAt: "2026-03-01T10:35:00Z",
+  expiresAt: "2099-03-01T10:35:00Z",
+  nextCursor: "opaque-cursor",
+  activation: {
+    status: "waiting_for_data",
+    updatedAt: null,
+    reconciliation: "requires_more_evidence",
+  },
+  owners: [
+    {
+      owner: "ct", measurement: "partial", checked: 5, current: 4, gaps: 1,
+      potential: 2, ineligible: 3, unknown: 4, pending: 5, running: 6,
+      historicalFailures: 7, satisfied: 8, obsolete: 9, unmeasured: ["policy_scope"],
+    },
+    {
+      owner: "plp", measurement: "unavailable", checked: 0, current: 0, gaps: 0,
+      potential: 0, ineligible: 0, unknown: 0, pending: 0, running: 0,
+      historicalFailures: 0, satisfied: 0, obsolete: 0, unmeasured: ["civic_media_editorial"],
+    },
+  ],
+  entries: [{
+    owner: "ct", kind: "initiative_record", sourceId: "مبادرة/<id>", locale: "ar",
+    version: "version:v5/a", schemaVersion: "policy/v3", state: "gap",
+    reason: "missing_current_artifact", recoveryCandidate: true,
+  }],
+};
+
+const civicCheck: ContentCheck = { locale: "ar", page: { number: 2, report: civicPage } };
 
 function renderGeminiPreparation(preparation?: LocalizationGeminiPreparation) {
   return renderToStaticMarkup(
@@ -281,7 +319,8 @@ describe("Localization Center local rendering", () => {
     assert.match(html, /Revision 7/);
     assert.match(html, /Preview selected translations/);
     assert.match(html, /<bdi><code>workspace\.messages<\/code><\/bdi>/);
-    assert.match(html, /Last activation snapshot, not current queue totals/);
+    assert.match(html, /Last recorded activation: waiting for data/);
+    assert.doesNotMatch(html, /Last activation snapshot|2 pending/);
     assert.match(html, /Check civic content coverage/);
     assert.doesNotMatch(html, /<button[^>]*>Publish|<button[^>]*>Activate/);
   });
@@ -331,7 +370,7 @@ describe("Localization Center local rendering", () => {
     );
   });
 
-  it("shows failed reads as unavailable without zero counts and renders content measurements independently", () => {
+  it("shows a measured page independently of the catalog, with exact read-only recovery evidence", () => {
     const row: LocalizationLanguagePlan = {
       ...language,
       catalog: { ...language.catalog, publication: "unavailable", counts: null },
@@ -353,17 +392,49 @@ describe("Localization Center local rendering", () => {
     };
     const html = renderToStaticMarkup(
       createElement(LocalizationCenterReport, {
-        plan: { ...plan, languages: [{ ...language, catalog: row.catalog }] },
-        checkedLanguages: { [row.languageId]: { ...row, catalog: language.catalog } },
+        plan: { ...plan, languages: [row] },
+        contentChecks: { [row.languageId]: civicCheck },
         onCheckContent: () => {},
       }),
     );
     assert.match(html, /Publication status unavailable/);
     assert.doesNotMatch(html, /2 missing, 1 stale, 3 unverified/);
-    assert.match(html, /Partially measured/);
-    assert.match(html, /4 current, 1 pending, 2 failed/);
-    assert.match(html, /Published Localized Presentation · civic media editorial:.*not measured/);
-    assert.doesNotMatch(html, /Last activation snapshot/);
+    assert.match(html, /Checked page 2/);
+    assert.match(html, /Counts describe this checked page only\. More pages are available/);
+    assert.match(html, /partially measured · 5 checked · 4 current · 1 gap/);
+    assert.match(html, /Published Localized Presentation:<\/strong> measurement unavailable/);
+    assert.doesNotMatch(html, /0 checked|1 pending, 2 failed|Last activation snapshot/);
+    assert.match(html, /<details[^>]*><summary>CT\/PLP evidence and exact recovery details/);
+    assert.match(html, /7 historical failures/);
+    assert.match(html, /Reconciliation screening: requires more evidence/);
+    for (const exact of [
+      "ct", "initiative_record", "مبادرة/&lt;id&gt;", "ar", "version:v5/a", "policy/v3",
+      "gap", "missing_current_artifact", "civic_media_editorial",
+    ]) {
+      assert.ok(html.includes(`<bdi><code>${exact}</code></bdi>`), `Missing exact value: ${exact}`);
+    }
+    assert.match(html, /Recovery candidate/);
+    assert.equal(html.match(/<button/g)?.length, 2);
+    assert.match(html, /Recheck civic content coverage/);
+    assert.match(html, /Next civic content page/);
+    assert.doesNotMatch(html, /opaque-cursor/);
+  });
+
+  it("retains expired or failed pages as stale evidence without offering their cursor", () => {
+    for (const check of [
+      { ...civicCheck, failed: true } as const,
+      { ...civicCheck, page: { number: 2, report: { ...civicPage, expiresAt: civicPage.checkedAt } } },
+    ]) {
+      const html = renderToStaticMarkup(createElement(LocalizationCenterReport, {
+        plan,
+        contentChecks: { [language.languageId]: check },
+        onCheckContent: () => {},
+      }));
+      assert.match(html, /Stale — last checked page 2/);
+      assert.match(html, /5 checked · 4 current · 1 gap/);
+      assert.match(html, /Recheck civic content coverage/);
+      assert.doesNotMatch(html, /Next civic content page|More pages are available/);
+    }
   });
 
   it("shows catalog gaps, ownership, activation, and CT/PLP as separate signals", () => {
@@ -522,6 +593,53 @@ describe("Localization Center local rendering", () => {
     assert.match(runHtml, /4 · Revision 7 → 8 · 1 inserted · 2 confirmed · 1 replaced/);
     assert.match(runHtml, /Languages: 1 skipped · 1 blocked · 1 failed/);
   });
+});
+
+it("keeps independent content evidence across overview refreshes and invalidates unsafe reuse", () => {
+  const checks = { [language.languageId]: civicCheck };
+  const justBeforeExpiry = Date.parse(civicPage.expiresAt) - 1;
+  const refreshed = {
+    ...plan,
+    checkedAt: "2026-03-01T10:40:00Z",
+    source: { ...plan.source, revision: "source-b" },
+  };
+  assert.equal(reconcileContentChecks(checks, refreshed)[language.languageId], civicCheck);
+  assert.equal(contentCheckIsStale(civicCheck, justBeforeExpiry), false);
+  assert.equal(contentCheckIsStale(civicCheck, justBeforeExpiry + 1), true);
+
+  const changedActivation: LocalizationLanguagePlan = {
+    ...language,
+    activation: { ...language.activation, status: "completed", updatedAt: refreshed.checkedAt },
+  };
+  const disabled: LocalizationLanguagePlan = {
+    ...language,
+    content: { status: "disabled", coverage: [] },
+  };
+  for (const row of [changedActivation, disabled]) {
+    const invalidated = reconcileContentChecks(checks, { ...refreshed, languages: [row] });
+    assert.equal(contentCheckIsStale(invalidated[language.languageId]!, justBeforeExpiry), true);
+    assert.equal(reconcileContentChecks(invalidated, refreshed)[language.languageId]?.invalidated, true);
+  }
+  assert.deepEqual(reconcileContentChecks(checks, { ...refreshed, languages: [] }), {});
+  assert.deepEqual(reconcileContentChecks(checks, {
+    ...refreshed, languages: [{ ...language, locale: "fr" }],
+  }), {});
+});
+
+it("gets only the requested civic content page and encodes the language, cursor, and explicit refresh", async (t) => {
+  const requests: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string, init?: RequestInit) => {
+    const url = new URL(input);
+    requests.push(url.pathname + url.search);
+    assert.equal(init?.method, "GET");
+    assert.equal(init?.body, undefined);
+    return Response.json({ success: true, data: civicPage });
+  });
+  const path = "/api/v1/admin/languages/language%2Far/content-localization-status";
+  assert.deepEqual(await fetchAdminLanguageContentLocalizationStatus("language/ar"), civicPage);
+  await fetchAdminLanguageContentLocalizationStatus("language/ar", { cursor: "key/ar +=&" });
+  await fetchAdminLanguageContentLocalizationStatus("language/ar", { refresh: true });
+  assert.deepEqual(requests, [path, `${path}?cursor=key%2Far+%2B%3D%26`, `${path}?refresh=1`]);
 });
 
 it("posts only the token to the selected language and returns the publication result", async (t) => {

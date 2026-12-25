@@ -1,0 +1,59 @@
+import type { LanguageActivationJobStatus } from "./language-activation-job.js";
+
+export type LocalizationContentOwner = "ct" | "plp";
+
+export interface LocalizationContentStatusOwner {
+  readonly owner: LocalizationContentOwner;
+  /** Complete only when the full source scope was measured on this check. */
+  readonly measurement: "complete" | "partial" | "unavailable" | "not_applicable";
+  readonly checked: number;
+  readonly current: number;
+  readonly gaps: number;
+  readonly potential: number;
+  readonly ineligible: number;
+  readonly unknown: number;
+  readonly pending: number;
+  readonly running: number;
+  readonly historicalFailures: number;
+  readonly satisfied: number;
+  readonly obsolete: number;
+  readonly unmeasured: readonly string[];
+}
+
+export interface LocalizationContentStatusEntry {
+  readonly owner: LocalizationContentOwner;
+  readonly kind: string;
+  readonly sourceId: string;
+  readonly locale: string;
+  /** An observed historical version or the exact live version, depending on state. */
+  readonly version: string | null;
+  readonly schemaVersion?: string;
+  readonly state:
+    | "gap"
+    | "potential"
+    | "pending"
+    | "running"
+    | "historical_failure"
+    | "satisfied"
+    | "obsolete"
+    | "ineligible"
+    | "unknown";
+  readonly reason: string;
+  /** A read-only recovery candidate, never an executable offer. */
+  readonly recoveryCandidate?: true;
+}
+
+export interface LocalizationContentStatus {
+  readonly locale: string;
+  readonly checkedAt: string;
+  readonly expiresAt: string;
+  readonly nextCursor: string | null;
+  readonly activation: {
+    readonly status: LanguageActivationJobStatus | "not_recorded" | "unavailable";
+    readonly updatedAt: string | null;
+    /** A screening result, not a completion decision or permission to write. */
+    readonly reconciliation: "candidate" | "requires_more_evidence" | "not_applicable";
+  };
+  readonly owners: readonly LocalizationContentStatusOwner[];
+  readonly entries: readonly LocalizationContentStatusEntry[];
+}

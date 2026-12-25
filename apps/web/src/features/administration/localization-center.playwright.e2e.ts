@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type {
+  LocalizationContentStatus,
   LocalizationGeminiPreparation,
   LocalizationLanguagePlan,
   LocalizationPreparedPublicationResult,
@@ -145,7 +146,8 @@ async function mockApi(
   page: Page,
   steps: readonly {
     call: ApiCall;
-    response: LocalizationSynchronizationPlan | LocalizationPreparedPublicationResult | Record<string, unknown> | null;
+    response: LocalizationSynchronizationPlan | LocalizationPreparedPublicationResult |
+      LocalizationContentStatus | Record<string, unknown> | null;
     wait?: Promise<void>;
   }[],
 ) {
@@ -169,7 +171,12 @@ async function mockApi(
     if (method === "GET" && url.pathname === "/api/v1/admin/languages") {
       return reply({ languages: [] });
     }
-    if (url.pathname !== path && !url.pathname.startsWith(`${path}/`) && url.pathname !== pricingPath) {
+    if (
+      url.pathname !== path &&
+      !url.pathname.startsWith(`${path}/`) &&
+      url.pathname !== pricingPath &&
+      !/^\/api\/v1\/admin\/languages\/[^/]+\/content-localization-status$/.test(url.pathname)
+    ) {
       return reply(null, 404);
     }
 
@@ -192,6 +199,102 @@ async function openCenter(page: Page) {
 function detailToggle(center: Locator, text: RegExp) {
   return center.locator("summary").filter({ hasText: text });
 }
+
+test("checks civic coverage only on demand, pages locally, and keeps stale evidence read-only", async ({ page }) => {
+  const measuredAt = "2026-03-01T10:01:00Z";
+  await page.clock.install({ time: new Date(measuredAt) });
+  const report = plan(language("ar", "Arabic"), language("fr", "French"));
+  const refreshed = { ...report, source: { ...report.source, revision: "source-2" } };
+  const contentPath = "/api/v1/admin/languages/lang-ar/content-localization-status";
+  const request = (query = ""): ApiCall => ({ method: "GET", path: contentPath + query });
+  const heldCheck = holdResponse();
+  const ct: LocalizationContentStatus["owners"][number] = {
+    owner: "ct", measurement: "partial", checked: 10, current: 8, gaps: 2,
+    potential: 0, ineligible: 0, unknown: 0, pending: 0, running: 0,
+    historicalFailures: 1, satisfied: 0, obsolete: 0, unmeasured: ["not_yet_measured"],
+  };
+  const first: LocalizationContentStatus = {
+    locale: "ar", checkedAt: measuredAt, expiresAt: "2026-03-01T10:05:00Z",
+    nextCursor: "key/ar +=&",
+    activation: { status: "not_recorded", updatedAt: null, reconciliation: "requires_more_evidence" },
+    owners: [ct],
+    entries: [{
+      owner: "ct", kind: "initiative", sourceId: "مبادرة-1", locale: "ar",
+      version: "version/01", schemaVersion: "schema/v2", state: "gap",
+      reason: "missing_current_artifact", recoveryCandidate: true,
+    }],
+  };
+  const second: LocalizationContentStatus = {
+    ...first, nextCursor: "next-again", owners: [{ ...ct, checked: 3, current: 3, gaps: 0 }],
+    entries: [],
+  };
+  const steps = [
+    { call: checkPlan, response: report },
+    { call: request(), response: first, wait: heldCheck.wait },
+    { call: checkPlan, response: refreshed },
+    { call: request("?cursor=key%2Far+%2B%3D%26"), response: second },
+    { call: request("?cursor=next-again"), response: null },
+    { call: request("?refresh=1"), response: { ...first, expiresAt: "2026-03-01T10:03:00Z" } },
+  ];
+  const calls = await mockApi(page, steps);
+  const center = await openCenter(page);
+  await detailToggle(center, /^Language details and diagnostics$/).click();
+  const arabicToggle = detailToggle(center, /^Arabic/);
+  const frenchToggle = detailToggle(center, /^French/);
+  await arabicToggle.click();
+  await frenchToggle.click();
+  const arabic = arabicToggle.locator("..");
+  const next = arabic.getByRole("button", { name: "Next civic content page" });
+  const recheck = arabic.getByRole("button", { name: "Recheck civic content coverage", exact: true });
+  const initialCheck = arabic.getByRole("button", { name: "Check civic content coverage", exact: true });
+  await expect(initialCheck).toBeVisible();
+  expect(calls).toEqual([checkPlan]);
+
+  try {
+    await initialCheck.evaluate((button: HTMLButtonElement) => {
+      button.click();
+      button.click();
+    });
+    await expect(arabic.getByRole("button", { name: /Checking content/ })).toBeDisabled();
+    await expect.poll(() => [...calls]).toEqual(steps.slice(0, 2).map(({ call }) => call));
+  } finally {
+    heldCheck.release();
+  }
+  await expect(arabicToggle).toContainText("Checked page 1");
+  await expect(frenchToggle).toContainText("Civic content: Not checked");
+  await detailToggle(arabic, /^CT\/PLP evidence and exact recovery details$/).click();
+  await expect(arabic.locator("bdi code", { hasText: /^مبادرة-1$/ })).toBeVisible();
+  await expect(arabic.locator("bdi code", { hasText: /^version\/01$/ })).toBeVisible();
+  await expect(arabic.getByRole("button")).toHaveCount(2);
+
+  const refreshOverview = center.getByRole("button", { name: "Check synchronization status", exact: true });
+  await refreshOverview.click();
+  await expect(refreshOverview).toBeEnabled();
+  await expect(arabicToggle).toContainText("Checked page 1");
+  expect(calls).toEqual(steps.slice(0, 3).map(({ call }) => call));
+
+  await next.click();
+  await expect(arabicToggle).toContainText("Checked page 2");
+  await expect(arabic).toContainText("3 checked · 3 current · 0 gaps");
+  await expect(arabic).not.toContainText("10 checked");
+  await expect(arabic.locator("bdi code", { hasText: /^مبادرة-1$/ })).toHaveCount(0);
+
+  await next.click();
+  await expect(arabic.getByRole("alert")).toContainText("Could not check civic content coverage");
+  await expect(arabicToggle).toContainText("Stale — last checked page 2");
+  await expect(arabic).toContainText("3 checked · 3 current · 0 gaps");
+  await expect(next).toHaveCount(0);
+  await expect(frenchToggle).toContainText("Civic content: Not checked");
+
+  await recheck.click();
+  await expect(arabicToggle).toContainText("Checked page 1");
+  await expect(arabic.getByRole("alert")).toHaveCount(0);
+  await expect(next).toBeVisible();
+  await page.clock.fastForward(3 * 60_000);
+  await expect(arabicToggle).toContainText("Stale — last checked page 1");
+  await expect(next).toHaveCount(0);
+  expect(calls).toEqual(steps.map(({ call }) => call));
+});
 
 test("keeps Gemini pricing in advanced settings and refreshes the offer only after verified pricing is saved", async ({ page }) => {
   const report = { ...plan(language("es", "Spanish")), geminiPreparation: geminiOffer("old-pricing") };

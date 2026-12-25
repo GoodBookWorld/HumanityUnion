@@ -10,16 +10,27 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   approveAdminLocalizationReviewBatch,
+  fetchAdminLanguageContentLocalizationStatus,
   fetchLocalizationSynchronizationPlan,
   prepareAdminLocalizationWithGemini,
   publishAdminPreparedLocalization,
 } from "../admin-languages-api";
+import {
+  canCheckContent,
+  contentCheckIsStale,
+  invalidateContentChecks,
+  reconcileContentChecks,
+  sameContentLocale,
+  type ContentCheckAction,
+  type ContentChecks,
+} from "../localization-content-check";
 import {
   preparedPublicationDecision,
   runPreparedLocalization,
   summarizeLocalization,
   type LocalizationRun,
 } from "../localization-synchronization-run";
+import { contentCheckLabel, LocalizationContentDiagnostics } from "./LocalizationContentDiagnostics";
 import { LocalizationGeminiPreparationPanel } from "./LocalizationGeminiPreparationPanel";
 import { LocalizationGeminiPricingSettings } from "./LocalizationGeminiPricingSettings";
 import {
@@ -60,21 +71,6 @@ function catalogOwnershipLabel(writes: LocalizationLanguagePlan["catalog"]["writ
     default: return "not reported";
   }
 }
-
-const contentLabel = {
-  not_checked: "Not checked",
-  disabled: "Disabled for this language",
-  frozen: "Frozen by configuration",
-  measured: "Measured civic readiness scope",
-  partial: "Partially measured",
-  unavailable: "Measurement unavailable",
-  not_applicable: "Not applicable",
-};
-
-const coverageOwners = {
-  content_translation: "Content Translation",
-  published_presentation: "Published Localized Presentation",
-};
 
 function localDate(value: string) {
   return new Date(value).toLocaleString();
@@ -447,64 +443,9 @@ export function LocalizationRunReport({ run }: { readonly run: LocalizationRun }
   );
 }
 
-function ContentSummary({ language }: { readonly language: LocalizationLanguagePlan }) {
-  const { content, activation } = language;
-  const last = activation.lastRecordedContentWork;
-  return (
-    <>
-      <p className="hu-caption">
-        Search localization: {language.searchEnabled ? "enabled" : "off"} · Translated Search
-        coverage is not checked.
-      </p>
-      <p className="hu-caption">
-        Last recorded activation: {activation.status.replaceAll("_", " ")}
-        {activation.updatedAt ? ` · ${localDate(activation.updatedAt)}` : ""}
-      </p>
-      <p className="hu-caption">
-        Content Translation / Published Localized Presentation: {contentLabel[content.status]}.
-      </p>
-      {last && content.status !== "measured" && content.status !== "partial" ? (
-        <p className="hu-caption">
-          Last activation snapshot, not current queue totals: Content Translation {last.ct.pending}{" "}
-          pending, {last.ct.failed} failed; Published Localized Presentation {last.plp.pending}{" "}
-          pending, {last.plp.failed} failed.
-        </p>
-      ) : null}
-      {content.plpJobs ? (
-        <p className="hu-caption">
-          PLP job sample ({content.plpJobs.sampled} records): {content.plpJobs.pending} pending,{" "}
-          {content.plpJobs.running} running, {content.plpJobs.failed} failed. This is not a queue
-          total.
-        </p>
-      ) : null}
-      {content.coverage.length > 0 ? (
-        <ul className="localization-center__list">
-          {content.coverage.map(({ owner, kind, counts }) => (
-            <li key={`${owner}:${kind}`} className="hu-caption">
-              {coverageOwners[owner]} · {kind.replaceAll("_", " ")}:{" "}
-              {counts ? (
-                <>
-                  {counts.current} current, {counts.pending} pending, {counts.failed} failed,{" "}
-                  {counts.missing} missing, {counts.stale} stale, {counts.invalid} invalid
-                  {counts.activeWork ? `, ${counts.activeWork} with active work` : ""}
-                  {counts.preflightBlocked
-                    ? `, ${counts.preflightBlocked} could not be assessed`
-                    : ""}
-                </>
-              ) : (
-                "not measured"
-              )}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </>
-  );
-}
-
 export function LocalizationCenterReport({
   plan,
-  checkedLanguages = {},
+  contentChecks = {},
   checking = false,
   checkingContentId = null,
   run,
@@ -513,15 +454,30 @@ export function LocalizationCenterReport({
   onPublishPrepared,
 }: {
   readonly plan: LocalizationSynchronizationPlan;
-  readonly checkedLanguages?: Readonly<Record<string, LocalizationLanguagePlan>>;
+  readonly contentChecks?: ContentChecks;
   readonly checking?: boolean;
   readonly checkingContentId?: string | null;
   readonly run?: LocalizationRun | null;
   readonly publicationNeedsRefresh?: boolean;
-  readonly onCheckContent: (languageId: string) => void;
+  readonly onCheckContent: (languageId: string, action: ContentCheckAction) => void;
   readonly onPublishPrepared?: (languageId: string) => void;
 }) {
   const busy = checking || checkingContentId != null || (run != null && run.phase !== "finished");
+  const [clockTick, refreshClock] = useState(0);
+  const now = Date.now();
+  const nextExpiry = Object.values(contentChecks).reduce((next, check) => {
+    if (!check.page || contentCheckIsStale(check, now)) return next;
+    return Math.min(next, Date.parse(check.page.report.expiresAt));
+  }, Infinity);
+  useEffect(() => {
+    if (!Number.isFinite(nextExpiry)) return;
+    const timer = setTimeout(
+      () => refreshClock((tick) => tick + 1),
+      Math.min(2_147_483_647, Math.max(0, nextExpiry - Date.now())),
+    );
+    return () => clearTimeout(timer);
+  }, [clockTick, nextExpiry]);
+
   return (
     <details className="localization-center__language">
       <summary>Language details and diagnostics</summary>
@@ -563,18 +519,17 @@ export function LocalizationCenterReport({
           const count = catalog.counts;
           const prepared = catalog.preparedPublication;
           const decision = preparedPublicationDecision(language);
-          const detail = checkedLanguages[languageId] ?? language;
-          const issues = [
-            ...language.issues.filter(({ resource }) => resource === "ui_catalog"),
-            ...detail.issues.filter(({ resource }) => resource !== "ui_catalog"),
-          ];
+          const check = contentChecks[languageId];
+          const stale = check ? contentCheckIsStale(check, now) : false;
+          const issues = language.issues;
           return (
             <details key={languageId} className="localization-center__language">
               <summary>
                 <strong>{language.englishName}</strong> (<bdi>{language.locale}</bdi>) ·{" "}
                 UI catalog: {catalogReadinessLabel(catalog)} · Catalog writes:{" "}
                 {catalogOwnershipLabel(catalog.writeAvailability)} · Activation:{" "}
-                {detail.activation.status.replaceAll("_", " ")}
+                {language.activation.status.replaceAll("_", " ")} · Civic content:{" "}
+                {contentCheckLabel(language, check, stale)}
               </summary>
               {count && catalog.publication !== "canonical_source" ? (
                 <p className="hu-caption">
@@ -645,20 +600,14 @@ export function LocalizationCenterReport({
                   ))}
                 </ul>
               ) : null}
-              <h3 className="hu-caption">Activation and CT/PLP diagnostics</h3>
-              <ContentSummary language={detail} />
-              {!["disabled", "frozen", "not_applicable"].includes(detail.content.status) ? (
-                <button
-                  type="button"
-                  className="hu-button hu-button--secondary"
-                  disabled={busy}
-                  onClick={() => onCheckContent(languageId)}
-                >
-                  {checkingContentId === languageId
-                    ? "Checking content…"
-                    : "Check civic content coverage"}
-                </button>
-              ) : null}
+              <LocalizationContentDiagnostics
+                language={language}
+                check={check}
+                stale={stale}
+                busy={busy}
+                checking={checkingContentId === languageId}
+                onCheck={(action) => onCheckContent(languageId, action)}
+              />
             </details>
           );
         })}
@@ -671,10 +620,7 @@ export function LocalizationCenter() {
   const [plan, setPlan] = useState<LocalizationSynchronizationPlan | null>(null);
   const [checking, setChecking] = useState(true);
   const [checkingContentId, setCheckingContentId] = useState<string | null>(null);
-  const [checkedLanguages, setCheckedLanguages] = useState<
-    Record<string, LocalizationLanguagePlan>
-  >({});
-  const [contentError, setContentError] = useState<string | null>(null);
+  const [contentChecks, setContentChecks] = useState<ContentChecks>({});
   const [reportWarning, setReportWarning] = useState<string | null>(null);
   const [approving, setApproving] = useState(false);
   const [reviewNotice, setReviewNotice] = useState<{ ok: boolean; message: string } | null>(null);
@@ -686,13 +632,13 @@ export function LocalizationCenter() {
   const mutationController = useRef<AbortController | null>(null);
 
   const refreshReport = useCallback(async (signal?: AbortSignal) => {
-    const report = await fetchLocalizationSynchronizationPlan(
-      undefined,
-      AbortSignal.timeout(30_000),
-    );
+    const report = await fetchLocalizationSynchronizationPlan(AbortSignal.timeout(30_000)).catch((error) => {
+      if (!signal?.aborted) setContentChecks(invalidateContentChecks);
+      throw error;
+    });
     if (!signal?.aborted) {
       setPlan(report);
-      setCheckedLanguages({});
+      setContentChecks((previous) => reconcileContentChecks(previous, report));
       setReportWarning(null);
       setPreparationNotice(null);
     }
@@ -703,7 +649,6 @@ export function LocalizationCenter() {
     if (requestInFlight.current) return;
     requestInFlight.current = true;
     setChecking(true);
-    setContentError(null);
     setReviewNotice(null);
     try {
       await refreshReport();
@@ -724,33 +669,53 @@ export function LocalizationCenter() {
     return () => mutationController.current?.abort();
   }, [check]);
 
-  async function checkContent(languageId: string) {
-    if (requestInFlight.current) return;
+  async function checkContent(languageId: string, action: ContentCheckAction) {
+    if (requestInFlight.current || !plan) return;
+    const language = plan.languages.find((item) => item.languageId === languageId);
+    if (!language || !canCheckContent(language)) return;
+    const previousCheck = contentChecks[languageId];
+    const previousPage = previousCheck?.page;
+    const cursor = action === "next" ? previousPage?.report.nextCursor : undefined;
+    if (action === "next" && (cursor == null || !previousCheck || contentCheckIsStale(previousCheck, Date.now()))) {
+      return;
+    }
+
     requestInFlight.current = true;
     setCheckingContentId(languageId);
-    setContentError(null);
     try {
-      const report = await fetchLocalizationSynchronizationPlan(languageId);
+      const report = await fetchAdminLanguageContentLocalizationStatus(languageId, {
+        cursor: cursor ?? undefined,
+        refresh: action === "recheck" ? true : undefined,
+        signal: AbortSignal.timeout(30_000),
+      });
+      const checkedAt = Date.parse(report?.checkedAt ?? "");
+      const expiresAt = Date.parse(report?.expiresAt ?? "");
       if (
-        plan &&
-        (report.source.revision !== plan.source.revision ||
-          report.parity.checkout !== plan.parity.checkout)
+        !report ||
+        typeof report.locale !== "string" ||
+        !sameContentLocale(report.locale, language.locale) ||
+        !Number.isFinite(checkedAt) ||
+        !Number.isFinite(expiresAt) ||
+        expiresAt <= checkedAt ||
+        (report.nextCursor !== null && (typeof report.nextCursor !== "string" || !report.nextCursor)) ||
+        !report.activation ||
+        !Array.isArray(report.owners) ||
+        !Array.isArray(report.entries)
       ) {
-        setReportWarning(
-          (previous) =>
-            previous ??
-            "The catalog source changed. Check synchronization status again before comparing content coverage.",
-        );
-        return;
+        throw new Error("Missing civic content status evidence");
       }
-      const language = report.languages.find((item) => item.languageId === languageId);
-      if (!language) throw new Error("Missing coverage result");
-      setCheckedLanguages((previous) => ({
+      setContentChecks((previous) => reconcileContentChecks({
         ...previous,
-        [languageId]: language,
-      }));
+        [languageId]: {
+          locale: language.locale,
+          page: { report, number: action === "next" ? (previousPage?.number ?? 0) + 1 : 1 },
+        },
+      }, plan));
     } catch {
-      setContentError("Could not check civic content coverage for this language. Try again.");
+      setContentChecks((previous) => ({
+        ...previous,
+        [languageId]: { ...previous[languageId], locale: language.locale, failed: true },
+      }));
     } finally {
       requestInFlight.current = false;
       setCheckingContentId(null);
@@ -770,7 +735,6 @@ export function LocalizationCenter() {
     requestInFlight.current = true;
     const controller = new AbortController();
     mutationController.current = controller;
-    setContentError(null);
     setReviewNotice(null);
     try {
       const completed = await runPreparedLocalization({
@@ -803,7 +767,6 @@ export function LocalizationCenter() {
     mutationController.current = controller;
     setApproving(true);
     setReviewNotice(null);
-    setContentError(null);
     try {
       // Even if the POST response is lost, only the next report can confirm the outcome.
       await approveAdminLocalizationReviewBatch(batchId, token, AbortSignal.timeout(30_000)).catch(
@@ -850,7 +813,6 @@ export function LocalizationCenter() {
     mutationController.current = controller;
     setPreparing(true);
     setPreparationNotice(null);
-    setContentError(null);
     try {
       // The response can be lost after work starts. Only the refreshed plan reports durable state.
       const acknowledged = await prepareAdminLocalizationWithGemini(
@@ -975,11 +937,6 @@ export function LocalizationCenter() {
           {reportWarning}
         </p>
       ) : null}
-      {contentError ? (
-        <p role="alert" className="hu-caption">
-          {contentError}
-        </p>
-      ) : null}
       {run ? <LocalizationRunReport run={run} /> : null}
       {summary ? (
         <>
@@ -992,19 +949,20 @@ export function LocalizationCenter() {
               ? `${summary.activationAttention} languages have activation notices. `
               : ""}
             UI synchronization doesn’t change language activation, Content Translation, or
-            Published Localized Presentation. See language details below.
+            Published Localized Presentation. Check civic content by language below without calling a
+            translation provider.
           </p>
         </>
       ) : null}
       {plan ? (
         <LocalizationCenterReport
           plan={plan}
-          checkedLanguages={checkedLanguages}
+          contentChecks={contentChecks}
           checking={checking || approving || preparing}
           checkingContentId={checkingContentId}
           run={run}
           publicationNeedsRefresh={reportWarning != null}
-          onCheckContent={(languageId) => void checkContent(languageId)}
+          onCheckContent={(languageId, action) => void checkContent(languageId, action)}
           onPublishPrepared={(languageId) => void synchronize(languageId)}
         />
       ) : null}

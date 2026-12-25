@@ -6,6 +6,7 @@ import type {
   LanguageTextDirection,
   LanguageUiTranslationStatus,
   LanguageWebUiReadinessSlice,
+  LocalizationContentStatus,
   LocalizationGeminiPricingSettings,
   LocalizationGeminiPricingUpdate,
   LocalizationPreparedPublicationResult,
@@ -78,13 +79,22 @@ export function updateAdminGeminiPricing(
 }
 
 export function fetchLocalizationSynchronizationPlan(
-  contentLanguageId?: string,
   signal?: AbortSignal,
 ): Promise<LocalizationSynchronizationPlan> {
-  const query = contentLanguageId == null ? "" : `?${new URLSearchParams({ contentLanguageId })}`;
-  return apiRequest<LocalizationSynchronizationPlan>(
-    `${LOCALIZATION_SYNCHRONIZATION_PLAN_PATH}${query}`,
-    { signal },
+  return apiRequest<LocalizationSynchronizationPlan>(LOCALIZATION_SYNCHRONIZATION_PLAN_PATH, { signal });
+}
+
+/** Explicit, provider-free observation of one civic content status page. */
+export function fetchAdminLanguageContentLocalizationStatus(
+  languageId: string,
+  options?: { readonly cursor?: string; readonly refresh?: true; readonly signal?: AbortSignal },
+): Promise<LocalizationContentStatus> {
+  const query = new URLSearchParams();
+  if (options?.cursor !== undefined) query.set("cursor", options.cursor);
+  if (options?.refresh) query.set("refresh", "1");
+  return apiRequest<LocalizationContentStatus>(
+    `${ADMIN_LANGUAGES_PATH}/${encodeURIComponent(languageId)}/content-localization-status${query.size ? `?${query}` : ""}`,
+    { method: "GET", signal: options?.signal },
   );
 }
 
