@@ -5,6 +5,7 @@
 
 import { writeSync } from "node:fs";
 
+import { takeWebAllocationDiagnosticSample } from "./web-request-allocation-diagnostic";
 import {
   defaultCgroupMemoryFileReader,
   readCgroupMemoryBytes,
@@ -386,7 +387,13 @@ function emitSample(input: {
   readonly nowMs?: number;
 }): boolean {
   try {
-    const record = buildWebMemorySampleRecord(input);
+    const record: Record<string, string | number | object | null> = buildWebMemorySampleRecord(input);
+    try {
+      const allocations = takeWebAllocationDiagnosticSample();
+      if (allocations) record.allocationDiagnostics = allocations;
+    } catch {
+      // The temporary probe must not suppress the existing memory sample.
+    }
     const line = JSON.stringify(record);
     samplerState().deps.writeLine(line);
     const rss = record.rss;

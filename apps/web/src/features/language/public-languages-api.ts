@@ -20,6 +20,12 @@ import type {
 } from "@hu/types";
 
 import { API_BASE_URL } from "../../lib/api-base-url";
+import {
+  beginWebAllocation,
+  endWebAllocation,
+  noteWebAllocationResponse,
+  readWebAllocationJson,
+} from "../../lib/system-health/web-request-allocation-diagnostic";
 
 export interface SelectablePublicLanguage {
   readonly languageId: string;
@@ -114,18 +120,27 @@ function parseLanguagesEnvelope(payload: unknown): LanguageRegistryPublicListRes
  * Used by POST /api/hu-lang write validation. Never process-lifetime cached.
  */
 export async function fetchPublicLanguagesAuthoritative(): Promise<LanguageRegistryPublicListResponse> {
-  const response = await fetch(`${API_BASE_URL}/api/v1/languages`, {
-    method: "GET",
-    cache: "no-store",
-    headers: { Accept: "application/json" },
-    credentials: "omit",
-  });
+  const allocation = beginWebAllocation("registry");
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/v1/languages`, {
+      method: "GET",
+      cache: "no-store",
+      headers: { Accept: "application/json" },
+      credentials: "omit",
+    });
+    if (allocation) noteWebAllocationResponse(allocation, response);
 
-  if (!response.ok) {
-    throw new Error("Unable to load languages.");
+    if (!response.ok) {
+      throw new Error("Unable to load languages.");
+    }
+
+    const payload: unknown = allocation
+      ? await readWebAllocationJson(response, allocation)
+      : await response.json();
+    return parseLanguagesEnvelope(payload);
+  } finally {
+    if (allocation) endWebAllocation(allocation);
   }
-
-  return parseLanguagesEnvelope(await response.json());
 }
 
 async function fetchPublicLanguagesForClient(): Promise<LanguageRegistryPublicListResponse> {

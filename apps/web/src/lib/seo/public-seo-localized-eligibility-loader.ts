@@ -25,6 +25,12 @@ import {
 } from "./public-seo-localized-eligibility";
 import { runSeoEvidenceFetch } from "./seo-evidence-fetch-gate";
 import { withSeoEligibilityOperation } from "../system-health/web-memory-sampler";
+import {
+  beginWebAllocation,
+  endWebAllocation,
+  noteWebAllocationResponse,
+  readWebAllocationJson,
+} from "../system-health/web-request-allocation-diagnostic";
 import { normalizeCanonicalPath } from "./public-site-url";
 
 const RESOLVE_TIMEOUT_MS = 2_500;
@@ -194,6 +200,7 @@ async function publishedWebUi(locale: string): Promise<boolean> {
     return false;
   }
   return runSeoEvidenceFetch(evidenceKey(["web-ui", tag, API_BASE_URL, "evidence"]), async () => {
+    const allocation = beginWebAllocation("evidence", tag);
     try {
       const response = await fetch(
         `${API_BASE_URL}/api/v1/web-ui-message-packs?locale=${encodeURIComponent(tag)}&view=evidence`,
@@ -203,16 +210,21 @@ async function publishedWebUi(locale: string): Promise<boolean> {
           headers: { Accept: "application/json" },
         },
       );
+      if (allocation) noteWebAllocationResponse(allocation, response);
       if (!response.ok) {
         return false;
       }
-      const envelope = (await response.json()) as {
+      const envelope: {
         success?: boolean;
         data?: unknown;
-      };
+      } = allocation
+        ? await readWebAllocationJson(response, allocation)
+        : await response.json();
       return webUiPublishedFromEnvelope(envelope);
     } catch {
       return false;
+    } finally {
+      if (allocation) endWebAllocation(allocation);
     }
   });
 }
@@ -281,6 +293,7 @@ async function presentationCurrent(input: {
       API_BASE_URL,
     ]),
     async () => {
+      const allocation = beginWebAllocation("ct", locale);
       try {
         const url =
           `${API_BASE_URL}/api/v1/translations/resolve/${input.sourceKind}/` +
@@ -292,16 +305,21 @@ async function presentationCurrent(input: {
           credentials: "omit",
           signal: AbortSignal.timeout(RESOLVE_TIMEOUT_MS),
         });
+        if (allocation) noteWebAllocationResponse(allocation, response);
         if (!response.ok) {
           return false;
         }
-        const envelope = (await response.json()) as {
+        const envelope: {
           data?: { presentationMode?: string; isStale?: boolean };
-        };
+        } = allocation
+          ? await readWebAllocationJson(response, allocation)
+          : await response.json();
         const data = envelope.data;
         return data?.presentationMode === "preferred_translation" && data.isStale !== true;
       } catch {
         return false;
+      } finally {
+        if (allocation) endWebAllocation(allocation);
       }
     },
   );
@@ -325,6 +343,7 @@ async function resolveBlogPostIdForSeo(slug: string): Promise<string | null> {
   return runSeoEvidenceFetch(
     evidenceKey(["blog-post-id", slug, API_BASE_URL]),
     async () => {
+      const allocation = beginWebAllocation("blog");
       try {
         const response = await fetch(
           `${API_BASE_URL}/api/v1/public/blog/${encodeURIComponent(slug)}`,
@@ -335,14 +354,19 @@ async function resolveBlogPostIdForSeo(slug: string): Promise<string | null> {
             signal: AbortSignal.timeout(RESOLVE_TIMEOUT_MS),
           },
         );
+        if (allocation) noteWebAllocationResponse(allocation, response);
         if (!response.ok) {
           return null;
         }
-        const envelope = (await response.json()) as { data?: { postId?: unknown } };
+        const envelope: { data?: { postId?: unknown } } = allocation
+          ? await readWebAllocationJson(response, allocation)
+          : await response.json();
         const postId = envelope.data?.postId;
         return typeof postId === "string" && postId.trim() ? postId.trim() : null;
       } catch {
         return null;
+      } finally {
+        if (allocation) endWebAllocation(allocation);
       }
     },
   );

@@ -7,6 +7,12 @@ import type { LegalDocumentType, ResolvedLocalizedLegalDocument } from "@hu/type
 import { CANONICAL_LEGAL_SOURCE_VERSIONS } from "@hu/types";
 
 import { API_BASE_URL } from "../../lib/api-base-url";
+import {
+  beginWebAllocation,
+  endWebAllocation,
+  noteWebAllocationResponse,
+  readWebAllocationJson,
+} from "../../lib/system-health/web-request-allocation-diagnostic";
 
 const EXPECTED_LEGAL_FALLBACK_SOURCE = "expected_legal_fallback" as const;
 
@@ -55,6 +61,7 @@ export async function resolveLocalizedLegalBody(
   locale: string,
 ): Promise<ResolvedLocalizedLegalDocument> {
   const requested = locale.trim() || "en";
+  const allocation = beginWebAllocation("legal", requested);
   try {
     const response = await fetch(
       `${API_BASE_URL}/api/v1/legal-localization?documentType=${encodeURIComponent(documentType)}&locale=${encodeURIComponent(requested)}`,
@@ -66,11 +73,17 @@ export async function resolveLocalizedLegalBody(
         signal: AbortSignal.timeout(3_000),
       },
     );
+    if (allocation) noteWebAllocationResponse(allocation, response);
     if (!response.ok) {
       return fallbackLocalizedLegalBody(documentType, requested);
     }
-    return parseResolved(await response.json(), documentType, requested);
+    const payload: unknown = allocation
+      ? await readWebAllocationJson(response, allocation)
+      : await response.json();
+    return parseResolved(payload, documentType, requested);
   } catch {
     return fallbackLocalizedLegalBody(documentType, requested);
+  } finally {
+    if (allocation) endWebAllocation(allocation);
   }
 }

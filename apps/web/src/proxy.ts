@@ -25,6 +25,12 @@ import { resolveCanonicalPublicSeoLocalePathname } from "./lib/seo/public-seo-lo
 
 import { API_BASE_URL } from "./lib/api-base-url";
 import {
+  beginWebAllocation,
+  endWebAllocation,
+  noteWebAllocationResponse,
+  readWebAllocationJson,
+} from "./lib/system-health/web-request-allocation-diagnostic";
+import {
   HU_PATHNAME_HEADER,
   HU_URL_LOCALE_SEGMENT_HEADER,
 } from "./features/language/public-seo-locale-headers";
@@ -45,6 +51,7 @@ const BLOG_UNSUBSCRIBE_INTERNAL_PATH = "/api/internal/blog-subscribe-unsubscribe
 async function fetchSeoProxyRegistryCatalog(): Promise<
   readonly SeoProxyRegistryLocaleRow[] | null
 > {
+  const allocation = beginWebAllocation("registry");
   try {
     const response = await fetch(`${API_BASE_URL}/api/v1/languages`, {
       method: "GET",
@@ -52,10 +59,13 @@ async function fetchSeoProxyRegistryCatalog(): Promise<
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(2_000),
     });
+    if (allocation) noteWebAllocationResponse(allocation, response);
     if (!response.ok) {
       return null;
     }
-    const envelope = (await response.json()) as {
+    const envelope = (allocation
+      ? await readWebAllocationJson(response, allocation)
+      : await response.json()) as {
       success?: boolean;
       data?: LanguageRegistryPublicListResponse;
     };
@@ -73,6 +83,8 @@ async function fetchSeoProxyRegistryCatalog(): Promise<
     }));
   } catch {
     return null;
+  } finally {
+    if (allocation) endWebAllocation(allocation);
   }
 }
 

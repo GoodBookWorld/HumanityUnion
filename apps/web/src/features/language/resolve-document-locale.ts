@@ -30,6 +30,12 @@ import { cache } from "react";
 
 import { API_BASE_URL } from "../../lib/api-base-url";
 import {
+  beginWebAllocation,
+  endWebAllocation,
+  noteWebAllocationResponse,
+  readWebAllocationJson,
+} from "../../lib/system-health/web-request-allocation-diagnostic";
+import {
   HU_PATHNAME_HEADER,
   HU_URL_LOCALE_SEGMENT_HEADER,
 } from "./public-seo-locale-headers";
@@ -65,6 +71,7 @@ function toSeoRoutingCatalog(
 async function fetchEnabledLocaleCatalogUncached(): Promise<
   readonly PublicSeoLocaleRoutingCatalogEntry[]
 > {
+  const allocation = beginWebAllocation("registry");
   try {
     const response = await fetch(`${API_BASE_URL}/api/v1/languages`, {
       method: "GET",
@@ -72,10 +79,13 @@ async function fetchEnabledLocaleCatalogUncached(): Promise<
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(2_500),
     });
+    if (allocation) noteWebAllocationResponse(allocation, response);
     if (!response.ok) {
       return ENGLISH_ONLY_CATALOG;
     }
-    const envelope = (await response.json()) as {
+    const envelope = (allocation
+      ? await readWebAllocationJson(response, allocation)
+      : await response.json()) as {
       success?: boolean;
       data?: LanguageRegistryPublicListResponse;
     };
@@ -93,6 +103,8 @@ async function fetchEnabledLocaleCatalogUncached(): Promise<
     }));
   } catch {
     return ENGLISH_ONLY_CATALOG;
+  } finally {
+    if (allocation) endWebAllocation(allocation);
   }
 }
 

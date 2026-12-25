@@ -6,6 +6,12 @@
 import type { AbstractIntlMessages } from "next-intl";
 
 import { API_BASE_URL } from "../../lib/api-base-url";
+import {
+  beginWebAllocation,
+  endWebAllocation,
+  noteWebAllocationResponse,
+  readWebAllocationJson,
+} from "../../lib/system-health/web-request-allocation-diagnostic";
 import type { UiMessagePack, UiMessagePackSource } from "./remote-pack-seam";
 
 /**
@@ -18,6 +24,7 @@ export async function loadRemoteUiMessagePack(locale: string): Promise<UiMessage
     return null;
   }
 
+  const allocation = beginWebAllocation("catalog", tag);
   try {
     const response = await fetch(
       `${API_BASE_URL}/api/v1/web-ui-message-packs?locale=${encodeURIComponent(tag)}`,
@@ -27,20 +34,23 @@ export async function loadRemoteUiMessagePack(locale: string): Promise<UiMessage
         headers: { Accept: "application/json" },
       },
     );
+    if (allocation) noteWebAllocationResponse(allocation, response);
     if (response.status === 404) {
       return null;
     }
     if (!response.ok) {
       return null;
     }
-    const envelope = (await response.json()) as {
+    const envelope: {
       success?: boolean;
       data?: {
         locale?: string;
         messages?: AbstractIntlMessages;
         source?: string;
       };
-    };
+    } = allocation
+      ? await readWebAllocationJson(response, allocation)
+      : await response.json();
     if (!envelope.success || !envelope.data?.messages || typeof envelope.data.messages !== "object") {
       return null;
     }
@@ -51,6 +61,8 @@ export async function loadRemoteUiMessagePack(locale: string): Promise<UiMessage
     };
   } catch {
     return null;
+  } finally {
+    if (allocation) endWebAllocation(allocation);
   }
 }
 

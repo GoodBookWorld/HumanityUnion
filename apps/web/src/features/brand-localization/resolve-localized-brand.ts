@@ -7,6 +7,12 @@ import type { ResolvedLocalizedBrand } from "@hu/types";
 import { CANONICAL_ENGLISH_BRAND_FALLBACK } from "@hu/types";
 
 import { API_BASE_URL } from "../../lib/api-base-url";
+import {
+  beginWebAllocation,
+  endWebAllocation,
+  noteWebAllocationResponse,
+  readWebAllocationJson,
+} from "../../lib/system-health/web-request-allocation-diagnostic";
 
 export const BRAND_LOCALIZATION_CLIENT_CACHE_TTL_MS = 30_000;
 
@@ -59,19 +65,28 @@ function parseResolved(payload: unknown, requestedLocale: string): ResolvedLocal
 
 async function fetchResolvedBrand(locale: string): Promise<ResolvedLocalizedBrand> {
   const requested = locale.trim() || "en";
-  const response = await fetch(
-    `${API_BASE_URL}/api/v1/brand-localization?locale=${encodeURIComponent(requested)}`,
-    {
-      method: "GET",
-      cache: "no-store",
-      headers: { Accept: "application/json" },
-      credentials: "omit",
-    },
-  );
-  if (!response.ok) {
-    return builtinResolved(requested);
+  const allocation = beginWebAllocation("brand", requested);
+  try {
+    const response = await fetch(
+      `${API_BASE_URL}/api/v1/brand-localization?locale=${encodeURIComponent(requested)}`,
+      {
+        method: "GET",
+        cache: "no-store",
+        headers: { Accept: "application/json" },
+        credentials: "omit",
+      },
+    );
+    if (allocation) noteWebAllocationResponse(allocation, response);
+    if (!response.ok) {
+      return builtinResolved(requested);
+    }
+    const payload: unknown = allocation
+      ? await readWebAllocationJson(response, allocation)
+      : await response.json();
+    return parseResolved(payload, requested);
+  } finally {
+    if (allocation) endWebAllocation(allocation);
   }
-  return parseResolved(await response.json(), requested);
 }
 
 /**

@@ -4,6 +4,13 @@ import {
 } from "../features/auth/auth-token-refresh";
 import { clearLegacyAuthTokenStorage } from "../features/auth/auth-token-store";
 import { API_BASE_URL } from "./api-base-url";
+import {
+  beginWebApiAllocation,
+  endWebAllocation,
+  noteWebAllocationBody,
+  noteWebAllocationParse,
+  noteWebAllocationResponse,
+} from "./system-health/web-request-allocation-diagnostic";
 
 export { API_BASE_URL };
 
@@ -34,7 +41,10 @@ export class ApiRequestError extends Error {
  * Launch Readiness Pack 07 — browser auth uses HttpOnly cookies via
  * `credentials: "include"`. Do not construct Authorization from Web Storage.
  */
-async function readApiEnvelope<T>(response: Response): Promise<ApiResponse<T>> {
+async function readApiEnvelope<T>(
+  response: Response,
+  allocation: number,
+): Promise<ApiResponse<T>> {
   if (response.status === 204) {
     return {
       success: response.ok,
@@ -45,7 +55,12 @@ async function readApiEnvelope<T>(response: Response): Promise<ApiResponse<T>> {
     };
   }
 
-  const text = await response.text();
+  let text: string | undefined;
+  try {
+    text = await response.text();
+  } finally {
+    if (allocation) noteWebAllocationBody(allocation, text);
+  }
 
   if (!text.trim()) {
     if (response.ok) {
@@ -62,7 +77,11 @@ async function readApiEnvelope<T>(response: Response): Promise<ApiResponse<T>> {
   }
 
   try {
-    return JSON.parse(text) as ApiResponse<T>;
+    try {
+      return JSON.parse(text) as ApiResponse<T>;
+    } finally {
+      if (allocation) noteWebAllocationParse(allocation);
+    }
   } catch {
     throw new ApiRequestError(
       "The Humanity Union service returned an unexpected response. Please try again shortly.",
@@ -95,41 +114,53 @@ async function executeApiRequest<T>(
   isRetry: boolean,
 ): Promise<T> {
   const url = `${API_BASE_URL}${path}`;
-
-  let response: Response;
+  let allocation = 0;
 
   try {
-    response = await fetch(url, {
-      cache: "no-store",
-      credentials: "include",
-      ...options,
-      headers: options?.headers,
-    });
-  } catch {
-    throw new ApiRequestError(API_UNAVAILABLE_MESSAGE, 0);
-  }
+    let response: Response;
+    try {
+      const init: RequestInit = {
+        cache: "no-store",
+        credentials: "include",
+        ...options,
+        headers: options?.headers,
+      };
+      allocation = beginWebApiAllocation(path, init.method);
+      response = await fetch(url, init);
+    } catch {
+      throw new ApiRequestError(API_UNAVAILABLE_MESSAGE, 0);
+    }
+    if (allocation) noteWebAllocationResponse(allocation, response);
 
-  if (response.status === 401 && shouldAttemptRefresh(path, isRetry)) {
-    const refreshed = await refreshAuthSessionOnce();
+    if (response.status === 401 && shouldAttemptRefresh(path, isRetry)) {
+      // The completed attempt must not stay in flight during refresh or retry.
+      if (allocation) {
+        endWebAllocation(allocation);
+        allocation = 0;
+      }
+      const refreshed = await refreshAuthSessionOnce();
 
-    if (refreshed) {
-      return executeApiRequest<T>(path, options, true);
+      if (refreshed) {
+        return executeApiRequest<T>(path, options, true);
+      }
+
+      clearLegacyAuthTokenStorage();
     }
 
-    clearLegacyAuthTokenStorage();
+    const body = await readApiEnvelope<T>(response, allocation);
+
+    if (!response.ok || !body.success) {
+      throw new ApiRequestError(
+        body.message || `API request failed: ${response.status}`,
+        response.status,
+        body.meta,
+      );
+    }
+
+    return body.data;
+  } finally {
+    if (allocation) endWebAllocation(allocation);
   }
-
-  const body = await readApiEnvelope<T>(response);
-
-  if (!response.ok || !body.success) {
-    throw new ApiRequestError(
-      body.message || `API request failed: ${response.status}`,
-      response.status,
-      body.meta,
-    );
-  }
-
-  return body.data;
 }
 
 export function isAuthenticationRequiredError(error: unknown): boolean {
@@ -203,35 +234,40 @@ export async function fetchPublicInitiativeList<TItem, TMetrics>(
   defaultMetrics: TMetrics,
 ): Promise<PublicInitiativeListResult<TItem, TMetrics>> {
   const url = `${API_BASE_URL}${path}`;
-
-  let response: Response;
+  const allocation = beginWebApiAllocation(path, "GET");
 
   try {
-    response = await fetch(url, { cache: "no-store" });
-  } catch {
-    throw new ApiRequestError(API_UNAVAILABLE_MESSAGE, 0);
-  }
+    let response: Response;
+    try {
+      response = await fetch(url, { cache: "no-store" });
+    } catch {
+      throw new ApiRequestError(API_UNAVAILABLE_MESSAGE, 0);
+    }
+    if (allocation) noteWebAllocationResponse(allocation, response);
 
-  if (response.status === 404) {
-    return { items: [], metrics: defaultMetrics };
-  }
-
-  const payload = await readApiEnvelope<TItem[]>(response);
-
-  if (!response.ok || !payload.success) {
     if (response.status === 404) {
       return { items: [], metrics: defaultMetrics };
     }
 
-    throw new ApiRequestError(
-      payload.message || `API request failed: ${response.status}`,
-      response.status,
-      payload.meta,
-    );
-  }
+    const payload = await readApiEnvelope<TItem[]>(response, allocation);
 
-  return {
-    items: payload.data,
-    metrics: (payload.meta?.metrics as TMetrics | undefined) ?? defaultMetrics,
-  };
+    if (!response.ok || !payload.success) {
+      if (response.status === 404) {
+        return { items: [], metrics: defaultMetrics };
+      }
+
+      throw new ApiRequestError(
+        payload.message || `API request failed: ${response.status}`,
+        response.status,
+        payload.meta,
+      );
+    }
+
+    return {
+      items: payload.data,
+      metrics: (payload.meta?.metrics as TMetrics | undefined) ?? defaultMetrics,
+    };
+  } finally {
+    if (allocation) endWebAllocation(allocation);
+  }
 }

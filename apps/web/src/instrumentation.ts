@@ -14,5 +14,12 @@ export async function register(): Promise<void> {
   if (!shouldStartWebMemorySampler(process.env.NEXT_RUNTIME)) {
     return;
   }
+  const expiry = process.env.HU_WEB_ALLOCATION_DIAGNOSTICS_UNTIL;
+  if (expiry) {
+    const { startNodeWebAllocationDiagnostics } = await import(
+      "./lib/system-health/web-request-allocation-node"
+    );
+    startNodeWebAllocationDiagnostics(expiry);
+  }
   startWebMemorySampler();
 }
