@@ -475,17 +475,18 @@ async function inspect(locale: string, identity: ContentStatusIdentity): Promise
     ]);
     const exactEvidence = attempts.map((row) => attemptEvidence(row, locale))
       .filter((evidence) => evidence?.identity && evidence.version === version);
-    // Old-version translations and attempts don't prove a gap in the live
-    // version. Save the observed historical version in listObserved instead.
-    if (!translation && !exactEvidence.length) {
-      // Fresh missing-row corroboration uses the same recovery inspector.
-      // Authorization still independently re-reads durable evidence.
-      if (isScopedCtRecoveryKind(sourceKind) && attempts.length === 0) {
-        const { inspectFreshScopedCtGap } = await import("./scoped-localization-recovery-ct.js");
-        const recovery = await inspectFreshScopedCtGap({ owner: "ct", locale, kind: sourceKind, sourceId: identity.sourceId, version }, source);
+    // Absence is proved by the live source version and the exact current
+    // translation row. Historical attempts do not have to exist, and they do
+    // not prove that the current-version row is present.
+    if (!translation) {
+      if (isScopedCtRecoveryKind(sourceKind)) {
+        const { inspectScopedCtRecovery } = await import("./scoped-localization-recovery-ct.js");
+        const recovery = await inspectScopedCtRecovery({
+          owner: "ct", locale, kind: sourceKind, sourceId: identity.sourceId, version,
+        });
         if (recovery.state === "gap") return status("gap", recovery.reason, version);
       }
-      return status("potential", "ct_no_exact_locale_version_evidence", version);
+      return status("gap", "ct_exact_missing_translation", version);
     }
 
     const concepts = await listPersistedTerminologyConcepts();
@@ -536,7 +537,51 @@ async function inspect(locale: string, identity: ContentStatusIdentity): Promise
   }
 }
 
-export const ctContentStatusReader: ContentStatusReader = { listSources, listObserved, inspect };
+async function hasActiveWork(locale: string, identity: ContentStatusIdentity): Promise<boolean> {
+  const db = database();
+  if (!db) throw new Error("CT active-work evidence is unavailable.");
+  const pending = await db.collection<AttemptRow>(collections.outbox).find({
+    eventName: OUTBOX_EVENT,
+    aggregateType: { $in: [OUTBOX_TYPE, SCOPED_CT_AGGREGATE_TYPE] },
+    status: "pending",
+  }, { projection: OUTBOX_PROJECTION, maxTimeMS: QUERY_TIMEOUT_MS })
+    .sort({ createdAt: -1, eventId: -1 }).limit(ACTIVATION_PENDING_LIMIT + 1).toArray();
+  if (pending.length > ACTIVATION_PENDING_LIMIT) return true;
+  for (const row of pending) {
+    const observation = projectCtStatusObservation(row, locale, false);
+    if (observation === "active_locale_unproven") return true;
+    if (observation?.identity && observation.identity.kind === identity.kind &&
+        observation.identity.sourceId === identity.sourceId) {
+      return true;
+    }
+  }
+  const claims = await db.collection<{ eventId: string }>(collections.processedEvents).find({
+    consumerId: CT_CONSUMER_ID,
+    status: "processing",
+    claimedAt: { $gt: new Date(Date.now() - CLAIM_STALE_MS).toISOString(), $lte: new Date().toISOString() },
+  }, { projection: { _id: 0, eventId: 1 }, maxTimeMS: QUERY_TIMEOUT_MS })
+    .limit(ACTIVATION_PENDING_LIMIT + 1).toArray();
+  if (claims.length > ACTIVATION_PENDING_LIMIT) return true;
+  if (!claims.length) return false;
+  const claimedRows = await db.collection<AttemptRow>(collections.outbox).find({
+    eventName: OUTBOX_EVENT,
+    eventId: { $in: claims.map(({ eventId }) => eventId) },
+  }, { projection: OUTBOX_PROJECTION, maxTimeMS: QUERY_TIMEOUT_MS }).limit(claims.length).toArray();
+  const claimedById = new Map(claimedRows.map((row) => [row.eventId, row]));
+  for (const { eventId } of claims) {
+    const row = claimedById.get(eventId);
+    if (!row) return true;
+    const observation = projectCtStatusObservation(row, locale, true);
+    if (observation === "active_locale_unproven") return true;
+    if (observation?.identity && observation.identity.kind === identity.kind &&
+        observation.identity.sourceId === identity.sourceId) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export const ctContentStatusReader: ContentStatusReader = { listSources, listObserved, inspect, hasActiveWork };
 
 const ACTIVATION_CT_KINDS = new Set<string>(LANGUAGE_ACTIVATION_CT_OWNED_KINDS);
 const ACTIVATION_PENDING_LIMIT = 128;

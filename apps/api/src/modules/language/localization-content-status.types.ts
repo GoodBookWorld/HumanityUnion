@@ -28,4 +28,6 @@ export type ContentStatusReader = {
     limit: number,
   ): Promise<ContentStatusPage<ContentStatusObserved>>;
   inspect(locale: string, identity: ContentStatusIdentity): Promise<ContentStatusLive>;
+  /** Exact current active work for one identity. Historical failures are ignored. */
+  hasActiveWork?(locale: string, identity: ContentStatusIdentity): Promise<boolean>;
 };

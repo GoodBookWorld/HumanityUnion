@@ -150,7 +150,9 @@ function ContentPageEvidence({
       ) : null}
       <p className="hu-caption">
         Historical failures are not current gaps. CT failure history covers the last 30 days. Queue
-        states do not prove worker liveness. Only a confirmed, versioned gap can be previewed for recovery.
+        states do not prove worker liveness. A recovery candidate is a confirmed current gap with no
+        active work for that identity. Paid recovery stays unavailable until it is enabled; candidate
+        status is not authorization to preview or approve.
       </p>
       {onPreview && !report.entries.some((entry) => exactRecoveryIdentity(entry, report.locale)) ? (
         <p className="hu-caption">0 recovery candidates on this page.</p>

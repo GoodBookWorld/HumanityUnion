@@ -153,6 +153,80 @@ it("separates live CT/PLP gaps, current output, stale records, active jobs and u
   assert.ok(!JSON.stringify(result).includes('"remainingWorkItems"'));
 });
 
+it("marks recovery candidates from exact current gaps even when historical work spans later pages", async () => {
+  const ct: ContentStatusReader = {
+    listSources: async (_locale, cursor) => ({
+      items: cursor ? [id("later-gap")] : [id("first-gap")],
+      nextCursor: cursor ? null : "source-page-2",
+    }),
+    listObserved: async (_locale, cursor) => ({
+      items: [{
+        identity: id(cursor ? "old-b" : "old-a"),
+        version: "v1",
+        state: "failed",
+        reason: "JOB_OBSERVED",
+      }],
+      nextCursor: cursor ? null : "work-page-2",
+    }),
+    inspect: async (_locale, identity) => ({
+      state: identity.sourceId.endsWith("gap") ? "gap" : "current",
+      version: "v2",
+      reason: identity.sourceId.endsWith("gap") ? "ct_exact_stale_translation" : "CURRENT",
+    }),
+  };
+  const reader = setup({ readers: { ct, plp: emptyReader } });
+  const first = await reader(uk);
+  assert.equal(first.entries.find((entry) => entry.sourceId === "first-gap" && entry.state === "gap")?.recoveryCandidate, true);
+  assert.ok(first.nextCursor);
+  const second = await reader({ ...uk, cursor: first.nextCursor });
+  assert.equal(second.entries.find((entry) => entry.sourceId === "later-gap" && entry.state === "gap")?.recoveryCandidate, true);
+});
+
+it("marks later-page PLP gaps as recovery candidates without a complete historical work scan", async () => {
+  const plp: ContentStatusReader = {
+    listSources: async (_locale, cursor) => ({
+      items: cursor
+        ? [id("later-media", "civic_media_trusted")]
+        : [id("first-media", "civic_media_trusted")],
+      nextCursor: cursor ? null : "plp-source-page-2",
+    }),
+    listObserved: async (_locale, cursor) => ({
+      items: [{
+        identity: id(cursor ? "old-plp-b" : "old-plp-a", "civic_media_trusted"),
+        version: "old",
+        state: "failed",
+        reason: "JOB_OBSERVED",
+      }],
+      nextCursor: cursor ? null : "plp-work-page-2",
+    }),
+    inspect: async () => ({
+      state: "gap",
+      version: "fingerprint",
+      schemaVersion: "PLP.2",
+      reason: "NO_SNAPSHOT",
+    }),
+    hasActiveWork: async (_locale, identity) => identity.sourceId === "busy-media",
+  };
+  const reader = setup({ readers: { ct: emptyReader, plp } });
+  const first = await reader(uk);
+  assert.equal(first.entries.find((entry) => entry.sourceId === "first-media")?.recoveryCandidate, true);
+  assert.ok(first.nextCursor);
+  const second = await reader({ ...uk, cursor: first.nextCursor });
+  assert.equal(second.entries.find((entry) => entry.sourceId === "later-media")?.recoveryCandidate, true);
+});
+
+it("does not mark a recovery candidate when exact active work exists for that identity", async () => {
+  const ct: ContentStatusReader = {
+    listSources: async () => ({ items: [id("busy"), id("quiet")], nextCursor: null }),
+    listObserved: async () => ({ items: [], nextCursor: "more-history" }),
+    inspect: async () => ({ state: "gap", version: "v2", reason: "ct_exact_invalid_translation" }),
+    hasActiveWork: async (_locale, identity) => identity.sourceId === "busy",
+  };
+  const result = await setup({ readers: { ct, plp: emptyReader } })(uk);
+  assert.equal(result.entries.find((entry) => entry.sourceId === "busy")?.recoveryCandidate, undefined);
+  assert.equal(result.entries.find((entry) => entry.sourceId === "quiet")?.recoveryCandidate, true);
+});
+
 it("bounds scans, isolates cursors and locale, caches fresh reads after authorization, and never treats the last page as a census", async () => {
   const calls: Array<[string, string | null, number]> = [];
   let time = Date.parse(now);

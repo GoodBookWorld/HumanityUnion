@@ -246,22 +246,41 @@ async function measureOwner(
       }
     }
   }
-  // If the current activity sample is incomplete we cannot exclude an active
-  // job off-page; the entry still describes a gap, not authorization to retry.
-  const resultEntries = entries.map((item): LocalizationContentStatusEntry => {
-    if (
-      (item.state === "gap" || item.state === "potential") &&
-      workPosition === null &&
-      work.ok &&
-      work.value.nextCursor === null &&
-      !work.value.unmeasured?.length &&
-      !work.value.items.some((row) => row.state !== "failed" && !row.identity) &&
-      !active.has(identityKey(item))
-    ) {
-      return { ...item, recoveryCandidate: true };
+  // Candidate eligibility is about the exact current identity, not a complete
+  // scan of unrelated historical failures. Preview and approval still re-run
+  // the exact recovery preflight. Disabled recovery configuration does not
+  // hide a substantive candidate.
+  const activeWorkUnmeasured = new Set([
+    "ct_pending_and_running",
+    "ct_running_claims",
+    "ct_active_locale_unproven",
+    "WORK_HISTORY_UNAVAILABLE",
+  ]);
+  const resultEntries: LocalizationContentStatusEntry[] = [];
+  for (const item of entries) {
+    const eligibleState = item.state === "gap" || item.state === "potential";
+    if (!eligibleState || !item.sourceId || !item.version || !work.ok) {
+      resultEntries.push(item);
+      continue;
     }
-    return item;
-  });
+    if (active.has(identityKey(item))) {
+      resultEntries.push(item);
+      continue;
+    }
+    let blocked = false;
+    if (reader.hasActiveWork) {
+      const checked = await observe(() => reader.hasActiveWork!(locale, {
+        kind: item.kind, sourceId: item.sourceId,
+      }));
+      blocked = !checked.ok || checked.value;
+    } else if (
+      (work.value.unmeasured ?? []).some((reason) => activeWorkUnmeasured.has(reason)) ||
+      work.value.items.some((row) => row.state !== "failed" && !row.identity)
+    ) {
+      blocked = true;
+    }
+    resultEntries.push(blocked ? item : { ...item, recoveryCandidate: true });
+  }
   const nextSource = inventory.ok ? inventory.value.nextCursor : null;
   const nextWork = work.ok ? work.value.nextCursor : null;
   const measurement: LocalizationContentStatusOwner["measurement"] = !eligible

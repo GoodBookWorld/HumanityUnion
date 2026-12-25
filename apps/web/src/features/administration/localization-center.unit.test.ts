@@ -427,6 +427,8 @@ describe("Localization Center local rendering", () => {
       assert.ok(html.includes(`<bdi><code>${exact}</code></bdi>`), `Missing exact value: ${exact}`);
     }
     assert.match(html, /Recovery candidate/);
+    assert.match(html, /confirmed current gap with no active work for that identity/);
+    assert.match(html, /candidate status is not authorization to preview or approve/);
     assert.equal(html.match(/<button/g)?.length, 2);
     assert.match(html, /Recheck civic content coverage/);
     assert.match(html, /Next civic content page/);

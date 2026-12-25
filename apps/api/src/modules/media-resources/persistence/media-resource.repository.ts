@@ -96,7 +96,7 @@ export async function listMediaResources(
 
   const documents = await collection()
     .find(query)
-    .sort({ sortOrder: 1, name: 1 })
+    .sort({ sortOrder: 1, name: 1, id: 1 })
     .toArray();
   return documents.map(fromMediaResourceMongoDocument);
 }

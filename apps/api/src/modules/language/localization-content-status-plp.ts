@@ -273,6 +273,10 @@ const readers = {
     };
   },
 
+  async hasActiveWork(locale: string, identity: ContentStatusIdentity) {
+    return hasActiveWorkForPlpSources(locale, [identity]);
+  },
+
   async inspect(
     locale: string,
     identity: ContentStatusIdentity,

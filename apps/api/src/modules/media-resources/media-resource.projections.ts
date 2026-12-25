@@ -156,7 +156,7 @@ export function projectTrustedMediaResources(
   return resources
     .map(toTrustedMediaResource)
     .filter((entry): entry is TrustedMediaResource => entry !== null)
-    .sort((left, right) => left.sortOrder - right.sortOrder);
+    .sort((left, right) => left.sortOrder - right.sortOrder || left.name.localeCompare(right.name) || left.id.localeCompare(right.id));
 }
 
 export function projectFactCheckResources(

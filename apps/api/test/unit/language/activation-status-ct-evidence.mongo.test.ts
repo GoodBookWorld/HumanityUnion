@@ -86,7 +86,7 @@ test("activation CT reads exact live coverage and fails closed on uncertain scop
       { ...post, postId: "future", publishedAt: "9999-01-01T00:00:00.000Z" },
     ]);
     await translations.insertMany([ct(blog), ct(civic)]);
-    assert.equal((await read()).state, "insufficient", "unseeded media cannot prove a version");
+    assert.equal((await read()).state, "complete", "persisted empty trusted-media bag proves the current Civic Media version");
     assert.equal(await db.collection(C.mediaResources).countDocuments(), 0, "status did not seed media");
     assert.equal(await db.collection(C.terminologyGlossary).countDocuments(), 0, "legacy CT did not seed terminology");
     await tombstones.insertMany(TRUSTED_MEDIA_RESOURCES.map(({ id }) => ({ resourceType: "TRUSTED_MEDIA", id })));

@@ -9,7 +9,6 @@ import type { ClientSession, Db, Document, Filter } from "mongodb";
 import { isMongoPersistenceMode } from "../../../config/production-persistence-contract.js";
 import { MONGO_COLLECTIONS as C } from "../../../infrastructure/mongodb/mongo-collections.js";
 import { getMongoDatabase } from "../../../infrastructure/mongodb/mongo-database.js";
-import { TRUSTED_MEDIA_RESOURCES } from "../../civic-media-center/content/trusted-media.js";
 import { projectTrustedMediaResources } from "../../media-resources/media-resource.projections.js";
 import {
   fromMediaResourceMongoDocument,
@@ -63,39 +62,34 @@ const EMPTY_SCOPE_PROBES: Partial<Record<LanguageActivationCtOwnedKind, readonly
   ],
 };
 
+function compareTrustedMediaOrder(
+  left: Pick<MediaResourceMongoDocument, "sortOrder" | "name" | "id">,
+  right: Pick<MediaResourceMongoDocument, "sortOrder" | "name" | "id">,
+) {
+  return left.sortOrder - right.sortOrder ||
+    left.name.localeCompare(right.name) ||
+    left.id.localeCompare(right.id);
+}
+
 async function civicMediaSource(db: Db, session?: ClientSession): Promise<LoadedTranslatableSource | null> {
   if (mediaResourcePersistenceUsesMemory()) return null;
   const options = { session, maxTimeMS: ACTIVATION_CT_QUERY_TIMEOUT_MS };
   const media = db.collection<MediaResourceMongoDocument>(C.mediaResources);
-  const seedIds = TRUSTED_MEDIA_RESOURCES.map(({ id }) => id);
-  const rows = await media.find({ resourceType: "TRUSTED_MEDIA", $or: [
-    { active: true }, { id: { $in: seedIds } },
-  ] }, {
+  // Authoritative current bag: persisted active TRUSTED_MEDIA. Missing seed
+  // IDs stay absent. Tombstones continue to prevent recreation on write paths.
+  // Inspection never seeds, deletes, or reorders stored resources.
+  const rows = await media.find({ resourceType: "TRUSTED_MEDIA", active: true }, {
     ...options,
     projection: { _id: 0, id: 1, resourceType: 1, scopeType: 1, countryCode: 1, name: 1,
       logoLabel: 1, logoUrl: 1, websiteUrl: 1, categoryId: 1, description: 1, secondaryText: 1,
       active: 1, sortOrder: 1 },
-  }).sort({ sortOrder: 1, name: 1 }).limit(MAX_TRUSTED_MEDIA + 1).toArray();
+  }).limit(MAX_TRUSTED_MEDIA + 1).toArray();
   if (rows.length > MAX_TRUSTED_MEDIA) return null;
   const observedIds = new Set(rows.map(({ id }) => id));
   if (observedIds.size !== rows.length) return null;
-  const missingSeeds = seedIds.filter((id) => !observedIds.has(id));
-  if (missingSeeds.length > 0) {
-    const tombstones = await db.collection<{ id: string }>(C.mediaResourceTombstones).find({
-      resourceType: "TRUSTED_MEDIA", id: { $in: missingSeeds },
-    }, { ...options, projection: { _id: 0, id: 1 } }).limit(missingSeeds.length).toArray();
-    const tombstonedIds = new Set(tombstones.map(({ id }) => id));
-    // Missing seeds would change the canonical loader's result. The status path
-    // must not write them or pretend an unseeded subset is the current bag.
-    if (missingSeeds.some((id) => !tombstonedIds.has(id))) return null;
-  }
-  const active = rows.filter(({ active }) => active === true);
-  // The canonical projection uses stable sorting by stored sortOrder/name.
-  // Equal persisted keys have no defined order, so no exact version is provable.
-  const ordering = new Set(active.map(({ sortOrder, name }) => JSON.stringify([sortOrder, name])));
-  if (ordering.size !== active.length) return null;
+  const ordered = [...rows].sort(compareTrustedMediaOrder);
   return buildCivicMediaTranslatableSource(
-    projectTrustedMediaResources(active.map(fromMediaResourceMongoDocument)),
+    projectTrustedMediaResources(ordered.map(fromMediaResourceMongoDocument)),
   );
 }
 

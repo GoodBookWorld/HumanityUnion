@@ -16,7 +16,7 @@ export function resetMediaResourcesMemoryForTests(): void {
 export function listMediaResourcesMemory(): MediaResource[] {
   return [...resourcesByIdentity.values()].sort(
     (left, right) =>
-      left.sortOrder - right.sortOrder || left.name.localeCompare(right.name),
+      left.sortOrder - right.sortOrder || left.name.localeCompare(right.name) || left.id.localeCompare(right.id),
   );
 }
 
