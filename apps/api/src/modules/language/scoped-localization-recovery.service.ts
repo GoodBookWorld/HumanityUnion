@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type {
   LanguageRegistryRecord, LocalizationRecoveryIdentity, LocalizationRecoveryPreview, LocalizationRecoveryRun,
 } from "@hu/types";
-import { MongoServerError } from "mongodb";
+import { type ClientSession, MongoServerError } from "mongodb";
 
 import { runMongoTransaction } from "../../infrastructure/mongodb/mongo-transaction.js";
 import { AdministrationValidationError } from "../administration/administration.errors.js";
@@ -11,6 +11,10 @@ import { WebUiMessagePackRevisionConflictError } from "../web-ui-message-packs/w
 import {
   fenceGeminiPricingForRecovery, readWebUiGeminiPricingSettings,
 } from "../web-ui-message-packs/web-ui-gemini-pricing.js";
+import {
+  authorizeGroupedItemDispatchInTransaction,
+  type GroupedRecoveryItemAuthorization,
+} from "./grouped-localization-recovery-store.js";
 import { LanguageRegistryNotFoundError } from "./language-registry/language-registry.errors.js";
 import { loadAdminPersistedLanguageForDiagnostics } from "./language-registry/language-registry.service.js";
 import {
@@ -48,6 +52,40 @@ type RecoveryOffer = {
 
 const offers = new Map<string, RecoveryOffer>();
 const changed = (reason = STALE) => new WebUiMessagePackRevisionConflictError(reason);
+
+type ScopedApprovalBeforeTxHook = (input: {
+  runId: string;
+  identity: LocalizationRecoveryIdentity;
+  groupedAuthorization?: GroupedRecoveryItemAuthorization;
+}) => Promise<void>;
+
+type ScopedApprovalInsideTxHook = (input: {
+  runId: string;
+  identity: LocalizationRecoveryIdentity;
+  attempt: number;
+  phase: "before_authorize" | "before_commit";
+  session: ClientSession;
+  groupedAuthorization?: GroupedRecoveryItemAuthorization;
+}) => Promise<void>;
+
+let beforeApprovalTxHook: ScopedApprovalBeforeTxHook | null = null;
+let insideApprovalTxHook: ScopedApprovalInsideTxHook | null = null;
+
+/** Test-only hook invoked right after non-transactional checks and before the approval transaction. */
+export function setBeforeScopedApprovalTxHookForTests(hook: ScopedApprovalBeforeTxHook | null): void {
+  if (hook && process.env.NODE_TEST_ENV !== "true") {
+    throw new Error("Scoped approval test hooks are unavailable outside test mode.");
+  }
+  beforeApprovalTxHook = hook;
+}
+
+/** Test-only hook invoked inside the approval transaction after linkage/run creation/enqueue and before commit. */
+export function setInsideScopedApprovalTxHookForTests(hook: ScopedApprovalInsideTxHook | null): void {
+  if (hook && process.env.NODE_TEST_ENV !== "true") {
+    throw new Error("Scoped approval test hooks are unavailable outside test mode.");
+  }
+  insideApprovalTxHook = hook;
+}
 
 export type QualifiedScopedRecovery = {
   readonly identity: LocalizationRecoveryIdentity;
@@ -162,7 +200,11 @@ async function findRun(id: string) {
 }
 
 export async function approveScopedLocalizationRecovery(input: {
-  actorUserId: string; languageId: string; token: unknown;
+  actorUserId: string;
+  languageId: string;
+  token: unknown;
+  /** Server-internal grouped execution ownership assertion. Never populated from client input. */
+  groupedAuthorization?: GroupedRecoveryItemAuthorization;
 }): Promise<LocalizationRecoveryRun> {
   const { record, participantId } = await loadAdminPersistedLanguageForDiagnostics(input.actorUserId, input.languageId);
   if (typeof input.token !== "string" || !idPattern.test(input.token)) {
@@ -186,13 +228,44 @@ export async function approveScopedLocalizationRecovery(input: {
   const current = await inspectScopedRecovery(offer.identity);
   if (current.state !== "gap" || recoveryBasis(current) !== offer.basis) throw changed();
 
+  if (beforeApprovalTxHook) {
+    await beforeApprovalTxHook({
+      runId: id,
+      identity: offer.identity,
+      groupedAuthorization: input.groupedAuthorization,
+    });
+  }
+
+  let attempt = 0;
   try {
     const run = await runMongoTransaction(async (session) => {
+      attempt += 1;
       const saved = await recoveryRuns().findOne({ _id: id, documentType: "run" }, { session });
       if (saved) return saved;
       const pricing = await fenceGeminiPricingForRecovery(offer.pricingRevision, session);
+      // Always re-evaluate time-sensitive lease, offer expiry, and pricing windows on every retry.
       const now = Date.now();
       if (!pricing || now >= offer.expiresAt) throw changed();
+      if (insideApprovalTxHook) {
+        await insideApprovalTxHook({
+          runId: id,
+          identity: offer.identity,
+          attempt,
+          phase: "before_authorize",
+          session,
+          groupedAuthorization: input.groupedAuthorization,
+        });
+      }
+      if (input.groupedAuthorization) {
+        await authorizeGroupedItemDispatchInTransaction({
+          authorization: input.groupedAuthorization,
+          runId: id,
+          identity: offer.identity,
+          maxRequests: current.maxRequests,
+          estimatedUsdMicros: offer.estimatedUsdMicros,
+          now,
+        }, session);
+      }
       const dispatchBy = Math.min(now + RECOVERY_EXECUTION_TTL_MS, Date.parse(pricing.verifyBy));
       const newRun: RecoveryRunDocument = {
         _id: id, id, documentType: "run", actorUserId: input.actorUserId,
@@ -214,6 +287,16 @@ export async function approveScopedLocalizationRecovery(input: {
         targetType: "localization_recovery", targetId: id,
         afterSummary: `owner=${newRun.identity.owner}; locale=${record.locale}; kind=${newRun.identity.kind}; maxRequests=${newRun.maxRequests}; maxRetries=0; pricingRevision=${offer.pricingRevision}; estimatedUsdMicros=${offer.estimatedUsdMicros}`,
       }, session);
+      if (insideApprovalTxHook) {
+        await insideApprovalTxHook({
+          runId: id,
+          identity: offer.identity,
+          attempt,
+          phase: "before_commit",
+          session,
+          groupedAuthorization: input.groupedAuthorization,
+        });
+      }
       return newRun;
     }, recoveryTransaction);
     offers.delete(id);

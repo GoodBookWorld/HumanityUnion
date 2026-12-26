@@ -1,9 +1,14 @@
-import type { LocalizationRecoveryPlan, LocalizationRecoveryPlanItem } from "@hu/types";
+import type {
+  LocalizationRecoveryIdentity,
+  LocalizationRecoveryPlan,
+  LocalizationRecoveryPlanItem,
+} from "@hu/types";
 import { MongoServerError, type ClientSession } from "mongodb";
 
 import { MONGO_COLLECTIONS } from "../../infrastructure/mongodb/mongo-collections.js";
 import { getMongoCollection } from "../../infrastructure/mongodb/mongo-database.js";
 import { WebUiMessagePackRevisionConflictError } from "../web-ui-message-packs/web-ui-message-pack.errors.js";
+import { groupedRecoveryItemKey } from "./grouped-localization-recovery-contract.js";
 import { recoveryReadOptions, recoveryWriteConcern } from "./scoped-localization-recovery-store.js";
 
 export type GroupedRecoveryOwnership = {
@@ -41,10 +46,26 @@ export type GroupedRecoveryFence = {
   claimedAt?: string;
 };
 
+export type GroupedRecoveryItemAuthorization = {
+  readonly ownership: Pick<
+    GroupedRecoveryOwnership,
+    "planId" | "ownerInstanceId" | "ownerToken" | "fencingGeneration"
+  >;
+  readonly itemKey: string;
+  readonly leaseMs: number;
+};
+
 export class GroupedRecoveryOwnershipLostError extends Error {
   constructor(message = "Grouped recovery execution ownership was lost or expired.") {
     super(message);
     this.name = "GroupedRecoveryOwnershipLostError";
+  }
+}
+
+export class GroupedRecoveryAuthorizationStoppedError extends Error {
+  constructor(message = "Grouped recovery was stopped before dispatch.") {
+    super(message);
+    this.name = "GroupedRecoveryAuthorizationStoppedError";
   }
 }
 
@@ -335,6 +356,130 @@ export async function updateOwnedGroupedRecoveryPlan(input: {
   );
 }
 
+export async function authorizeGroupedItemDispatchInTransaction(input: {
+  authorization: GroupedRecoveryItemAuthorization;
+  runId: string;
+  identity: LocalizationRecoveryIdentity;
+  maxRequests: number;
+  estimatedUsdMicros: number;
+  now: number;
+}, session: ClientSession): Promise<GroupedRecoveryPlanDocument> {
+  const { ownership, itemKey, leaseMs } = input.authorization;
+  const nowIso = new Date(input.now).toISOString();
+  const nextLeaseIso = new Date(input.now + leaseMs).toISOString();
+
+  // Conditional write on the execution fence establishes transactional write-lock /
+  // WriteConflict protection against concurrent halt, release, or ownership transfer.
+  const fence = await groupedRecoveryFences().findOneAndUpdate(
+    {
+      _id: "grouped-recovery-execution",
+      documentType: "grouped_fence",
+      planId: ownership.planId,
+      ownerInstanceId: ownership.ownerInstanceId,
+      ownerToken: ownership.ownerToken,
+      fencingGeneration: ownership.fencingGeneration,
+      leaseExpiresAt: { $gt: nowIso },
+    },
+    {
+      $set: {
+        heartbeatAt: nowIso,
+        leaseExpiresAt: nextLeaseIso,
+      },
+    },
+    { session, returnDocument: "after" },
+  );
+  if (!fence) {
+    throw new GroupedRecoveryOwnershipLostError(
+      "Grouped recovery execution fence is expired, released, or owned by another instance.",
+    );
+  }
+
+  const plan = await readGroupedRecoveryPlan(ownership.planId, session);
+  if (!plan || plan.state !== "running" ||
+      plan.ownerInstanceId !== ownership.ownerInstanceId ||
+      plan.ownerToken !== ownership.ownerToken ||
+      plan.fencingGeneration !== ownership.fencingGeneration ||
+      !plan.leaseExpiresAt || Date.parse(plan.leaseExpiresAt) <= input.now) {
+    throw new GroupedRecoveryOwnershipLostError(
+      "Grouped recovery plan is no longer owned or running.",
+    );
+  }
+  if (plan.stopRequested) {
+    throw new GroupedRecoveryAuthorizationStoppedError(
+      plan.stopReason ?? "Administrator stopped remaining recovery work.",
+    );
+  }
+
+  const item = plan.items.find((row) => row.key === itemKey);
+  if (!item || item.state !== "pending" || item.runId ||
+      groupedRecoveryItemKey(input.identity) !== item.key) {
+    throw new WebUiMessagePackRevisionConflictError(
+      "The approved grouped recovery item is no longer pending.",
+    );
+  }
+  if (plan.items.some((row) => row.state === "running")) {
+    throw new WebUiMessagePackRevisionConflictError(
+      "Another item in this grouped recovery plan is already running.",
+    );
+  }
+  if (input.maxRequests > item.maxRequests || input.estimatedUsdMicros > item.estimatedUsdMicros) {
+    throw new WebUiMessagePackRevisionConflictError(
+      "Fresh authorization would exceed the approved item recovery consent.",
+    );
+  }
+  const consumedRequests = plan.items.reduce((sum, row) => sum + row.requests, 0);
+  if (consumedRequests + input.maxRequests > plan.maxRequests) {
+    throw new WebUiMessagePackRevisionConflictError(
+      "The approved request allowance is exhausted.",
+    );
+  }
+  const modeledUsed = plan.items
+    .filter((row) => row.runId || row.state === "running" || row.state === "succeeded" ||
+      row.state === "failed" || row.state === "uncertain")
+    .reduce((sum, row) => sum + row.estimatedUsdMicros, 0);
+  if (modeledUsed + input.estimatedUsdMicros > plan.estimatedUsdMicros) {
+    throw new WebUiMessagePackRevisionConflictError(
+      "The approved modeled cost allowance is exhausted.",
+    );
+  }
+
+  const nextItems = plan.items.map((row) => row.key === itemKey
+    ? { ...row, state: "running" as const, runId: input.runId }
+    : row);
+
+  // Conditional write on the grouped plan document establishes transactional write-lock /
+  // WriteConflict protection against concurrent stopRequested or startup halt and binds runId atomically.
+  const updated = await groupedRecoveryPlans().findOneAndUpdate(
+    {
+      _id: ownership.planId,
+      documentType: "grouped_plan",
+      state: "running",
+      stopRequested: false,
+      ownerInstanceId: ownership.ownerInstanceId,
+      ownerToken: ownership.ownerToken,
+      fencingGeneration: ownership.fencingGeneration,
+      leaseExpiresAt: { $gt: nowIso },
+      updatedAt: plan.updatedAt,
+      items: { $elemMatch: { key: itemKey, state: "pending", runId: { $exists: false } } },
+    },
+    {
+      $set: {
+        items: nextItems,
+        heartbeatAt: nowIso,
+        leaseExpiresAt: nextLeaseIso,
+        updatedAt: nowIso,
+      },
+    },
+    { session, returnDocument: "after" },
+  );
+  if (!updated) {
+    throw new GroupedRecoveryOwnershipLostError(
+      "Grouped recovery plan state, stop status, or ownership changed during authorization.",
+    );
+  }
+  return updated;
+}
+
 export async function reconcileDispatchedItemAccounting(input: {
   planId: string;
   itemKey: string;
@@ -344,23 +489,17 @@ export async function reconcileDispatchedItemAccounting(input: {
   requests: number;
   observedUsdMicros: number | null;
   reassessedState?: LocalizationRecoveryPlanItem["reassessedState"];
-  allowBindUnsetRunId?: boolean;
   now: number;
 }): Promise<boolean> {
   const plan = await readGroupedRecoveryPlan(input.planId);
   if (!plan) return false;
   const target = plan.items.find((row) => row.key === input.itemKey);
-  if (!target) return false;
-  const canUpdateExistingRun = target.runId === input.runId &&
-    (target.state === "running" || target.state === "uncertain");
-  const canBindLostDispatch = Boolean(input.allowBindUnsetRunId) &&
-    !target.runId && (target.state === "stopped" || target.state === "running");
-  if (!canUpdateExistingRun && !canBindLostDispatch) return false;
+  if (!target || target.runId !== input.runId) return false;
+  if (target.state !== "running" && target.state !== "uncertain") return false;
 
   const nextItems = plan.items.map((item) => item.key === input.itemKey
     ? {
       ...item,
-      runId: input.runId,
       state: input.state,
       skipReason: input.state === "succeeded" ? undefined : input.skipReason,
       requests: input.requests,
@@ -380,6 +519,7 @@ export async function reconcileDispatchedItemAccounting(input: {
       _id: input.planId,
       documentType: "grouped_plan",
       updatedAt: plan.updatedAt,
+      items: { $elemMatch: { key: input.itemKey, runId: input.runId, state: { $in: ["running", "uncertain"] } } },
     },
     {
       $set: {

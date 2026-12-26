@@ -23,6 +23,8 @@ import {
 import { discoverGroupedLocalizationRecovery } from "./grouped-localization-recovery-planner.js";
 import {
   claimGroupedRecoveryExecution,
+  GroupedRecoveryAuthorizationStoppedError,
+  GroupedRecoveryOwnershipLostError,
   groupedRecoveryPlans,
   insertGroupedRecoveryPlan,
   isGroupedOwnershipLive,
@@ -650,9 +652,31 @@ export async function executeGroupedRecoveryPlan(
       let run: LocalizationRecoveryRun;
       try {
         run = await approveScopedLocalizationRecovery({
-          actorUserId: plan.actorUserId, languageId: item.languageId, token: preview.token,
+          actorUserId: plan.actorUserId,
+          languageId: item.languageId,
+          token: preview.token,
+          groupedAuthorization: {
+            ownership,
+            itemKey: item.key,
+            leaseMs,
+          },
         });
       } catch (error) {
+        if (error instanceof GroupedRecoveryOwnershipLostError) {
+          ownershipLost = true;
+          return;
+        }
+        if (error instanceof GroupedRecoveryAuthorizationStoppedError) {
+          const stoppedLatest = await readGroupedRecoveryPlan(planId);
+          if (stoppedLatest && (stoppedLatest.state === "approved" || stoppedLatest.state === "running") &&
+              stoppedLatest.ownerToken === ownership.ownerToken &&
+              stoppedLatest.fencingGeneration === ownership.fencingGeneration) {
+            await stopRemainingOwned(
+              stoppedLatest, ownership, stoppedLatest.stopReason ?? error.message,
+            );
+          }
+          return;
+        }
         const updated = await persistOwnedProgress({
           ownership,
           expectedStates: ["running"],
@@ -666,16 +690,12 @@ export async function executeGroupedRecoveryPlan(
         continue;
       }
 
-      const markedRunning = await persistOwnedProgress({
-        ownership,
-        expectedStates: ["running"],
+      // Item linkage (state: "running", runId: run.id) was committed atomically inside
+      // approveScopedLocalizationRecovery's transaction alongside run creation & enqueue.
+      plan = (await readGroupedRecoveryPlan(planId)) ?? {
+        ...plan,
         items: updateItem(plan.items, item.key, { state: "running", runId: run.id }),
-      });
-      if (markedRunning) {
-        plan = markedRunning;
-      } else {
-        ownershipLost = true;
-      }
+      };
 
       const terminal = await waitForRun(run.id);
       const finished = terminal ?? run;
@@ -705,7 +725,7 @@ export async function executeGroupedRecoveryPlan(
         ownershipLost = true;
       }
 
-      // Ownership was lost after dispatch: preserve accounting for this already-dispatched
+      // Ownership was lost after atomic dispatch: preserve accounting for this already-dispatched
       // run without touching plan.state, any other item, or another executor's fence.
       await reconcileDispatchedItemAccounting({
         planId: plan.id,
@@ -716,7 +736,6 @@ export async function executeGroupedRecoveryPlan(
         requests: finished.requests,
         observedUsdMicros: finished.observedUsdMicros,
         reassessedState: reassessed?.state,
-        allowBindUnsetRunId: !markedRunning,
         now: Date.now(),
       });
       return;
