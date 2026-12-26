@@ -104,6 +104,43 @@ async function qualifyExactSource(identity: NonNullable<ReturnType<typeof exactP
   return { ok: true as const, live, contract: live.contract };
 }
 
+const TARGET_LOCALE_DISTINCTIVE_SCRIPT: Readonly<Record<string, RegExp>> = {
+  ar: /\p{Script=Arabic}/gu,
+  he: /\p{Script=Hebrew}/gu,
+  ka: /\p{Script=Georgian}/gu,
+  uk: /\p{Script=Cyrillic}/gu,
+  zh: /\p{Script=Han}/gu,
+};
+
+/**
+ * Reuses existing PLP auto-value classification to recognize canonical prose
+ * already written in the target locale's distinctive script (for example,
+ * Ukrainian-authored Trusted Media descriptions when targeting `uk`).
+ */
+export function isPlpProseAlreadyInTargetLanguage(
+  locale: string,
+  autoValues: Readonly<Record<string, string>>,
+): boolean {
+  const baseLocale = normalizeLanguageRegistryLocaleKey(locale).split("-")[0] ?? "";
+  const targetScript = TARGET_LOCALE_DISTINCTIVE_SCRIPT[baseLocale];
+  if (!targetScript) return false;
+
+  let checkedProse = 0;
+  for (const [key, raw] of Object.entries(autoValues)) {
+    if (key === "id" || key.endsWith(".id")) continue;
+    const text = raw.replace(/\{siteName\}/g, " ").trim();
+    if (!text) continue;
+    const totalLetters = text.match(/\p{L}/gu)?.length ?? 0;
+    if (totalLetters === 0) continue;
+    checkedProse += 1;
+    const targetLetters = text.match(targetScript)?.length ?? 0;
+    if (targetLetters / totalLetters <= 0.5) {
+      return false;
+    }
+  }
+  return checkedProse > 0;
+}
+
 /** Match the normal Brand-stripped batch planner. The HTTP guard meters the actual body. */
 export function planScopedPlpRequest(
   autoValues: Readonly<Record<string, string>>,
@@ -161,6 +198,9 @@ async function qualifyRequest(input: LocalizationRecoveryIdentity, session?: Cli
       presentation: qualification.contract.canonicalPresentation,
       fieldPolicy: qualification.contract.fieldPolicy,
     });
+    if (isPlpProseAlreadyInTargetLanguage(identity.locale, autoValues)) {
+      return { ok: false as const, inspection: excluded("PLP_SOURCE_ALREADY_IN_TARGET_LANGUAGE") };
+    }
     const plan = planScopedPlpRequest(autoValues, identity.locale, terminologyContext, config.maxOutputTokens);
     if (!plan) return { ok: false as const, inspection: excluded("PLP_RECOVERY_SINGLE_REQUEST_UNPROVEN") };
     return {

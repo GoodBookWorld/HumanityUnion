@@ -45,6 +45,10 @@ import {
 import { approvedRecoveryModel, inspectScopedRecovery } from "./scoped-localization-recovery-evidence.js";
 import { isScopedLocalizationRecoveryEnabled, recoveryBasis } from "./scoped-localization-recovery-contract.js";
 import {
+  readLocalizationProviderPacing,
+  waitForLocalizationProviderPacingWindow,
+} from "./localization-provider-governor.js";
+import {
   approveScopedLocalizationRecovery,
   previewScopedLocalizationRecovery,
   qualifyScopedLocalizationRecovery,
@@ -536,7 +540,7 @@ export async function executeGroupedRecoveryPlan(
         await stopRemainingOwned(plan, ownership, "Scoped recovery configuration is no longer available.");
         return;
       }
-      const pricing = await readWebUiGeminiPricingSettings();
+      let pricing = await readWebUiGeminiPricingSettings();
       if (pricing.status !== "current" || pricing.revision !== plan.pricingRevision) {
         await stopRemainingOwned(plan, ownership, "The approved pricing revision changed or expired.");
         return;
@@ -544,6 +548,73 @@ export async function executeGroupedRecoveryPlan(
       if (plan.consumedRequests >= plan.maxRequests) {
         await stopRemainingOwned(plan, ownership, "The approved request allowance is exhausted.");
         return;
+      }
+
+      // Wait for the shared global provider pacing window before authorizing grouped CT work,
+      // then revalidate ownership, stop state, pricing, expiry, and remaining approved limits.
+      if (item.identity.owner === "ct") {
+        let pacingWaits = 0;
+        const maxGroupedPacingWaits = 3;
+        let waitedForPacing = false;
+        while (pacingWaits < maxGroupedPacingWaits) {
+          const pacing = await readLocalizationProviderPacing();
+          if (!pacing.blocked || !pacing.nextProviderRequestAt) break;
+          pacingWaits += 1;
+          waitedForPacing = true;
+          let lastStopCheckAt = 0;
+          await waitForLocalizationProviderPacingWindow(pacing.nextProviderRequestAt, {
+            shouldStop: async () => {
+              if (ownershipLost) return true;
+              const now = Date.now();
+              if (now - lastStopCheckAt < pollMs) return false;
+              lastStopCheckAt = now;
+              const latest = await readGroupedRecoveryPlan(planId);
+              if (!latest || latest.state !== "running" ||
+                  latest.ownerToken !== ownership.ownerToken ||
+                  latest.fencingGeneration !== ownership.fencingGeneration) {
+                ownershipLost = true;
+                return true;
+              }
+              return latest.stopRequested;
+            },
+          });
+          if (ownershipLost) return;
+          const postWaitRenewed = await renewGroupedRecoveryOwnership({
+            ownership, leaseMs, now: Date.now(),
+          });
+          if (!postWaitRenewed) {
+            ownershipLost = true;
+            return;
+          }
+          const postWaitPlan = await readGroupedRecoveryPlan(planId);
+          if (!postWaitPlan || postWaitPlan.state !== "running" ||
+              postWaitPlan.ownerToken !== ownership.ownerToken ||
+              postWaitPlan.fencingGeneration !== ownership.fencingGeneration) {
+            ownershipLost = true;
+            return;
+          }
+          plan = postWaitPlan;
+          if (plan.stopRequested) {
+            await stopRemainingOwned(plan, ownership, plan.stopReason ?? "Administrator stopped remaining recovery work.");
+            return;
+          }
+        }
+        if (waitedForPacing) {
+          if (!isScopedLocalizationRecoveryEnabled() || !approvedRecoveryModel()) {
+            await stopRemainingOwned(plan, ownership, "Scoped recovery configuration is no longer available.");
+            return;
+          }
+          pricing = await readWebUiGeminiPricingSettings();
+          if (pricing.status !== "current" || pricing.revision !== plan.pricingRevision ||
+              Date.now() >= Date.parse(pricing.policy.verifyBy)) {
+            await stopRemainingOwned(plan, ownership, "The approved pricing revision changed or expired.");
+            return;
+          }
+          if (plan.consumedRequests >= plan.maxRequests) {
+            await stopRemainingOwned(plan, ownership, "The approved request allowance is exhausted.");
+            return;
+          }
+        }
       }
 
       let qualified;

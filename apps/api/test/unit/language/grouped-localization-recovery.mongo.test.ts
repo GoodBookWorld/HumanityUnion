@@ -114,10 +114,27 @@ test("grouped CT/PLP recovery plans, executes sequentially, and refuses unsafe c
     const body = JSON.parse(String(init?.body));
     const payload = JSON.parse(body.contents[0].parts[0].text);
     const text = "Die Gemeinschaft plant einen öffentlichen Garten mit Freiwilligen und einem gemeinsamen Budget.";
+    const translateValue = (value: unknown, field?: string): unknown => {
+      if (typeof value === "string") {
+        const trimmed = value.trim();
+        if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
+          try {
+            return JSON.stringify(translateValue(JSON.parse(trimmed)));
+          } catch { /* fall through */ }
+        }
+        return field === "content" ? `<p>${text}</p>` : text;
+      }
+      if (Array.isArray(value)) return value.map((item) => translateValue(item));
+      if (value && typeof value === "object") {
+        return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([k, v]) =>
+          [k, k === "id" ? v : translateValue(v, k)]));
+      }
+      return value;
+    };
     const translated = Array.isArray(payload.translations) ? {
       translations: payload.translations.map(({ key }: { key: string }) => ({ key, value: text })),
-    } : Object.fromEntries(Object.keys(payload).map((field) =>
-      [field, field === "content" ? `<p>${text}</p>` : text]));
+    } : Object.fromEntries(Object.entries(payload).map(([field, value]) =>
+      [field, translateValue(value, field)]));
     return Response.json({
       candidates: [{ finishReason: "STOP", content: { parts: [{ text: JSON.stringify(translated) }] } }],
       usageMetadata: { promptTokenCount: 123, candidatesTokenCount: 33, thoughtsTokenCount: 4 },
@@ -180,8 +197,8 @@ test("grouped CT/PLP recovery plans, executes sequentially, and refuses unsafe c
   assert.ok(plan.items.some((item) => item.identity.sourceId === "grouped-page-12"));
   assert.ok(plan.maxRequests >= plan.items.length);
   assert.ok(plan.estimatedUsdMicros > 0);
-  assert.equal(plan.items.some((item) => item.identity.kind === "civic_media"), false);
-  assert.ok(plan.exclusions.some((entry) => entry.reason === "civic_media_ct_excluded" || entry.kind === "civic_media"));
+  assert.equal(plan.items.some((item) => item.identity.kind === "civic_media"), true);
+  assert.equal(plan.exclusions.some((entry) => entry.reason === "civic_media_ct_excluded"), false);
   assert.ok(plan.items.filter((item) => item.identity.owner === "plp").every((item) => item.identity.version));
   const keys = plan.items.map((item) => item.key);
   assert.equal(new Set(keys).size, keys.length);

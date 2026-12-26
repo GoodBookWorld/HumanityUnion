@@ -53,10 +53,6 @@ export function groupedRecoveryPlanDigest(input: {
   })).digest("hex");
 }
 
-export function isCivicMediaCtIdentity(identity: Pick<LocalizationRecoveryIdentity, "owner" | "kind">): boolean {
-  return identity.owner === "ct" && identity.kind === "civic_media";
-}
-
 export function projectGroupedRecoveryPlan(plan: LocalizationRecoveryPlan): LocalizationRecoveryPlan {
   return plan;
 }

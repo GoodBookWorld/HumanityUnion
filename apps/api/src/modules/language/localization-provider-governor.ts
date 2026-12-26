@@ -73,7 +73,7 @@ export function resolveLocalizationProviderMinIntervalMs(
  * node:test does not opt in, so older multi-call fixtures are not paced unless
  * they call `setLocalizationProviderPacingIntervalMsForTests`.
  */
-function effectiveLocalizationProviderMinIntervalMs(): number {
+export function effectiveLocalizationProviderMinIntervalMs(): number {
   if (pacingIntervalOverrideMs != null) {
     return pacingIntervalOverrideMs;
   }
@@ -155,6 +155,7 @@ async function sleepLocalizationProvider(ms: number): Promise<void> {
  */
 export async function waitForLocalizationProviderPacingWindow(
   nextAllowedAt: string,
+  options?: { readonly shouldStop?: () => Promise<boolean> | boolean },
 ): Promise<void> {
   const target = Date.parse(nextAllowedAt);
   if (!Number.isFinite(target)) {
@@ -164,6 +165,9 @@ export async function waitForLocalizationProviderPacingWindow(
   const cap = resolveLocalizationProviderMinIntervalMs();
   while (localizationProviderNowMs() < target) {
     if (localizationProviderNowMs() - started >= cap) {
+      return;
+    }
+    if (options?.shouldStop && await options.shouldStop()) {
       return;
     }
     const remaining = target - localizationProviderNowMs();

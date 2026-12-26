@@ -12,7 +12,6 @@ import { readAdminLocalizationContentStatus } from "./localization-content-statu
 import {
   groupedRecoveryItemKey,
   groupedRecoveryLimits,
-  isCivicMediaCtIdentity,
 } from "./grouped-localization-recovery-contract.js";
 import { approvedRecoveryModel } from "./scoped-localization-recovery-evidence.js";
 import { recoveryIdentityDigest } from "./scoped-localization-recovery-contract.js";
@@ -31,7 +30,7 @@ export type GroupedRecoveryDiscovery = {
 };
 
 const STANDING_UNMEASURED = new Set([
-  "petition", "improvement_proposal", "civic_archive_legacy", "PLP_NON_MEDIA_SOURCES", "civic_media",
+  "petition", "improvement_proposal", "civic_archive_legacy", "PLP_NON_MEDIA_SOURCES",
 ]);
 
 function eligible(record: LanguageRegistryRecord): boolean {
@@ -137,12 +136,6 @@ export async function discoverGroupedLocalizationRecovery(input: {
         if (page.owners.some((owner) => owner.measurement === "unavailable" || unexpectedUnmeasured(owner.unmeasured))) {
           incompleteReasons.push(`coverage_unmeasured:${language.locale}`);
         }
-        if (pages === 1 && page.owners.some((owner) => owner.unmeasured.includes("civic_media"))) {
-          pushExclusion({
-            locale: language.locale, owner: "ct", kind: "civic_media", sourceId: "civic-media-center",
-            version: null, reason: "civic_media_ct_excluded",
-          });
-        }
         for (const entry of page.entries) {
           if (entry.state === "historical_failure") {
             pushExclusion(exclusion(entry, "historical_failure"));
@@ -184,10 +177,6 @@ export async function discoverGroupedLocalizationRecovery(input: {
       const key = groupedRecoveryItemKey(identity);
       if (seen.has(key)) continue;
       seen.add(key);
-      if (isCivicMediaCtIdentity(identity)) {
-        pushExclusion(exclusion(entry, "civic_media_ct_excluded"));
-        continue;
-      }
       if (inspected >= limits.maxInspectedCandidates || items.length >= limits.maxItems) {
         incompleteReasons.push("planning_limit");
         break;

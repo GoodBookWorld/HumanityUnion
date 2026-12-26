@@ -15,17 +15,19 @@ type Admission = (input: ScopedGeminiRequest) => Promise<Receipt>;
 type ScopedRecoveryAdmission = {
   readonly guard: Admission;
   readonly maxOutputTokens: number;
+  readonly dispatchByMs: number | null;
 };
 const admission = new AsyncLocalStorage<ScopedRecoveryAdmission>();
 
 export function withScopedRecoveryAdmission<T>(
-  guard: Admission, work: () => Promise<T>, maxOutputTokens?: number,
+  guard: Admission, work: () => Promise<T>, maxOutputTokens?: number, dispatchByMs?: number,
 ): Promise<T> {
   return admission.run({
     guard,
     maxOutputTokens: Number.isSafeInteger(maxOutputTokens) && (maxOutputTokens ?? 0) > 0
       ? maxOutputTokens as number
       : 0,
+    dispatchByMs: typeof dispatchByMs === "number" && Number.isFinite(dispatchByMs) ? dispatchByMs : null,
   }, work);
 }
 
@@ -37,6 +39,10 @@ export function isScopedRecoveryDispatch(): boolean {
 export function scopedRecoveryMaxOutputTokens(): number | null {
   const tokens = admission.getStore()?.maxOutputTokens;
   return typeof tokens === "number" && tokens > 0 ? tokens : null;
+}
+
+export function scopedRecoveryDispatchByMs(): number | null {
+  return admission.getStore()?.dispatchByMs ?? null;
 }
 
 export function reserveScopedGeminiRequest(input: ScopedGeminiRequest): Promise<Receipt | null> {

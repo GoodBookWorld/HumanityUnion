@@ -53,7 +53,7 @@ export async function runScopedLocalizationRecovery(
             throw denied();
           }
           return { record: (valid, usage) => recordRecoveryResponse(run, valid, usage) };
-        }, work, run.maxOutputTokens);
+        }, work, run.maxOutputTokens, Date.parse(run.dispatchBy));
       }
     }
   } catch {

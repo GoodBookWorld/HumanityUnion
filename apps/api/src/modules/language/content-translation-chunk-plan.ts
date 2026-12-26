@@ -8,6 +8,9 @@
 import { ContentTranslationValidationError } from "./content-translation-failure-metadata.js";
 import {
   isLocalizationProviderPacingDeferredError,
+  LocalizationProviderPacingDeferredError,
+  localizationProviderNowMs,
+  readLocalizationProviderPacing,
   waitForLocalizationProviderPacingWindow,
 } from "./localization-provider-governor.js";
 import { planContentTranslationRequests } from "./content-translation-chunk-plan-core.js";
@@ -43,9 +46,38 @@ async function translateSegmentOnce(
   translate: (
     fields: Readonly<Record<string, string>>,
   ) => Promise<Readonly<Record<string, string>>>,
+  pacingDeadlineMs?: number | null,
 ): Promise<Readonly<Record<string, string>>> {
+  const deadlineExpired = () =>
+    typeof pacingDeadlineMs === "number" && Number.isFinite(pacingDeadlineMs) &&
+    localizationProviderNowMs() >= pacingDeadlineMs;
+  const waitBeforeAdmission = async (nextAllowedAt: string): Promise<void> => {
+    const targetMs = Date.parse(nextAllowedAt);
+    if (
+      typeof pacingDeadlineMs === "number" && Number.isFinite(pacingDeadlineMs) &&
+      (deadlineExpired() || (Number.isFinite(targetMs) && targetMs >= pacingDeadlineMs))
+    ) {
+      throw new LocalizationProviderPacingDeferredError(nextAllowedAt);
+    }
+    await waitForLocalizationProviderPacingWindow(nextAllowedAt, {
+      shouldStop: deadlineExpired,
+    });
+    if (deadlineExpired()) {
+      throw new LocalizationProviderPacingDeferredError(nextAllowedAt);
+    }
+  };
+
   let pacingWaits = 0;
   while (true) {
+    const pacing = await readLocalizationProviderPacing();
+    if (pacing.blocked && pacing.nextProviderRequestAt) {
+      if (pacingWaits >= MAX_SEGMENT_PACING_WAITS) {
+        throw new LocalizationProviderPacingDeferredError(pacing.nextProviderRequestAt);
+      }
+      pacingWaits += 1;
+      await waitBeforeAdmission(pacing.nextProviderRequestAt);
+      continue;
+    }
     try {
       return await translate(fields);
     } catch (error) {
@@ -56,7 +88,7 @@ async function translateSegmentOnce(
         throw error;
       }
       pacingWaits += 1;
-      await waitForLocalizationProviderPacingWindow(error.nextAllowedAt);
+      await waitBeforeAdmission(error.nextAllowedAt);
     }
   }
 }
@@ -64,8 +96,10 @@ async function translateSegmentOnce(
 export async function translateContentTranslationFieldMap(input: {
   readonly fields: Readonly<Record<string, string>>;
   readonly maxOutputTokens?: number;
-  /** Ordinary warm may wait for pacing. Scoped recovery spends each reserved request once. */
+  /** Ordinary warm and scoped recovery wait on pacing before provider admission; set false only for callers that forbid waiting. */
   readonly retryPacing?: boolean;
+  /** Optional authorization deadline; pacing waits abort early if the window cannot open in time. */
+  readonly pacingDeadlineMs?: number | null;
   readonly translate: (
     fields: Readonly<Record<string, string>>,
   ) => Promise<Readonly<Record<string, string>>>;
@@ -81,14 +115,17 @@ export async function translateContentTranslationFieldMap(input: {
       "truncated",
     );
   }
+  const scopedPacing =
+    typeof input.pacingDeadlineMs === "number" && Number.isFinite(input.pacingDeadlineMs);
   const translateOnce = input.retryPacing === false
     ? input.translate
-    : (fields: Readonly<Record<string, string>>) => translateSegmentOnce(fields, input.translate);
+    : (fields: Readonly<Record<string, string>>) =>
+      translateSegmentOnce(fields, input.translate, input.pacingDeadlineMs);
   if (plan.mode === "single") {
     if (plan.requests.length === 0) {
       return {};
     }
-    return { ...(await translateOnce(input.fields)) };
+    return { ...(await (scopedPacing ? translateOnce(input.fields) : input.translate(input.fields))) };
   }
 
   const translated = new Map<string, string>();

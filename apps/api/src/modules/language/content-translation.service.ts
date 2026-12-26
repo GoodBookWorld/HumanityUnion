@@ -66,7 +66,10 @@ import {
   readScopedCtRegistryEligibility,
 } from "./content-translation-scoped-recovery.js";
 import { contentTranslationStructuredResponseSchema } from "./content-translation-structured-response.js";
-import { isScopedRecoveryDispatch } from "./scoped-localization-recovery-provider-gate.js";
+import {
+  isScopedRecoveryDispatch,
+  scopedRecoveryDispatchByMs,
+} from "./scoped-localization-recovery-provider-gate.js";
 import { contentTranslationCoversRequiredSourceFields } from "./content-translation-coverage.js";
 import { classifyContentTranslationForReconciliation } from "./content-translation-validity.js";
 import {
@@ -643,7 +646,9 @@ export async function getOrCreateContentTranslation(input: {
         translateContentTranslationFieldMap({
           fields: payload,
           translate: translateStructuredPayload,
-          ...(scoped && liveScopedPlan ? { maxOutputTokens: liveScopedPlan.maxOutputTokens, retryPacing: false } : {}),
+          ...(scoped && liveScopedPlan
+            ? { maxOutputTokens: liveScopedPlan.maxOutputTokens, pacingDeadlineMs: scopedRecoveryDispatchByMs() }
+            : {}),
         }),
     });
 
@@ -673,11 +678,14 @@ export async function getOrCreateContentTranslation(input: {
     });
   } else {
     // Scoped recovery reuses the existing chunk planner and spends only the
-    // approved request count. It never enters the ordinary pacing wait/retry path.
+    // approved request count. Pacing waits happen strictly before provider admission
+    // and request reservation, bounded by the authorization window.
     translatedFields = await translateContentTranslationFieldMap({
       fields: providerFields,
       translate: translateStructuredPayload,
-      ...(scoped && liveScopedPlan ? { maxOutputTokens: liveScopedPlan.maxOutputTokens, retryPacing: false } : {}),
+      ...(scoped && liveScopedPlan
+        ? { maxOutputTokens: liveScopedPlan.maxOutputTokens, pacingDeadlineMs: scopedRecoveryDispatchByMs() }
+        : {}),
     });
 
     // Pack 02G Task 07C / 07E.1 / 08J / Pack 1.2 — keep AUTO_TRANSLATABLE projection

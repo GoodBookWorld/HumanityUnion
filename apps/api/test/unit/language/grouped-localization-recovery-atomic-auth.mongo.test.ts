@@ -130,9 +130,26 @@ test("grouped CT/PLP atomic authorization enforces fence, stop, rollback, confli
     const body = JSON.parse(String(init?.body ?? "{}"));
     const payload = JSON.parse(body.contents[0].parts[0].text);
     const text = "Die Gemeinschaft plant einen öffentlichen Garten mit Freiwilligen und einem gemeinsamen Budget.";
+    const translateValue = (value: unknown, field?: string): unknown => {
+      if (typeof value === "string") {
+        const trimmed = value.trim();
+        if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
+          try {
+            return JSON.stringify(translateValue(JSON.parse(trimmed)));
+          } catch { /* fall through */ }
+        }
+        return field === "content" ? `<p>${text}</p>` : text;
+      }
+      if (Array.isArray(value)) return value.map((item) => translateValue(item));
+      if (value && typeof value === "object") {
+        return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([k, v]) =>
+          [k, k === "id" ? v : translateValue(v, k)]));
+      }
+      return value;
+    };
     const translated = Array.isArray(payload.translations)
       ? { translations: payload.translations.map(({ key }: { key: string }) => ({ key, value: text })) }
-      : Object.fromEntries(Object.keys(payload).map((field) => [field, field === "content" ? `<p>${text}</p>` : text]));
+      : Object.fromEntries(Object.entries(payload).map(([field, value]) => [field, translateValue(value, field)]));
     return Response.json({
       candidates: [{ finishReason: "STOP", content: { parts: [{ text: JSON.stringify(translated) }] } }],
       usageMetadata: { promptTokenCount: 120, candidatesTokenCount: 30, thoughtsTokenCount: 2 },

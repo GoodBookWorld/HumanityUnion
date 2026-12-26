@@ -17,6 +17,7 @@ import {
 } from "./grouped-localization-recovery-store.js";
 import { LanguageRegistryNotFoundError } from "./language-registry/language-registry.errors.js";
 import { loadAdminPersistedLanguageForDiagnostics } from "./language-registry/language-registry.service.js";
+import { effectiveLocalizationProviderMinIntervalMs } from "./localization-provider-governor.js";
 import {
   parseLocalizationRecoveryIdentity, RECOVERY_APPROVAL_TTL_MS, RECOVERY_CT_MAX_REQUESTS,
   RECOVERY_EXECUTION_TTL_MS, RECOVERY_MAX_ESTIMATED_MICROS, RECOVERY_MAX_OUTPUT_TOKENS,
@@ -32,6 +33,15 @@ import {
 const STALE = "Recovery evidence, pricing, or approval changed. Run a fresh preview.";
 const idPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const MAX_OFFERS = 64;
+
+function minimumPlannedExecutionWindowMs(
+  owner: LocalizationRecoveryIdentity["owner"],
+  maxRequests: number,
+  providerTimeoutMs: number,
+): number {
+  if (owner !== "ct" || maxRequests <= 1) return 0;
+  return (maxRequests - 1) * effectiveLocalizationProviderMinIntervalMs() + providerTimeoutMs;
+}
 
 function isEligible(record: LanguageRegistryRecord): boolean {
   return record.enabled && record.contentTranslationEnabled && record.locale.toLowerCase() !== "en";
@@ -144,8 +154,13 @@ export async function qualifyScopedLocalizationRecovery(input: {
   }) > RECOVERY_MAX_ESTIMATED_MICROS) {
     return { ...base, state: "excluded", reason: "The configured rates and request limits exceed the recovery budget." };
   }
-  if (Date.now() >= Date.parse(pricing.policy.verifyBy)) {
+  const verifyByMs = Date.parse(pricing.policy.verifyBy);
+  if (Date.now() >= verifyByMs) {
     return { ...base, state: "unavailable", reason: "Gemini pricing verification has expired." };
+  }
+  const availableExecutionMs = Math.min(RECOVERY_EXECUTION_TTL_MS, verifyByMs - Date.now());
+  if (availableExecutionMs < minimumPlannedExecutionWindowMs(identity.owner, plannedRequests, config.timeoutMs)) {
+    return { ...base, state: "excluded", reason: "Planned multi-request recovery exceeds the available authorization window." };
   }
   return {
     ...base, state: "ready", reason: evidence.reason, basis: recoveryBasis(evidence),
@@ -267,6 +282,9 @@ export async function approveScopedLocalizationRecovery(input: {
         }, session);
       }
       const dispatchBy = Math.min(now + RECOVERY_EXECUTION_TTL_MS, Date.parse(pricing.verifyBy));
+      if (dispatchBy - now < minimumPlannedExecutionWindowMs(offer.identity.owner, current.maxRequests, offer.providerTimeoutMs)) {
+        throw changed();
+      }
       const newRun: RecoveryRunDocument = {
         _id: id, id, documentType: "run", actorUserId: input.actorUserId,
         languageId: record.languageId, registryRevision: record.updatedAt, identity: offer.identity,
