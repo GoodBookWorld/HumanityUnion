@@ -403,6 +403,62 @@ describe("AUTO-07B.4B Search conditions", () => {
       false,
     );
   });
+
+  it("opens search:bing on auth failure and recovers cleanly under Bing API key configuration", async () => {
+    const base = configuredSearch(true);
+    const apiKeyBingConfig: SearchPerformanceConfig = {
+      ...base,
+      bing: {
+        configured: true,
+        issues: [],
+        config: {
+          authMode: "api_key",
+          siteUrl: BING_SITE,
+          apiKey: "bing-api-key-operational-test",
+        },
+      },
+    };
+
+    await evaluateAdminSearchConditions({
+      ...deps("bing-auth-1"),
+      config: base,
+      store: memoryStore({
+        google: syncState("google"),
+        bing: syncState("bing", {
+          lastSuccessAt: "2026-12-23T10:00:00.000Z",
+          lastFailureAt: "2026-12-25T10:00:00.000Z",
+          lastError: {
+            code: "auth_failed",
+            message: "Bing Webmaster token refresh was rejected (HTTP 400).",
+            at: "2026-12-25T10:00:00.000Z",
+          },
+          consecutiveFailures: 2,
+        }),
+      }),
+      nowDate: NOW,
+    });
+    const opened = (await persistence.list({ recipientAdminUserId: ADMIN_A })).find(
+      (row) => row.dedupeKey === "search:bing",
+    );
+    assert.equal(opened?.severity, "critical");
+
+    const recoveredResult = await evaluateAdminSearchConditions({
+      ...deps("bing-auth-1"),
+      config: apiKeyBingConfig,
+      store: memoryStore({
+        google: syncState("google"),
+        bing: syncState("bing"),
+      }),
+      nowDate: NOW,
+    });
+    assert.deepEqual(recoveredResult.recovered, ["search:bing"]);
+    assert.equal(
+      (await persistence.list({ recipientAdminUserId: ADMIN_A })).some(
+        (row) => row.dedupeKey === "search:bing",
+      ),
+      false,
+    );
+  });
 });
 
 describe("AUTO-07B.4B WEB memory", () => {

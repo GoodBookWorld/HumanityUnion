@@ -13,7 +13,7 @@ const SECRET_PATTERNS: readonly [RegExp, string][] = [
     `$1=${REDACTED}`,
   ],
   [
-    /"(access_token|refresh_token|client_secret|private_key|assertion|id_token)"\s*:\s*"[^"]*"/gi,
+    /"(access_token|refresh_token|client_secret|private_key|assertion|id_token|apikey|api_key)"\s*:\s*"[^"]*"/gi,
     `"$1":"${REDACTED}"`,
   ],
   [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+/g, REDACTED],

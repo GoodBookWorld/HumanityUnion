@@ -21,7 +21,9 @@ import { createMemorySearchPerformanceStore } from "../../../src/modules/seo-sea
 import {
   isSearchSyncDue,
   runSearchProviderSync,
+  SEARCH_SYNC_FAILURE_BACKOFF_MS,
   SEARCH_SYNC_LEASE_TTL_MS,
+  SEARCH_SYNC_SUCCESS_INTERVAL_MS,
 } from "../../../src/modules/seo-search-performance/search-performance.sync.js";
 
 const PEM =
@@ -440,6 +442,117 @@ describe("SEO-12B.1 — Bing sync", () => {
     assert.deepEqual(top?.rows, [{ key: "hu", clicks: 4, impressions: 40, ctr: 0.1, position: 5 }]);
     assert.equal(state?.snapshot?.topPages, null);
     assert.equal(state?.snapshot?.bingCrawl?.[0]?.inIndex, 640);
+  });
+
+  it("recovers from an OAuth failure when switched to SEO_BING_API_KEY and never falls back to OAuth on API key failure", async () => {
+    const store = createMemorySearchPerformanceStore();
+    const calls: string[] = [];
+    const failingOAuthFetch = async (url: string) => {
+      calls.push(url);
+      return new Response(JSON.stringify({ error: "invalid_grant" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json" },
+      });
+    };
+
+    assert.equal(
+      await runSearchProviderSync("bing", {
+        store,
+        config: resolveSearchPerformanceConfig(ENV),
+        holder: "a",
+        now: () => NOW,
+        fetchImpl: failingOAuthFetch,
+      }),
+      "failed",
+    );
+    const failedOAuth = await store.getSyncState("bing");
+    assert.equal(failedOAuth?.lastError?.code, "auth_failed");
+    assert.equal(failedOAuth?.consecutiveFailures, 1);
+
+    const apiKeyEnv = {
+      ...ENV,
+      SEO_BING_API_KEY: "bing-live-style-api-key-secret",
+    };
+    const afterBackoff = new Date(NOW.getTime() + SEARCH_SYNC_FAILURE_BACKOFF_MS + 1);
+    const apiKeyCalls: string[] = [];
+    const okApiKeyFetch = async (url: string) => {
+      apiKeyCalls.push(url);
+      const method = new URL(url).pathname.split("/").pop()!;
+      const body =
+        method === "GetRankAndTrafficStats"
+          ? { d: [{ Clicks: 9, Date: "/Date(1793257200000-0700)/", Impressions: 120 }] }
+          : method === "GetCrawlStats"
+            ? {
+                d: [
+                  {
+                    Date: "/Date(1793257200000-0700)/",
+                    InIndex: 700,
+                    CrawledPages: 80,
+                    CrawlErrors: 0,
+                    BlockedByRobotsTxt: 0,
+                    Code4xx: 0,
+                    Code5xx: 0,
+                  },
+                ],
+              }
+            : { d: [] };
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    };
+
+    assert.equal(
+      await runSearchProviderSync("bing", {
+        store,
+        config: resolveSearchPerformanceConfig(apiKeyEnv),
+        holder: "a",
+        now: () => afterBackoff,
+        fetchImpl: okApiKeyFetch,
+      }),
+      "succeeded",
+    );
+    assert.equal(apiKeyCalls.length, 4);
+    assert.equal(
+      apiKeyCalls.every((url) => url.startsWith("https://ssl.bing.com/webmaster/api.svc/json/")),
+      true,
+    );
+    const recovered = await store.getSyncState("bing");
+    assert.equal(recovered?.lastError, null);
+    assert.equal(recovered?.consecutiveFailures, 0);
+    assert.equal(recovered?.snapshot?.bingCrawl?.[0]?.inIndex, 700);
+
+    const nextDay = new Date(afterBackoff.getTime() + SEARCH_SYNC_SUCCESS_INTERVAL_MS + 1);
+    const badKeyCalls: string[] = [];
+    const invalidKeyFetch = async (url: string) => {
+      badKeyCalls.push(url);
+      return new Response(
+        JSON.stringify({
+          ErrorCode: 3,
+          Message: "InvalidApiKey bing-live-style-api-key-secret",
+        }),
+        { status: 400, headers: { "Content-Type": "application/json" } },
+      );
+    };
+    assert.equal(
+      await runSearchProviderSync("bing", {
+        store,
+        config: resolveSearchPerformanceConfig(apiKeyEnv),
+        holder: "a",
+        now: () => nextDay,
+        fetchImpl: invalidKeyFetch,
+      }),
+      "failed",
+    );
+    assert.equal(badKeyCalls.length, 1);
+    assert.equal(badKeyCalls[0]!.includes("/oauth/token"), false);
+    const badKeyState = await store.getSyncState("bing");
+    assert.equal(badKeyState?.lastError?.code, "auth_failed");
+    assert.equal(
+      badKeyState?.lastError?.message.includes("bing-live-style-api-key-secret"),
+      false,
+    );
+    assert.equal(badKeyState?.snapshot?.bingCrawl?.[0]?.inIndex, 700);
   });
 });
 

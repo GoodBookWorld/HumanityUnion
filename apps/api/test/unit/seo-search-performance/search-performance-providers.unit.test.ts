@@ -11,6 +11,7 @@ import jwt from "jsonwebtoken";
 import {
   BING_OAUTH_TOKEN_URL,
   BING_READ_METHODS,
+  BING_WEBMASTER_API_KEY_BASE,
   createBingWebmasterClient,
 } from "../../../src/modules/seo-search-performance/bing-webmaster.client.js";
 import {
@@ -461,5 +462,114 @@ describe("SEO-12B.1 — Bing Webmaster client", () => {
       client.getQueryStats(),
       (error: unknown) => error instanceof SearchProviderError && error.code === "invalid_response",
     );
+  });
+
+  it("authenticates all four read methods with API Key without calling OAuth or exposing write methods", async () => {
+    const apiKeyConfig = {
+      authMode: "api_key" as const,
+      siteUrl: "https://huws.org/",
+      apiKey: "bing-secret-api-key-123456",
+    };
+    const { calls, fetchImpl } = fakeFetch((call) => {
+      assert.notEqual(call.url, BING_OAUTH_TOKEN_URL);
+      const method = new URL(call.url).pathname.split("/").pop()!;
+      const responses: Record<string, unknown> = {
+        GetRankAndTrafficStats: {
+          d: [{ Clicks: 7, Date: "/Date(1316156400000-0700)/", Impressions: 50 }],
+        },
+        GetQueryStats: {
+          d: [
+            {
+              Query: "humanity union",
+              Date: "/Date(1316156400000-0700)/",
+              Clicks: 3,
+              Impressions: 40,
+              AvgImpressionPosition: 4.5,
+              AvgClickPosition: 2,
+            },
+          ],
+        },
+        GetPageStats: {
+          d: [
+            {
+              Query: "https://huws.org/",
+              Date: "/Date(1316156400000-0700)/",
+              Clicks: 5,
+              Impressions: 35,
+              AvgImpressionPosition: 3,
+              AvgClickPosition: 1.5,
+            },
+          ],
+        },
+        GetCrawlStats: {
+          d: [
+            {
+              Date: "/Date(1316156400000-0700)/",
+              InIndex: 900,
+              CrawledPages: 120,
+              CrawlErrors: 1,
+              BlockedByRobotsTxt: 0,
+              Code4xx: 1,
+              Code5xx: 0,
+            },
+          ],
+        },
+      };
+      return json(responses[method] ?? { d: [] });
+    });
+
+    const client = createBingWebmasterClient(apiKeyConfig, { ...baseDeps, fetchImpl });
+    assert.deepEqual(Object.keys(client).sort(), [
+      "getCrawlStats",
+      "getPageStats",
+      "getQueryStats",
+      "getRankAndTrafficStats",
+    ]);
+
+    const [traffic, queries, pages, crawl] = await Promise.all([
+      client.getRankAndTrafficStats(),
+      client.getQueryStats(),
+      client.getPageStats(),
+      client.getCrawlStats(),
+    ]);
+    assert.equal(traffic[0]?.clicks, 7);
+    assert.equal(queries[0]?.key, "humanity union");
+    assert.equal(pages[0]?.key, "https://huws.org/");
+    assert.equal(crawl[0]?.inIndex, 900);
+
+    assert.equal(calls.length, 4);
+    for (const call of calls) {
+      assert.equal(call.init.method, "GET");
+      const url = new URL(call.url);
+      assert.ok(url.href.startsWith(`${BING_WEBMASTER_API_KEY_BASE}/`));
+      assert.equal(url.searchParams.get("siteUrl"), "https://huws.org/");
+      assert.equal(url.searchParams.get("apikey"), apiKeyConfig.apiKey);
+      const headers = (call.init.headers ?? {}) as Record<string, string>;
+      assert.equal(headers.Authorization, undefined);
+    }
+  });
+
+  it("fails closed on InvalidApiKey without retrying, calling OAuth, or leaking the API key", async () => {
+    const apiKeyConfig = {
+      authMode: "api_key" as const,
+      siteUrl: "https://huws.org/",
+      apiKey: "bing-secret-api-key-999999",
+    };
+    const { calls, fetchImpl } = fakeFetch(() =>
+      json({ ErrorCode: 3, Message: "InvalidApiKey bing-secret-api-key-999999" }, 400),
+    );
+    const client = createBingWebmasterClient(apiKeyConfig, { ...baseDeps, fetchImpl });
+    await assert.rejects(
+      client.getRankAndTrafficStats(),
+      (error: unknown) =>
+        error instanceof SearchProviderError &&
+        error.code === "auth_failed" &&
+        error.httpStatus === 400 &&
+        error.message.includes("ErrorCode 3") &&
+        !error.message.includes(apiKeyConfig.apiKey) &&
+        !error.message.includes("apikey="),
+    );
+    assert.equal(calls.length, 1);
+    assert.equal(calls.some((call) => call.url === BING_OAUTH_TOKEN_URL), false);
   });
 });

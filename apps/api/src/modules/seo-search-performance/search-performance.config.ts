@@ -11,6 +11,7 @@ export const SEO_GSC_SITE_URL_ENV = "SEO_GSC_SITE_URL";
 export const SEO_GSC_SERVICE_ACCOUNT_EMAIL_ENV = "SEO_GSC_SERVICE_ACCOUNT_EMAIL";
 export const SEO_GSC_SERVICE_ACCOUNT_PRIVATE_KEY_ENV = "SEO_GSC_SERVICE_ACCOUNT_PRIVATE_KEY";
 export const SEO_BING_SITE_URL_ENV = "SEO_BING_SITE_URL";
+export const SEO_BING_API_KEY_ENV = "SEO_BING_API_KEY";
 export const SEO_BING_CLIENT_ID_ENV = "SEO_BING_CLIENT_ID";
 export const SEO_BING_CLIENT_SECRET_ENV = "SEO_BING_CLIENT_SECRET";
 export const SEO_BING_REFRESH_TOKEN_ENV = "SEO_BING_REFRESH_TOKEN";
@@ -25,12 +26,21 @@ export interface GoogleSearchConsoleConfig {
   readonly privateKey: string;
 }
 
-export interface BingWebmasterConfig {
+export interface BingWebmasterApiKeyConfig {
+  readonly authMode: "api_key";
+  readonly siteUrl: string;
+  readonly apiKey: string;
+}
+
+export interface BingWebmasterOAuthConfig {
+  readonly authMode?: "oauth";
   readonly siteUrl: string;
   readonly clientId: string;
   readonly clientSecret: string;
   readonly refreshToken: string;
 }
+
+export type BingWebmasterConfig = BingWebmasterApiKeyConfig | BingWebmasterOAuthConfig;
 
 export type ProviderConfigResolution<T> =
   | { readonly configured: true; readonly config: T; readonly issues: readonly [] }
@@ -100,9 +110,7 @@ function resolveGoogle(env: Env): ProviderConfigResolution<GoogleSearchConsoleCo
 
 function resolveBing(env: Env): ProviderConfigResolution<BingWebmasterConfig> {
   const siteUrl = read(env, SEO_BING_SITE_URL_ENV);
-  const clientId = read(env, SEO_BING_CLIENT_ID_ENV);
-  const clientSecret = read(env, SEO_BING_CLIENT_SECRET_ENV);
-  const refreshToken = read(env, SEO_BING_REFRESH_TOKEN_ENV);
+  const apiKey = read(env, SEO_BING_API_KEY_ENV);
   const issues: string[] = [];
 
   if (!siteUrl) {
@@ -110,6 +118,22 @@ function resolveBing(env: Env): ProviderConfigResolution<BingWebmasterConfig> {
   } else if (!isHttpsUrl(siteUrl)) {
     issues.push(`${SEO_BING_SITE_URL_ENV} must be an https URL`);
   }
+
+  if (apiKey) {
+    if (issues.length > 0 || !siteUrl) {
+      return { configured: false, config: null, issues };
+    }
+    return {
+      configured: true,
+      config: { authMode: "api_key", siteUrl, apiKey },
+      issues: [],
+    };
+  }
+
+  const clientId = read(env, SEO_BING_CLIENT_ID_ENV);
+  const clientSecret = read(env, SEO_BING_CLIENT_SECRET_ENV);
+  const refreshToken = read(env, SEO_BING_REFRESH_TOKEN_ENV);
+
   if (!clientId) {
     issues.push(`${SEO_BING_CLIENT_ID_ENV} is missing`);
   }
@@ -125,7 +149,7 @@ function resolveBing(env: Env): ProviderConfigResolution<BingWebmasterConfig> {
   }
   return {
     configured: true,
-    config: { siteUrl, clientId, clientSecret, refreshToken },
+    config: { authMode: "oauth", siteUrl, clientId, clientSecret, refreshToken },
     issues: [],
   };
 }
@@ -152,7 +176,11 @@ export function collectSearchPerformanceSecrets(config: SearchPerformanceConfig)
     secrets.push(config.google.config.privateKey);
   }
   if (config.bing.configured) {
-    secrets.push(config.bing.config.clientSecret, config.bing.config.refreshToken);
+    if (config.bing.config.authMode === "api_key") {
+      secrets.push(config.bing.config.apiKey);
+    } else {
+      secrets.push(config.bing.config.clientSecret, config.bing.config.refreshToken);
+    }
   }
   return secrets;
 }

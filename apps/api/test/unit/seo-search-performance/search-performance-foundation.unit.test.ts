@@ -4,7 +4,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { resolveSearchPerformanceConfig } from "../../../src/modules/seo-search-performance/search-performance.config.js";
+import {
+  collectSearchPerformanceSecrets,
+  resolveSearchPerformanceConfig,
+} from "../../../src/modules/seo-search-performance/search-performance.config.js";
 import {
   addMonthsToDay,
   isDayKey,
@@ -90,6 +93,51 @@ describe("SEO-12B.1 — provider configuration", () => {
     assert.equal(config.google.configured, true);
     assert.equal(config.bing.configured, false);
   });
+
+  it("prefers SEO_BING_API_KEY when configured and preserves OAuth fallback when absent", () => {
+    const apiKeyOnly = resolveSearchPerformanceConfig({
+      SEO_SEARCH_SYNC_ENABLED: "true",
+      SEO_BING_SITE_URL: "https://huws.org/",
+      SEO_BING_API_KEY: "bing-api-key-secret-value",
+    });
+    assert.equal(apiKeyOnly.bing.configured, true);
+    if (apiKeyOnly.bing.configured) {
+      assert.equal(apiKeyOnly.bing.config.authMode, "api_key");
+      if (apiKeyOnly.bing.config.authMode === "api_key") {
+        assert.equal(apiKeyOnly.bing.config.apiKey, "bing-api-key-secret-value");
+      }
+    }
+    assert.deepEqual(collectSearchPerformanceSecrets(apiKeyOnly), ["bing-api-key-secret-value"]);
+
+    const bothConfigured = resolveSearchPerformanceConfig({
+      ...FULL_ENV,
+      SEO_BING_API_KEY: "bing-api-key-preferred",
+    });
+    assert.equal(bothConfigured.bing.configured, true);
+    if (bothConfigured.bing.configured) {
+      assert.equal(bothConfigured.bing.config.authMode, "api_key");
+    }
+
+    const blankApiKey = resolveSearchPerformanceConfig({
+      ...FULL_ENV,
+      SEO_BING_API_KEY: "   ",
+    });
+    assert.equal(blankApiKey.bing.configured, true);
+    if (blankApiKey.bing.configured) {
+      assert.equal(blankApiKey.bing.config.authMode, "oauth");
+    }
+
+    const invalidSiteWithApiKey = resolveSearchPerformanceConfig({
+      SEO_BING_SITE_URL: "huws.org",
+      SEO_BING_API_KEY: "bing-api-key-never-echo",
+    });
+    assert.equal(invalidSiteWithApiKey.bing.configured, false);
+    assert.deepEqual(invalidSiteWithApiKey.bing.issues, ["SEO_BING_SITE_URL must be an https URL"]);
+    assert.equal(
+      JSON.stringify(invalidSiteWithApiKey.bing.issues).includes("bing-api-key-never-echo"),
+      false,
+    );
+  });
 });
 
 describe("SEO-12B.1 — credential redaction", () => {
@@ -98,11 +146,14 @@ describe("SEO-12B.1 — credential redaction", () => {
       "token bing-refresh-token-value leaked",
       "Authorization: Bearer ya29.a0AfH6SMBx-secret",
       "client_secret=abc123&refresh_token=def456&apikey=ghi789",
-      '{"access_token":"tok-1","private_key":"pem"}',
+      '{"access_token":"tok-1","private_key":"pem","apikey":"json-api-key-secret"}',
       PEM,
       "eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiJ4In0.signaturepart",
     ].join(" | ");
-    const redacted = redactSearchPerformanceText(text, ["bing-refresh-token-value"]);
+    const redacted = redactSearchPerformanceText(text, [
+      "bing-refresh-token-value",
+      "bing-api-key-secret-value",
+    ]);
     for (const leaked of [
       "bing-refresh-token-value",
       "ya29.a0AfH6SMBx-secret",
@@ -110,6 +161,7 @@ describe("SEO-12B.1 — credential redaction", () => {
       "def456",
       "ghi789",
       "tok-1",
+      "json-api-key-secret",
       "MIIBVQIBADANBgkqhkiG9w0BAQEFAASC",
       "eyJhbGciOiJSUzI1NiJ9",
     ]) {

@@ -1,8 +1,10 @@
 /**
- * SEO-12B.1 — Bing Webmaster read-only client (OAuth 2.0 refresh token,
- * `webmaster.read` scope). Only the read methods below can be called.
+ * SEO-12B.1 / HU-SEO-BING-02 — Bing Webmaster read-only client.
+ * Supports API Key authentication (preferred when configured) and OAuth 2.0
+ * refresh token (`webmaster.read` scope) as fallback configuration.
+ * Only the read methods in `BING_READ_METHODS` can be called.
  */
-import type { BingWebmasterConfig } from "./search-performance.config.js";
+import type { BingWebmasterConfig, BingWebmasterOAuthConfig } from "./search-performance.config.js";
 import { parseBingDateToDay } from "./search-performance.dates.js";
 import {
   classifyHttpFailure,
@@ -17,6 +19,7 @@ import type { BingCrawlDay } from "./search-performance.types.js";
 
 export const BING_OAUTH_TOKEN_URL = "https://www.bing.com/webmasters/oauth/token";
 export const BING_WEBMASTER_API_BASE = "https://www.bing.com/webmaster/api.svc/json";
+export const BING_WEBMASTER_API_KEY_BASE = "https://ssl.bing.com/webmaster/api.svc/json";
 
 export const BING_READ_METHODS = [
   "GetRankAndTrafficStats",
@@ -126,7 +129,7 @@ export function createBingWebmasterClient(
   const now = deps.now ?? (() => new Date());
   let cachedToken: { value: string; expiresAtMs: number } | null = null;
 
-  async function fetchAccessToken(): Promise<string> {
+  async function fetchAccessToken(oauthConfig: BingWebmasterOAuthConfig): Promise<string> {
     const current = now().getTime();
     if (cachedToken && cachedToken.expiresAtMs - TOKEN_REFRESH_MARGIN_MS > current) {
       return cachedToken.value;
@@ -138,9 +141,9 @@ export function createBingWebmasterClient(
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({
-          client_id: config.clientId,
-          client_secret: config.clientSecret,
-          refresh_token: config.refreshToken,
+          client_id: oauthConfig.clientId,
+          client_secret: oauthConfig.clientSecret,
+          refresh_token: oauthConfig.refreshToken,
           grant_type: "refresh_token",
         }).toString(),
       },
@@ -176,19 +179,30 @@ export function createBingWebmasterClient(
       throw new SearchProviderError("request_rejected", `${LABEL} method is not allowed.`);
     }
     return withSearchProviderRetry(async () => {
-      const token = await fetchAccessToken();
-      const url = `${BING_WEBMASTER_API_BASE}/${method}?${new URLSearchParams({
-        siteUrl: config.siteUrl,
-      }).toString()}`;
+      let url: string;
+      let headers: Record<string, string>;
+      if (config.authMode === "api_key") {
+        url = `${BING_WEBMASTER_API_KEY_BASE}/${method}?${new URLSearchParams({
+          siteUrl: config.siteUrl,
+          apikey: config.apiKey,
+        }).toString()}`;
+        headers = { Accept: "application/json" };
+      } else {
+        const token = await fetchAccessToken(config);
+        url = `${BING_WEBMASTER_API_BASE}/${method}?${new URLSearchParams({
+          siteUrl: config.siteUrl,
+        }).toString()}`;
+        headers = {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        };
+      }
       const response = await requestBoundedJson({
         fetchImpl: deps.fetchImpl,
         url,
         init: {
           method: "GET",
-          headers: {
-            Accept: "application/json",
-            Authorization: `Bearer ${token}`,
-          },
+          headers,
         },
         label: `${LABEL} ${method}`,
         timeoutMs: deps.timeoutMs,
