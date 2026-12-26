@@ -140,6 +140,12 @@ export type {
   LocalizationContentStatusEntry,
   LocalizationContentStatusOwner,
   LocalizationRecoveryIdentity,
+  LocalizationRecoveryPlan,
+  LocalizationRecoveryPlanDiscovery,
+  LocalizationRecoveryPlanExclusion,
+  LocalizationRecoveryPlanItem,
+  LocalizationRecoveryPlanItemState,
+  LocalizationRecoveryPlanState,
   LocalizationRecoveryPreview,
   LocalizationRecoveryRun,
 } from "./localization-content-status.js";

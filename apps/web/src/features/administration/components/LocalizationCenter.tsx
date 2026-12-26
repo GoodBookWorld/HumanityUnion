@@ -36,6 +36,7 @@ import {
 } from "./LocalizationContentDiagnostics";
 import type { RunLocalizationRequest } from "./LocalizationContentRecovery";
 import { LocalizationGeminiPreparationPanel } from "./LocalizationGeminiPreparationPanel";
+import { LocalizationGroupedRecovery } from "./LocalizationGroupedRecovery";
 import {
   LocalizationTranslationReview,
   reviewApprovalToken,
@@ -1052,6 +1053,15 @@ export function LocalizationCenter() {
             translation provider.
           </p>
         </>
+      ) : null}
+      {plan ? (
+        <LocalizationGroupedRecovery
+          languages={plan.languages}
+          busy={checking || approving || preparing || requestingContent || checkingContentId != null}
+          onInvalidateLanguages={(languageIds) => {
+            for (const languageId of languageIds) invalidateLanguageContent(languageId);
+          }}
+        />
       ) : null}
       {plan ? (
         <LocalizationCenterReport

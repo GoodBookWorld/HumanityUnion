@@ -1459,6 +1459,14 @@ const MODULE_INDEXES: ReadonlyArray<{
         key: { versionDigest: 1, state: 1 },
         name: "localization_recovery_version_state",
       },
+      {
+        key: { documentType: 1, actorUserId: 1, updatedAt: -1 },
+        name: "localization_recovery_grouped_plan_actor",
+      },
+      {
+        key: { documentType: 1, state: 1, updatedAt: -1 },
+        name: "localization_recovery_grouped_plan_state",
+      },
     ],
   },
   {

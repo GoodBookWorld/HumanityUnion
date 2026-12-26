@@ -48,6 +48,73 @@ export interface LocalizationRecoveryRun {
   readonly updatedAt: string;
 }
 
+export type LocalizationRecoveryPlanDiscovery = "complete" | "incomplete";
+
+export type LocalizationRecoveryPlanState =
+  | "offered"
+  | "approved"
+  | "running"
+  | "completed"
+  | "stopped"
+  | "expired";
+
+export type LocalizationRecoveryPlanItemState =
+  | "pending"
+  | "running"
+  | "succeeded"
+  | "skipped"
+  | "failed"
+  | "uncertain"
+  | "stopped";
+
+export interface LocalizationRecoveryPlanItem {
+  readonly key: string;
+  readonly languageId: string;
+  readonly identity: LocalizationRecoveryIdentity;
+  readonly classification: string;
+  readonly reason: string;
+  readonly maxRequests: number;
+  readonly estimatedUsdMicros: number;
+  readonly state: LocalizationRecoveryPlanItemState;
+  readonly skipReason?: string;
+  readonly runId?: string;
+  readonly requests: number;
+  readonly observedUsdMicros: number | null;
+  readonly reassessedState?: string;
+}
+
+export interface LocalizationRecoveryPlanExclusion {
+  readonly locale: string;
+  readonly owner: LocalizationContentOwner | "unknown";
+  readonly kind: string;
+  readonly sourceId: string;
+  readonly version: string | null;
+  readonly reason: string;
+}
+
+export interface LocalizationRecoveryPlan {
+  readonly id: string;
+  readonly state: LocalizationRecoveryPlanState;
+  readonly discovery: LocalizationRecoveryPlanDiscovery;
+  readonly languageIds: readonly string[];
+  readonly locales: readonly string[];
+  readonly items: readonly LocalizationRecoveryPlanItem[];
+  readonly exclusions: readonly LocalizationRecoveryPlanExclusion[];
+  readonly ctCount: number;
+  readonly plpCount: number;
+  readonly maxRequests: number;
+  readonly estimatedUsdMicros: number;
+  readonly consumedRequests: number;
+  readonly observedUsdMicros: number | null;
+  readonly pricingRevision: string;
+  readonly model: string;
+  readonly expiresAt: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly stopReason?: string;
+  readonly approvedAt?: string;
+}
+
 export interface LocalizationActivationReconciliation {
   readonly locale: string;
   readonly state:

@@ -12,6 +12,7 @@ import type {
   LocalizationGeminiPricingUpdate,
   LocalizationPreparedPublicationResult,
   LocalizationRecoveryIdentity,
+  LocalizationRecoveryPlan,
   LocalizationRecoveryPreview,
   LocalizationRecoveryRun,
   LocalizationSynchronizationPlan,
@@ -183,6 +184,59 @@ export function fetchAdminLanguageLocalizationRecoveryActivity(
     method: "GET",
     signal,
   });
+}
+
+const GROUPED_RECOVERY_PLAN_PATH = `${ADMIN_LANGUAGES_PATH}/localization-recovery-plans`;
+
+export function buildAdminGroupedLocalizationRecoveryPlan(
+  languageIds: readonly string[] | "all",
+  signal?: AbortSignal,
+): Promise<LocalizationRecoveryPlan> {
+  return apiRequest<LocalizationRecoveryPlan>(GROUPED_RECOVERY_PLAN_PATH, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ languageIds }),
+    signal,
+  });
+}
+
+export function fetchAdminGroupedLocalizationRecoveryPlan(
+  planId: string,
+  signal?: AbortSignal,
+): Promise<LocalizationRecoveryPlan> {
+  return apiRequest<LocalizationRecoveryPlan>(
+    `${GROUPED_RECOVERY_PLAN_PATH}/${encodeURIComponent(planId)}`,
+    { method: "GET", signal },
+  );
+}
+
+export function fetchCurrentAdminGroupedLocalizationRecoveryPlan(
+  signal?: AbortSignal,
+): Promise<LocalizationRecoveryPlan | null> {
+  return apiRequest<LocalizationRecoveryPlan | null>(`${GROUPED_RECOVERY_PLAN_PATH}/current`, {
+    method: "GET",
+    signal,
+  });
+}
+
+export function approveAdminGroupedLocalizationRecoveryPlan(
+  planId: string,
+  signal?: AbortSignal,
+): Promise<LocalizationRecoveryPlan> {
+  return apiRequest<LocalizationRecoveryPlan>(
+    `${GROUPED_RECOVERY_PLAN_PATH}/${encodeURIComponent(planId)}/approve`,
+    { method: "POST", signal },
+  );
+}
+
+export function stopAdminGroupedLocalizationRecoveryPlan(
+  planId: string,
+  signal?: AbortSignal,
+): Promise<LocalizationRecoveryPlan> {
+  return apiRequest<LocalizationRecoveryPlan>(
+    `${GROUPED_RECOVERY_PLAN_PATH}/${encodeURIComponent(planId)}/stop`,
+    { method: "POST", signal },
+  );
 }
 
 export async function prepareAdminLocalizationWithGemini(

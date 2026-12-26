@@ -71,6 +71,7 @@ export const ADMINISTRATION_AUDIT_ACTIONS: readonly AdministrationAuditAction[] 
   "language_registry.disable",
   "localization.gemini_pricing.update",
   "localization.scoped_recovery.approve",
+  "localization.grouped_recovery.approve",
   "terminology_glossary.update",
   "brand_localization.create",
   "brand_localization.update",
@@ -152,6 +153,7 @@ export function deriveAdminAuditCategory(action: AdministrationAuditAction): Adm
     action.startsWith("language_registry.") ||
     action === "localization.gemini_pricing.update" ||
     action === "localization.scoped_recovery.approve" ||
+    action === "localization.grouped_recovery.approve" ||
     action.startsWith("terminology_glossary.") ||
     action.startsWith("brand_localization.") ||
     action.startsWith("legal_localization.")

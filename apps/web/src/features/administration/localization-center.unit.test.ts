@@ -23,6 +23,11 @@ import {
   fetchAdminLanguageContentLocalizationStatus,
   fetchAdminLanguageLocalizationRecovery,
   fetchAdminLanguageLocalizationRecoveryActivity,
+  buildAdminGroupedLocalizationRecoveryPlan,
+  fetchAdminGroupedLocalizationRecoveryPlan,
+  fetchCurrentAdminGroupedLocalizationRecoveryPlan,
+  approveAdminGroupedLocalizationRecoveryPlan,
+  stopAdminGroupedLocalizationRecoveryPlan,
   prepareAdminLocalizationWithGemini,
   previewAdminLanguageLocalizationRecovery,
   publishAdminPreparedLocalization,
@@ -37,6 +42,7 @@ import {
 } from "./components/LocalizationCenter";
 import { exactRecoveryIdentity } from "./components/LocalizationContentRecovery";
 import { LocalizationGeminiPreparationPanel } from "./components/LocalizationGeminiPreparationPanel";
+import { LocalizationGroupedRecovery } from "./components/LocalizationGroupedRecovery";
 import { LocalizationTranslationReview } from "./components/LocalizationTranslationReview";
 import {
   contentCheckIsStale,
@@ -318,6 +324,7 @@ describe("Localization Center local rendering", () => {
     assert.match(loading, /Localization Center/);
     assert.match(loading, /Checking synchronization status/);
     assert.doesNotMatch(loading, /Synchronize all languages/);
+    assert.doesNotMatch(loading, /Civic Content Recovery/);
     const html = renderToStaticMarkup(
       createElement(LocalizationCenterReport, { plan, onCheckContent: () => {} }),
     );
@@ -793,6 +800,43 @@ it("posts only the token to the selected review group and accepts an empty appro
   });
   await approveAdminLocalizationReviewBatch("ui/review", "opaque-review");
   assert.equal(fetch.mock.callCount(), 1);
+});
+
+it("renders civic content recovery separately from provider-free UI synchronization", () => {
+  const html = renderToStaticMarkup(createElement(LocalizationGroupedRecovery, {
+    languages: [language], busy: false, onInvalidateLanguages: () => {},
+  }));
+  assert.match(html, /Civic Content Recovery/);
+  assert.match(html, /Build recovery plan/);
+  assert.match(html, /All eligible languages/);
+  assert.doesNotMatch(html, /Synchronize all languages/);
+});
+
+it("uses grouped recovery plan endpoints without mixing them into UI synchronization", async (t) => {
+  const plan = {
+    id: "plan-1", state: "offered", discovery: "complete", languageIds: ["lang-ar"], locales: ["ar"],
+    items: [], exclusions: [], ctCount: 0, plpCount: 0, maxRequests: 0, estimatedUsdMicros: 0,
+    consumedRequests: 0, observedUsdMicros: 0, pricingRevision: "price-1", model: "gemini-3.5-flash-lite",
+    expiresAt: "2026-03-01T10:37:00Z", createdAt: "2026-03-01T10:35:00Z", updatedAt: "2026-03-01T10:35:00Z",
+  } as const;
+  const calls: unknown[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string, init?: RequestInit) => {
+    const url = new URL(input);
+    calls.push([init?.method, url.pathname, init?.body ? JSON.parse(String(init.body)) : undefined]);
+    return Response.json({ success: true, data: url.pathname.endsWith("/current") ? plan : plan });
+  });
+  await buildAdminGroupedLocalizationRecoveryPlan("all");
+  await fetchCurrentAdminGroupedLocalizationRecoveryPlan();
+  await fetchAdminGroupedLocalizationRecoveryPlan("plan/1");
+  await approveAdminGroupedLocalizationRecoveryPlan("plan/1");
+  await stopAdminGroupedLocalizationRecoveryPlan("plan/1");
+  assert.deepEqual(calls, [
+    ["POST", "/api/v1/admin/languages/localization-recovery-plans", { languageIds: "all" }],
+    ["GET", "/api/v1/admin/languages/localization-recovery-plans/current", undefined],
+    ["GET", "/api/v1/admin/languages/localization-recovery-plans/plan%2F1", undefined],
+    ["POST", "/api/v1/admin/languages/localization-recovery-plans/plan%2F1/approve", undefined],
+    ["POST", "/api/v1/admin/languages/localization-recovery-plans/plan%2F1/stop", undefined],
+  ]);
 });
 
 it("posts separate estimated consent only when given and leaves the outcome to the plan refresh", async (t) => {

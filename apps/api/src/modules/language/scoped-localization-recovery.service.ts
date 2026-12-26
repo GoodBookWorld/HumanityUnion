@@ -49,21 +49,42 @@ type RecoveryOffer = {
 const offers = new Map<string, RecoveryOffer>();
 const changed = (reason = STALE) => new WebUiMessagePackRevisionConflictError(reason);
 
-export async function previewScopedLocalizationRecovery(input: {
+export type QualifiedScopedRecovery = {
+  readonly identity: LocalizationRecoveryIdentity;
+  readonly state: LocalizationRecoveryPreview["state"];
+  readonly reason: string;
+  readonly basis?: string;
+  readonly classification?: string;
+  readonly maxRequests?: number;
+  readonly estimatedUsdMicros?: number;
+  readonly estimatedInputTokens?: number;
+  readonly maxOutputTokens?: number;
+  readonly operations?: readonly string[];
+  readonly model?: string;
+  readonly pricingRevision?: string;
+  readonly languageId: string;
+  readonly registryRevision: string;
+  readonly locale: string;
+};
+
+export async function qualifyScopedLocalizationRecovery(input: {
   actorUserId: string; languageId: string; identity: unknown;
-}): Promise<LocalizationRecoveryPreview> {
+}): Promise<QualifiedScopedRecovery> {
   const { record } = await loadAdminPersistedLanguageForDiagnostics(input.actorUserId, input.languageId);
   const identity = parseLocalizationRecoveryIdentity(input.identity, record.locale);
+  const base = {
+    identity, languageId: record.languageId, registryRevision: record.updatedAt, locale: record.locale,
+  };
   const config = approvedRecoveryModel();
   if (!isEligible(record) || !config) {
-    return { identity, state: "unavailable", reason: "Scoped recovery is unavailable for this locale or provider configuration." };
+    return { ...base, state: "unavailable", reason: "Scoped recovery is unavailable for this locale or provider configuration." };
   }
   const pricing = await readWebUiGeminiPricingSettings();
   if (pricing.status !== "current" || !pricing.revision || pricing.policy.model !== config.geminiModel) {
-    return { identity, state: "unavailable", reason: "Verify Gemini pricing for the configured model before recovery." };
+    return { ...base, state: "unavailable", reason: "Verify Gemini pricing for the configured model before recovery." };
   }
   const evidence = await inspectScopedRecovery(identity);
-  if (evidence.state !== "gap") return { identity, state: "excluded", reason: evidence.reason };
+  if (evidence.state !== "gap") return { ...base, state: "excluded", reason: evidence.reason };
   const plannedRequests = evidence.maxRequests;
   const outputLimit = evidence.maxOutputTokens;
   const inputEstimate = evidence.estimatedInputTokens;
@@ -75,7 +96,7 @@ export async function previewScopedLocalizationRecovery(input: {
       !Number.isSafeInteger(outputLimit) || outputLimit <= 0 || outputLimit > RECOVERY_MAX_OUTPUT_TOKENS ||
       (identity.owner === "plp" && outputLimit !== config.maxOutputTokens) ||
       (identity.owner === "ct" && outputLimit < config.maxOutputTokens)) {
-    return { identity, state: "excluded", reason: "This gap cannot be recovered within the supported execution limits." };
+    return { ...base, state: "excluded", reason: "This gap cannot be recovered within the supported execution limits." };
   }
   const estimatedUsdMicros = recoveryUsdMicros({
     ...pricing.policy, inputTokens: inputEstimate, generatedTokens: outputLimit * plannedRequests,
@@ -83,27 +104,56 @@ export async function previewScopedLocalizationRecovery(input: {
   if (recoveryUsdMicros({
     ...pricing.policy, inputTokens: RECOVERY_MAX_REQUEST_BYTES, generatedTokens: outputLimit,
   }) > RECOVERY_MAX_ESTIMATED_MICROS) {
-    return { identity, state: "excluded", reason: "The configured rates and request limits exceed the recovery budget." };
+    return { ...base, state: "excluded", reason: "The configured rates and request limits exceed the recovery budget." };
   }
+  if (Date.now() >= Date.parse(pricing.policy.verifyBy)) {
+    return { ...base, state: "unavailable", reason: "Gemini pricing verification has expired." };
+  }
+  return {
+    ...base, state: "ready", reason: evidence.reason, basis: recoveryBasis(evidence),
+    classification: evidence.classification ?? evidence.reason, maxRequests: plannedRequests,
+    estimatedUsdMicros, estimatedInputTokens: inputEstimate, maxOutputTokens: outputLimit,
+    operations: evidence.operations, model: config.geminiModel, pricingRevision: pricing.revision,
+  };
+}
 
+export async function previewScopedLocalizationRecovery(input: {
+  actorUserId: string; languageId: string; identity: unknown;
+}): Promise<LocalizationRecoveryPreview> {
+  const qualified = await qualifyScopedLocalizationRecovery(input);
+  if (qualified.state !== "ready" || !qualified.basis || !qualified.pricingRevision ||
+      qualified.maxRequests == null || qualified.estimatedUsdMicros == null ||
+      qualified.estimatedInputTokens == null || qualified.maxOutputTokens == null ||
+      !qualified.operations || !qualified.model) {
+    return { identity: qualified.identity, state: qualified.state, reason: qualified.reason };
+  }
+  const config = approvedRecoveryModel();
+  if (!config) {
+    return { identity: qualified.identity, state: "unavailable", reason: "Scoped recovery is unavailable for this locale or provider configuration." };
+  }
+  const pricing = await readWebUiGeminiPricingSettings();
   const token = randomUUID();
   const expiresAt = Math.min(Date.now() + RECOVERY_APPROVAL_TTL_MS, Date.parse(pricing.policy.verifyBy));
-  if (expiresAt <= Date.now()) return { identity, state: "unavailable", reason: "Gemini pricing verification has expired." };
+  if (expiresAt <= Date.now()) {
+    return { identity: qualified.identity, state: "unavailable", reason: "Gemini pricing verification has expired." };
+  }
   if (offers.size >= MAX_OFFERS) offers.delete(offers.keys().next().value!);
   offers.set(token, {
-    actorUserId: input.actorUserId, languageId: record.languageId, registryRevision: record.updatedAt,
-    identity, basis: recoveryBasis(evidence), pricingRevision: pricing.revision, expiresAt,
-    maxOutputTokens: outputLimit, providerTimeoutMs: config.timeoutMs, estimatedUsdMicros,
+    actorUserId: input.actorUserId, languageId: qualified.languageId, registryRevision: qualified.registryRevision,
+    identity: qualified.identity, basis: qualified.basis, pricingRevision: qualified.pricingRevision, expiresAt,
+    maxOutputTokens: qualified.maxOutputTokens, providerTimeoutMs: config.timeoutMs,
+    estimatedUsdMicros: qualified.estimatedUsdMicros,
   });
   const executionExpiresAt = Math.min(Date.now() + RECOVERY_EXECUTION_TTL_MS, Date.parse(pricing.policy.verifyBy));
   return {
-    identity, state: "ready", reason: evidence.reason, token, expiresAt: new Date(expiresAt).toISOString(),
-    operations: evidence.operations, model: config.geminiModel,
-    estimatedRequests: plannedRequests, maxRequests: plannedRequests, maxRetries: 0,
-    estimatedInputTokens: inputEstimate, maxOutputTokens: outputLimit, maxRequestBytes: RECOVERY_MAX_REQUEST_BYTES,
+    identity: qualified.identity, state: "ready", reason: qualified.reason, token, expiresAt: new Date(expiresAt).toISOString(),
+    operations: qualified.operations, model: qualified.model,
+    estimatedRequests: qualified.maxRequests, maxRequests: qualified.maxRequests, maxRetries: 0,
+    estimatedInputTokens: qualified.estimatedInputTokens, maxOutputTokens: qualified.maxOutputTokens,
+    maxRequestBytes: RECOVERY_MAX_REQUEST_BYTES,
     providerTimeoutMs: config.timeoutMs, executionWindowSeconds: RECOVERY_EXECUTION_TTL_MS / 1000,
-    estimatedUsdMicros, classification: evidence.classification ?? evidence.reason,
-    pricingRevision: pricing.revision, executionExpiresAt: new Date(executionExpiresAt).toISOString(),
+    estimatedUsdMicros: qualified.estimatedUsdMicros, classification: qualified.classification,
+    pricingRevision: qualified.pricingRevision, executionExpiresAt: new Date(executionExpiresAt).toISOString(),
   };
 }
 

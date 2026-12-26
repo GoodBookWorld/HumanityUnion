@@ -52,6 +52,13 @@ import {
   readScopedLocalizationRecovery,
 } from "../scoped-localization-recovery.service.js";
 import {
+  approveGroupedLocalizationRecoveryPlan,
+  buildGroupedLocalizationRecoveryPlan,
+  readCurrentGroupedLocalizationRecoveryPlan,
+  readGroupedLocalizationRecoveryPlan,
+  stopGroupedLocalizationRecoveryPlan,
+} from "../grouped-localization-recovery.service.js";
+import {
   WebUiMessagePackRevisionConflictError,
   WebUiMessagePackValidationError,
 } from "../../web-ui-message-packs/web-ui-message-pack.errors.js";
@@ -244,6 +251,47 @@ adminLanguagesRouter.post(
     }
   },
 );
+
+async function respondToGroupedRecovery(res: Response, run: () => Promise<unknown>) {
+  res.set("Cache-Control", "private, no-store");
+  try {
+    res.json(createSuccessResponse(await run()));
+  } catch (error) {
+    if (resolveErrorStatus(error) >= 500) {
+      res.status(503).json(createFailureResponse("Could not verify the grouped recovery result. Check the current plan before trying again."));
+    } else {
+      handleError(res, error);
+    }
+  }
+}
+
+adminLanguagesRouter.post("/localization-recovery-plans", requireJwtAuthenticationMiddleware, async (req, res) => {
+  await respondToGroupedRecovery(res, () => buildGroupedLocalizationRecoveryPlan({
+    actorUserId: req.auth!.id, languageIds: (req.body as { languageIds?: unknown } | undefined)?.languageIds,
+  }));
+});
+
+adminLanguagesRouter.get("/localization-recovery-plans/current", requireJwtAuthenticationMiddleware, async (req, res) => {
+  await respondToGroupedRecovery(res, () => readCurrentGroupedLocalizationRecoveryPlan({ actorUserId: req.auth!.id }));
+});
+
+adminLanguagesRouter.get("/localization-recovery-plans/:planId", requireJwtAuthenticationMiddleware, async (req, res) => {
+  await respondToGroupedRecovery(res, () => readGroupedLocalizationRecoveryPlan({
+    actorUserId: req.auth!.id, planId: (req.params as { planId: string }).planId,
+  }));
+});
+
+adminLanguagesRouter.post("/localization-recovery-plans/:planId/approve", requireJwtAuthenticationMiddleware, async (req, res) => {
+  await respondToGroupedRecovery(res, () => approveGroupedLocalizationRecoveryPlan({
+    actorUserId: req.auth!.id, planId: (req.params as { planId: string }).planId,
+  }));
+});
+
+adminLanguagesRouter.post("/localization-recovery-plans/:planId/stop", requireJwtAuthenticationMiddleware, async (req, res) => {
+  await respondToGroupedRecovery(res, () => stopGroupedLocalizationRecoveryPlan({
+    actorUserId: req.auth!.id, planId: (req.params as { planId: string }).planId,
+  }));
+});
 
 adminLanguagesRouter.post(
   "/localization-synchronization-plan/:languageId/publish-prepared",

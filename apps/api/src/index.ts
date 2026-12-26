@@ -31,6 +31,16 @@ async function start(): Promise<void> {
   // materialize/diagnose --mongo (never silent empty memory).
   await bootstrapPublishedLocalizationPersistence();
 
+  const { haltInterruptedGroupedRecoveryPlans } = await import(
+    "./modules/language/grouped-localization-recovery.service.js"
+  );
+  const groupedRecoveryHalt = await haltInterruptedGroupedRecoveryPlans();
+  if (groupedRecoveryHalt.halted > 0) {
+    console.log(
+      `Stopped ${groupedRecoveryHalt.halted} interrupted grouped localization recovery plan(s) without resuming paid work.`,
+    );
+  }
+
   const { bootstrapPlpAutoBuildRuntime } = await import(
     "./modules/language/published-localized-presentation/universal/register-plp-auto-build-processor.js"
   );
