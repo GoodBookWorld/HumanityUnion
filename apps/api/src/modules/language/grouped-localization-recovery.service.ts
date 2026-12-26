@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { hostname } from "node:os";
 import type {
   LocalizationRecoveryPlan,
   LocalizationRecoveryPlanItem,
@@ -12,7 +13,9 @@ import { WebUiMessagePackRevisionConflictError } from "../web-ui-message-packs/w
 import { readWebUiGeminiPricingSettings } from "../web-ui-message-packs/web-ui-gemini-pricing.js";
 import { loadAdminPersistedLanguageForDiagnostics } from "./language-registry/language-registry.service.js";
 import {
+  GROUPED_RECOVERY_HEARTBEAT_MS,
   GROUPED_RECOVERY_ITEM_WAIT_MS,
+  GROUPED_RECOVERY_LEASE_MS,
   GROUPED_RECOVERY_PLAN_TTL_MS,
   GROUPED_RECOVERY_POLL_MS,
   groupedRecoveryPlanDigest,
@@ -20,13 +23,21 @@ import {
 import { discoverGroupedLocalizationRecovery } from "./grouped-localization-recovery-planner.js";
 import {
   claimGroupedRecoveryExecution,
+  groupedRecoveryPlans,
   insertGroupedRecoveryPlan,
+  isGroupedOwnershipLive,
   listInterruptedGroupedRecoveryPlans,
   markGroupedRecoveryStopRequested,
   readCurrentGroupedRecoveryPlan,
+  readGroupedRecoveryFence,
   readGroupedRecoveryPlan,
+  reconcileDispatchedItemAccounting,
+  releaseExpiredGroupedRecoveryFence,
   releaseGroupedRecoveryExecution,
+  renewGroupedRecoveryOwnership,
   replaceGroupedRecoveryPlan,
+  updateOwnedGroupedRecoveryPlan,
+  type GroupedRecoveryOwnership,
   type GroupedRecoveryPlanDocument,
 } from "./grouped-localization-recovery-store.js";
 import { approvedRecoveryModel, inspectScopedRecovery } from "./scoped-localization-recovery-evidence.js";
@@ -41,19 +52,58 @@ import {
 } from "./scoped-localization-recovery-store.js";
 
 const idPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
-const running = new Set<string>();
+
+export type GroupedRecoveryExecutionRuntime = {
+  readonly instanceId: string;
+  readonly running: Set<string>;
+};
+
+export function createGroupedRecoveryExecutionRuntime(instanceId?: string): GroupedRecoveryExecutionRuntime {
+  return {
+    instanceId: instanceId ?? `${hostname()}:${process.pid}:${randomUUID()}`,
+    running: new Set<string>(),
+  };
+}
+
+const defaultRuntime = createGroupedRecoveryExecutionRuntime();
 
 let dispatchPump: (() => Promise<void>) | null = null;
+let beforeDispatchHook: ((input: {
+  planId: string;
+  item: LocalizationRecoveryPlanItem;
+  ownership: GroupedRecoveryOwnership;
+  runtime: GroupedRecoveryExecutionRuntime;
+}) => Promise<void>) | null = null;
 let waitMs = GROUPED_RECOVERY_ITEM_WAIT_MS;
 let pollMs = GROUPED_RECOVERY_POLL_MS;
+let leaseMs = GROUPED_RECOVERY_LEASE_MS;
+let heartbeatMs = GROUPED_RECOVERY_HEARTBEAT_MS;
 
 export function setGroupedRecoveryDispatchPumpForTests(pump: (() => Promise<void>) | null): void {
   dispatchPump = pump;
 }
 
-export function setGroupedRecoveryTimingForTests(input: { waitMs?: number; pollMs?: number } | null): void {
+export function setGroupedRecoveryBeforeDispatchHookForTests(
+  hook: ((input: {
+    planId: string;
+    item: LocalizationRecoveryPlanItem;
+    ownership: GroupedRecoveryOwnership;
+    runtime: GroupedRecoveryExecutionRuntime;
+  }) => Promise<void>) | null,
+): void {
+  beforeDispatchHook = hook;
+}
+
+export function setGroupedRecoveryTimingForTests(input: {
+  waitMs?: number;
+  pollMs?: number;
+  leaseMs?: number;
+  heartbeatMs?: number;
+} | null): void {
   waitMs = input?.waitMs ?? GROUPED_RECOVERY_ITEM_WAIT_MS;
   pollMs = input?.pollMs ?? GROUPED_RECOVERY_POLL_MS;
+  leaseMs = input?.leaseMs ?? GROUPED_RECOVERY_LEASE_MS;
+  heartbeatMs = input?.heartbeatMs ?? GROUPED_RECOVERY_HEARTBEAT_MS;
 }
 
 function publicPlan(plan: GroupedRecoveryPlanDocument): LocalizationRecoveryPlan {
@@ -74,21 +124,6 @@ function recount(items: readonly LocalizationRecoveryPlanItem[]) {
     ? null
     : observed.reduce((sum, item) => sum + (item.observedUsdMicros ?? 0), 0);
   return { consumedRequests, observedUsdMicros };
-}
-
-async function persist(plan: GroupedRecoveryPlanDocument, expected?: GroupedRecoveryPlanDocument["state"]) {
-  const latest = expected ? null : await readGroupedRecoveryPlan(plan.id);
-  const stopRequested = Boolean(plan.stopRequested || latest?.stopRequested);
-  const stopReason = plan.stopReason ?? latest?.stopReason;
-  const next = {
-    ...plan,
-    stopRequested,
-    ...(stopReason ? { stopReason } : {}),
-    ...recount(plan.items),
-    updatedAt: new Date().toISOString(),
-  };
-  await replaceGroupedRecoveryPlan(next, expected);
-  return next;
 }
 
 function modeledCostUsed(items: readonly LocalizationRecoveryPlanItem[]): number {
@@ -180,8 +215,18 @@ export async function readGroupedLocalizationRecoveryPlan(input: {
 
 async function expireOfferedPlan(plan: GroupedRecoveryPlanDocument): Promise<GroupedRecoveryPlanDocument> {
   if (plan.state === "offered" && Date.parse(plan.expiresAt) <= Date.now()) {
-    return persist({ ...plan, state: "expired", stopReason: "Plan confirmation expired." }, "offered")
-      .catch(() => plan);
+    const expired: GroupedRecoveryPlanDocument = {
+      ...plan,
+      state: "expired",
+      stopReason: "Plan confirmation expired.",
+      updatedAt: new Date().toISOString(),
+    };
+    try {
+      await replaceGroupedRecoveryPlan(expired, "offered");
+      return expired;
+    } catch {
+      return (await readGroupedRecoveryPlan(plan.id)) ?? plan;
+    }
   }
   return plan;
 }
@@ -195,14 +240,15 @@ export async function readCurrentGroupedLocalizationRecoveryPlan(input: {
 }
 
 export async function approveGroupedLocalizationRecoveryPlan(input: {
-  actorUserId: string; planId: string;
+  actorUserId: string;
+  planId: string;
+  runtime?: GroupedRecoveryExecutionRuntime;
 }): Promise<LocalizationRecoveryPlan> {
+  const runtime = input.runtime ?? defaultRuntime;
   const plan = await loadOwnedPlan(input.actorUserId, input.planId);
-  if (plan.state === "approved" || plan.state === "running") {
-    kickGroupedRecoveryPlan(plan.id);
-    return publicPlan(plan);
-  }
-  if (plan.state === "completed" || plan.state === "stopped" || plan.state === "expired") {
+  // Idempotent replay: never kick a duplicate execution loop or resume expired/interrupted work.
+  if (plan.state === "approved" || plan.state === "running" ||
+      plan.state === "completed" || plan.state === "stopped" || plan.state === "expired") {
     return publicPlan(plan);
   }
   if (plan.state !== "offered" || Date.parse(plan.expiresAt) <= Date.now()) {
@@ -223,27 +269,51 @@ export async function approveGroupedLocalizationRecoveryPlan(input: {
     throw new WebUiMessagePackRevisionConflictError("Recovery plan evidence changed. Build a fresh plan.");
   }
 
-  const approved = await runMongoTransaction(async (session) => {
+  // Safely halt any previously abandoned (expired-lease) plan before claiming the execution fence.
+  // Live plans held by active instances are untouched and will block overlapping approval.
+  await haltInterruptedGroupedRecoveryPlans();
+
+  const { approved, ownership } = await runMongoTransaction(async (session) => {
     const current = await readGroupedRecoveryPlan(plan.id, session);
     if (!current) throw new WebUiMessagePackRevisionConflictError("Recovery plan not found.");
-    if (current.state !== "offered") return current;
-    if (Date.parse(current.expiresAt) <= Date.now()) {
+    if (current.state !== "offered") {
+      return { approved: current, ownership: null };
+    }
+    const now = Date.now();
+    if (Date.parse(current.expiresAt) <= now) {
       throw new WebUiMessagePackRevisionConflictError("Recovery plan confirmation expired. Build a fresh plan.");
     }
-    await claimGroupedRecoveryExecution(current.id, session);
+    const claimed = await claimGroupedRecoveryExecution({
+      planId: current.id,
+      ownerInstanceId: runtime.instanceId,
+      ownerToken: randomUUID(),
+      leaseMs,
+      now,
+    }, session);
+    const nowIso = new Date(now).toISOString();
     const next: GroupedRecoveryPlanDocument = {
-      ...current, state: "approved", approvedAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+      ...current,
+      state: "approved",
+      approvedAt: nowIso,
+      updatedAt: nowIso,
+      ownerInstanceId: claimed.ownerInstanceId,
+      ownerToken: claimed.ownerToken,
+      fencingGeneration: claimed.fencingGeneration,
+      leaseExpiresAt: claimed.leaseExpiresAt,
+      heartbeatAt: claimed.heartbeatAt,
     };
     await replaceGroupedRecoveryPlan(next, "offered", session);
     await recordAudit({
       actorParticipantId: current.participantId, action: "localization.grouped_recovery.approve",
       targetType: "localization_recovery_plan", targetId: current.id,
-      afterSummary: `items=${current.items.length}; maxRequests=${current.maxRequests}; estimatedUsdMicros=${current.estimatedUsdMicros}; pricingRevision=${current.pricingRevision}`,
+      afterSummary: `items=${current.items.length}; maxRequests=${current.maxRequests}; estimatedUsdMicros=${current.estimatedUsdMicros}; pricingRevision=${current.pricingRevision}; fencingGeneration=${claimed.fencingGeneration}`,
     }, session);
-    return next;
+    return { approved: next, ownership: claimed };
   }, recoveryTransaction);
 
-  kickGroupedRecoveryPlan(approved.id);
+  if (ownership) {
+    kickGroupedRecoveryPlan(approved.id, ownership, runtime);
+  }
   return publicPlan(approved);
 }
 
@@ -258,15 +328,23 @@ export async function stopGroupedLocalizationRecoveryPlan(input: {
   return publicPlan((await readGroupedRecoveryPlan(plan.id)) ?? plan);
 }
 
-function kickGroupedRecoveryPlan(planId: string) {
-  if (running.has(planId)) return;
-  running.add(planId);
-  void executeGroupedRecoveryPlan(planId).catch(async () => {
+function kickGroupedRecoveryPlan(
+  planId: string,
+  ownership: GroupedRecoveryOwnership,
+  runtime: GroupedRecoveryExecutionRuntime,
+) {
+  if (runtime.running.has(planId)) return;
+  runtime.running.add(planId);
+  void executeGroupedRecoveryPlan(planId, ownership, runtime).catch(async () => {
     const plan = await readGroupedRecoveryPlan(planId);
-    if (plan && (plan.state === "approved" || plan.state === "running")) {
-      await stopRemaining(plan, "Grouped recovery stopped after an unexpected execution error.");
+    if (plan && (plan.state === "approved" || plan.state === "running") &&
+        plan.ownerToken === ownership.ownerToken &&
+        plan.fencingGeneration === ownership.fencingGeneration) {
+      await stopRemainingOwned(
+        plan, ownership, "Grouped recovery stopped after an unexpected execution error.",
+      ).catch(() => undefined);
     }
-  }).finally(() => running.delete(planId));
+  }).finally(() => runtime.running.delete(planId));
 }
 
 async function readRun(runId: string): Promise<LocalizationRecoveryRun | null> {
@@ -295,216 +373,482 @@ function updateItem(
   return items.map((item) => item.key === key ? { ...item, ...patch } : item);
 }
 
-async function stopRemaining(
+async function persistOwnedProgress(input: {
+  ownership: GroupedRecoveryOwnership;
+  expectedStates: readonly ("approved" | "running")[];
+  nextState?: GroupedRecoveryPlanDocument["state"];
+  items: readonly LocalizationRecoveryPlanItem[];
+  stopRequested?: boolean;
+  stopReason?: string;
+  unsetStopReason?: boolean;
+  requireNotStopRequested?: boolean;
+}): Promise<GroupedRecoveryPlanDocument | null> {
+  const counts = recount(input.items);
+  return updateOwnedGroupedRecoveryPlan({
+    ownership: input.ownership,
+    expectedStates: input.expectedStates,
+    requireNotStopRequested: input.requireNotStopRequested,
+    leaseMs,
+    now: Date.now(),
+    set: {
+      ...(input.nextState !== undefined ? { state: input.nextState } : {}),
+      items: input.items,
+      consumedRequests: counts.consumedRequests,
+      observedUsdMicros: counts.observedUsdMicros,
+      ...(input.stopRequested !== undefined ? { stopRequested: input.stopRequested } : {}),
+      ...(input.stopReason !== undefined ? { stopReason: input.stopReason } : {}),
+    },
+    unsetStopReason: input.unsetStopReason,
+  });
+}
+
+async function stopRemainingOwned(
   plan: GroupedRecoveryPlanDocument,
+  ownership: GroupedRecoveryOwnership,
   reason: string,
-): Promise<GroupedRecoveryPlanDocument> {
+): Promise<GroupedRecoveryPlanDocument | null> {
   const items = plan.items.map((item) => item.state === "pending"
     ? { ...item, state: "stopped" as const, skipReason: reason }
     : item);
-  const next = await persist({
-    ...plan, items, state: "stopped", stopRequested: true, stopReason: reason,
+  const stopped = await persistOwnedProgress({
+    ownership,
+    expectedStates: ["approved", "running"],
+    nextState: "stopped",
+    items,
+    stopRequested: true,
+    stopReason: reason,
   });
-  await releaseGroupedRecoveryExecution(plan.id);
-  return next;
+  if (stopped) {
+    await releaseGroupedRecoveryExecution(ownership);
+  }
+  return stopped;
 }
 
-export async function executeGroupedRecoveryPlan(planId: string): Promise<void> {
-  let plan = await readGroupedRecoveryPlan(planId);
-  if (!plan || (plan.state !== "approved" && plan.state !== "running")) return;
-  plan = await persist({ ...plan, state: "running" });
+export async function executeGroupedRecoveryPlan(
+  planId: string,
+  providedOwnership?: GroupedRecoveryOwnership,
+  runtime: GroupedRecoveryExecutionRuntime = defaultRuntime,
+): Promise<void> {
+  const initial = await readGroupedRecoveryPlan(planId);
+  if (!initial || (initial.state !== "approved" && initial.state !== "running")) return;
 
-  for (const queued of plan.items) {
-    plan = (await readGroupedRecoveryPlan(planId)) ?? plan;
-    if (plan.stopRequested) {
-      await stopRemaining(plan, plan.stopReason ?? "Administrator stopped remaining recovery work.");
-      return;
-    }
-    const item = plan.items.find((row) => row.key === queued.key) ?? queued;
-    if (item.state === "running" && item.runId) {
-      const terminal = await waitForRun(item.runId);
-      const finished = terminal ?? await readRun(item.runId);
-      const reassessed = await inspectScopedRecovery(item.identity).catch(() => null);
-      const itemState = !finished || finished.state === "queued" || finished.state === "running"
-        ? "uncertain" : finished.state;
-      plan = await persist({
-        ...plan,
-        items: updateItem(plan.items, item.key, {
+  const ownership: GroupedRecoveryOwnership | null = providedOwnership ?? (
+    initial.ownerInstanceId && initial.ownerToken && typeof initial.fencingGeneration === "number" &&
+      initial.leaseExpiresAt && initial.heartbeatAt
+      ? {
+        planId: initial.id,
+        ownerInstanceId: initial.ownerInstanceId,
+        ownerToken: initial.ownerToken,
+        fencingGeneration: initial.fencingGeneration,
+        leaseExpiresAt: initial.leaseExpiresAt,
+        heartbeatAt: initial.heartbeatAt,
+      }
+      : null
+  );
+  if (!ownership) return;
+
+  let ownershipLost = false;
+  const heartbeat = setInterval(() => {
+    if (ownershipLost) return;
+    void renewGroupedRecoveryOwnership({
+      ownership, leaseMs, now: Date.now(),
+    }).then((renewed) => {
+      if (!renewed) ownershipLost = true;
+    }).catch(() => undefined);
+  }, Math.max(25, heartbeatMs));
+  heartbeat.unref?.();
+
+  try {
+    let plan = await persistOwnedProgress({
+      ownership,
+      expectedStates: ["approved", "running"],
+      nextState: "running",
+      items: initial.items,
+    });
+    if (!plan) return;
+
+    for (const queued of plan.items) {
+      if (ownershipLost) return;
+      const renewed = await renewGroupedRecoveryOwnership({ ownership, leaseMs, now: Date.now() });
+      if (!renewed) {
+        ownershipLost = true;
+        return;
+      }
+
+      const current = await readGroupedRecoveryPlan(planId);
+      if (!current || (current.state !== "approved" && current.state !== "running") ||
+          current.ownerToken !== ownership.ownerToken ||
+          current.fencingGeneration !== ownership.fencingGeneration) {
+        ownershipLost = true;
+        return;
+      }
+      plan = current;
+
+      if (plan.stopRequested) {
+        await stopRemainingOwned(plan, ownership, plan.stopReason ?? "Administrator stopped remaining recovery work.");
+        return;
+      }
+
+      const item = plan.items.find((row) => row.key === queued.key) ?? queued;
+      if (item.state === "running" && item.runId) {
+        const terminal = await waitForRun(item.runId);
+        const finished = terminal ?? await readRun(item.runId);
+        const reassessed = await inspectScopedRecovery(item.identity).catch(() => null);
+        const itemState = !finished || finished.state === "queued" || finished.state === "running"
+          ? "uncertain" : finished.state;
+        const nextItems = updateItem(plan.items, item.key, {
           state: itemState,
           skipReason: itemState === "succeeded" ? undefined : finished?.reason,
           requests: finished?.requests ?? item.requests,
           observedUsdMicros: finished?.observedUsdMicros ?? item.observedUsdMicros,
           reassessedState: reassessed?.state,
-        }),
-      });
-      if (itemState === "uncertain") {
-        await stopRemaining(plan, "Provider outcome is uncertain. Remaining recovery work was stopped.");
+        });
+        const updated = await persistOwnedProgress({
+          ownership, expectedStates: ["running"], items: nextItems,
+        });
+        if (!updated) {
+          ownershipLost = true;
+          await reconcileDispatchedItemAccounting({
+            planId: plan.id,
+            itemKey: item.key,
+            runId: item.runId,
+            state: itemState,
+            skipReason: itemState === "succeeded" ? undefined : finished?.reason,
+            requests: finished?.requests ?? item.requests,
+            observedUsdMicros: finished?.observedUsdMicros ?? item.observedUsdMicros,
+            reassessedState: reassessed?.state,
+            now: Date.now(),
+          });
+          return;
+        }
+        plan = updated;
+        if (itemState === "uncertain") {
+          await stopRemainingOwned(plan, ownership, "Provider outcome is uncertain. Remaining recovery work was stopped.");
+          return;
+        }
+        continue;
+      }
+      if (item.state !== "pending") continue;
+
+      if (!isScopedLocalizationRecoveryEnabled() || !approvedRecoveryModel()) {
+        await stopRemainingOwned(plan, ownership, "Scoped recovery configuration is no longer available.");
         return;
       }
-      continue;
-    }
-    if (item.state !== "pending") continue;
-    if (!isScopedLocalizationRecoveryEnabled() || !approvedRecoveryModel()) {
-      await stopRemaining(plan, "Scoped recovery configuration is no longer available.");
-      return;
-    }
-    const pricing = await readWebUiGeminiPricingSettings();
-    if (pricing.status !== "current" || pricing.revision !== plan.pricingRevision) {
-      await stopRemaining(plan, "The approved pricing revision changed or expired.");
-      return;
-    }
-    if (plan.consumedRequests >= plan.maxRequests) {
-      await stopRemaining(plan, "The approved request allowance is exhausted.");
-      return;
-    }
+      const pricing = await readWebUiGeminiPricingSettings();
+      if (pricing.status !== "current" || pricing.revision !== plan.pricingRevision) {
+        await stopRemainingOwned(plan, ownership, "The approved pricing revision changed or expired.");
+        return;
+      }
+      if (plan.consumedRequests >= plan.maxRequests) {
+        await stopRemainingOwned(plan, ownership, "The approved request allowance is exhausted.");
+        return;
+      }
 
-    let qualified;
-    try {
-      qualified = await qualifyScopedLocalizationRecovery({
+      let qualified;
+      try {
+        qualified = await qualifyScopedLocalizationRecovery({
+          actorUserId: plan.actorUserId, languageId: item.languageId, identity: item.identity,
+        });
+      } catch {
+        const updated = await persistOwnedProgress({
+          ownership,
+          expectedStates: ["running"],
+          items: updateItem(plan.items, item.key, {
+            state: "skipped", skipReason: "Recovery eligibility could not be rechecked.",
+          }),
+        });
+        if (!updated) return;
+        plan = updated;
+        continue;
+      }
+      if (qualified.state !== "ready" || !qualified.basis || qualified.maxRequests == null ||
+          qualified.estimatedUsdMicros == null) {
+        const updated = await persistOwnedProgress({
+          ownership,
+          expectedStates: ["running"],
+          items: updateItem(plan.items, item.key, { state: "skipped", skipReason: qualified.reason }),
+        });
+        if (!updated) return;
+        plan = updated;
+        continue;
+      }
+      const evidence = await inspectScopedRecovery(item.identity);
+      if (evidence.state !== "gap" || recoveryBasis(evidence) !== qualified.basis) {
+        const updated = await persistOwnedProgress({
+          ownership,
+          expectedStates: ["running"],
+          items: updateItem(plan.items, item.key, {
+            state: "skipped", skipReason: "The current gap or execution plan changed.",
+          }),
+        });
+        if (!updated) return;
+        plan = updated;
+        continue;
+      }
+      if (plan.consumedRequests + qualified.maxRequests > plan.maxRequests ||
+          modeledCostUsed(plan.items) + qualified.estimatedUsdMicros > plan.estimatedUsdMicros) {
+        await stopRemainingOwned(plan, ownership, "The approved request or modeled cost allowance is exhausted.");
+        return;
+      }
+      if (qualified.maxRequests > item.maxRequests || qualified.estimatedUsdMicros > item.estimatedUsdMicros) {
+        const updated = await persistOwnedProgress({
+          ownership,
+          expectedStates: ["running"],
+          items: updateItem(plan.items, item.key, {
+            state: "skipped", skipReason: "Fresh authorization would exceed the approved recovery consent.",
+          }),
+        });
+        if (!updated) return;
+        plan = updated;
+        continue;
+      }
+
+      const preview = await previewScopedLocalizationRecovery({
         actorUserId: plan.actorUserId, languageId: item.languageId, identity: item.identity,
       });
-    } catch {
-      plan = await persist({
-        ...plan,
-        items: updateItem(plan.items, item.key, {
-          state: "skipped", skipReason: "Recovery eligibility could not be rechecked.",
-        }),
-      });
-      continue;
-    }
-    if (qualified.state !== "ready" || !qualified.basis || qualified.maxRequests == null ||
-        qualified.estimatedUsdMicros == null) {
-      plan = await persist({
-        ...plan,
-        items: updateItem(plan.items, item.key, { state: "skipped", skipReason: qualified.reason }),
-      });
-      continue;
-    }
-    const evidence = await inspectScopedRecovery(item.identity);
-    if (evidence.state !== "gap" || recoveryBasis(evidence) !== qualified.basis) {
-      plan = await persist({
-        ...plan,
-        items: updateItem(plan.items, item.key, {
-          state: "skipped", skipReason: "The current gap or execution plan changed.",
-        }),
-      });
-      continue;
-    }
-    if (plan.consumedRequests + qualified.maxRequests > plan.maxRequests ||
-        modeledCostUsed(plan.items) + qualified.estimatedUsdMicros > plan.estimatedUsdMicros) {
-      await stopRemaining(plan, "The approved request or modeled cost allowance is exhausted.");
-      return;
-    }
-    if (qualified.maxRequests > item.maxRequests || qualified.estimatedUsdMicros > item.estimatedUsdMicros) {
-      plan = await persist({
-        ...plan,
-        items: updateItem(plan.items, item.key, {
-          state: "skipped", skipReason: "Fresh authorization would exceed the approved recovery consent.",
-        }),
-      });
-      continue;
-    }
+      if (preview.state !== "ready" || !preview.token || (preview.maxRequests ?? 0) > item.maxRequests ||
+          (preview.estimatedUsdMicros ?? 0) > item.estimatedUsdMicros) {
+        const updated = await persistOwnedProgress({
+          ownership,
+          expectedStates: ["running"],
+          items: updateItem(plan.items, item.key, {
+            state: "skipped", skipReason: preview.reason || "Fresh recovery authorization was refused.",
+          }),
+        });
+        if (!updated) return;
+        plan = updated;
+        continue;
+      }
 
-    const preview = await previewScopedLocalizationRecovery({
-      actorUserId: plan.actorUserId, languageId: item.languageId, identity: item.identity,
-    });
-    if (preview.state !== "ready" || !preview.token || (preview.maxRequests ?? 0) > item.maxRequests ||
-        (preview.estimatedUsdMicros ?? 0) > item.estimatedUsdMicros) {
-      plan = await persist({
-        ...plan,
-        items: updateItem(plan.items, item.key, {
-          state: "skipped", skipReason: preview.reason || "Fresh recovery authorization was refused.",
-        }),
-      });
-      continue;
-    }
+      if (beforeDispatchHook) {
+        await beforeDispatchHook({ planId, item, ownership, runtime });
+      }
 
-    let run: LocalizationRecoveryRun;
-    try {
-      run = await approveScopedLocalizationRecovery({
-        actorUserId: plan.actorUserId, languageId: item.languageId, token: preview.token,
+      // Mandatory pre-dispatch ownership & stop check: lease loss between qualification
+      // and dispatch must never authorize paid provider work.
+      if (ownershipLost) return;
+      const preDispatchOwnership = await renewGroupedRecoveryOwnership({
+        ownership, leaseMs, now: Date.now(),
       });
-    } catch (error) {
-      plan = await persist({
-        ...plan,
-        items: updateItem(plan.items, item.key, {
-          state: "skipped",
-          skipReason: error instanceof Error ? error.message : "Recovery approval was refused.",
-        }),
-      });
-      continue;
-    }
+      if (!preDispatchOwnership) {
+        ownershipLost = true;
+        return;
+      }
+      const preDispatchPlan = await readGroupedRecoveryPlan(planId);
+      if (!preDispatchPlan || preDispatchPlan.state !== "running" ||
+          preDispatchPlan.ownerToken !== ownership.ownerToken ||
+          preDispatchPlan.fencingGeneration !== ownership.fencingGeneration) {
+        ownershipLost = true;
+        return;
+      }
+      plan = preDispatchPlan;
+      if (plan.stopRequested) {
+        await stopRemainingOwned(plan, ownership, plan.stopReason ?? "Administrator stopped remaining recovery work.");
+        return;
+      }
 
-    plan = await persist({
-      ...plan,
-      items: updateItem(plan.items, item.key, { state: "running", runId: run.id }),
-    });
-    const terminal = await waitForRun(run.id);
-    const finished = terminal ?? run;
-    const reassessed = await inspectScopedRecovery(item.identity).catch(() => null);
-    const itemState = finished.state === "queued" || finished.state === "running" ? "uncertain" : finished.state;
-    plan = await persist({
-      ...plan,
-      items: updateItem(plan.items, item.key, {
+      let run: LocalizationRecoveryRun;
+      try {
+        run = await approveScopedLocalizationRecovery({
+          actorUserId: plan.actorUserId, languageId: item.languageId, token: preview.token,
+        });
+      } catch (error) {
+        const updated = await persistOwnedProgress({
+          ownership,
+          expectedStates: ["running"],
+          items: updateItem(plan.items, item.key, {
+            state: "skipped",
+            skipReason: error instanceof Error ? error.message : "Recovery approval was refused.",
+          }),
+        });
+        if (!updated) return;
+        plan = updated;
+        continue;
+      }
+
+      const markedRunning = await persistOwnedProgress({
+        ownership,
+        expectedStates: ["running"],
+        items: updateItem(plan.items, item.key, { state: "running", runId: run.id }),
+      });
+      if (markedRunning) {
+        plan = markedRunning;
+      } else {
+        ownershipLost = true;
+      }
+
+      const terminal = await waitForRun(run.id);
+      const finished = terminal ?? run;
+      const reassessed = await inspectScopedRecovery(item.identity).catch(() => null);
+      const itemState = finished.state === "queued" || finished.state === "running" ? "uncertain" : finished.state;
+
+      if (!ownershipLost) {
+        const updated = await persistOwnedProgress({
+          ownership,
+          expectedStates: ["running"],
+          items: updateItem(plan.items, item.key, {
+            state: itemState,
+            skipReason: itemState === "succeeded" ? undefined : finished.reason,
+            requests: finished.requests,
+            observedUsdMicros: finished.observedUsdMicros,
+            reassessedState: reassessed?.state,
+          }),
+        });
+        if (updated) {
+          plan = updated;
+          if (itemState === "uncertain") {
+            await stopRemainingOwned(plan, ownership, "Provider outcome is uncertain. Remaining recovery work was stopped.");
+            return;
+          }
+          continue;
+        }
+        ownershipLost = true;
+      }
+
+      // Ownership was lost after dispatch: preserve accounting for this already-dispatched
+      // run without touching plan.state, any other item, or another executor's fence.
+      await reconcileDispatchedItemAccounting({
+        planId: plan.id,
+        itemKey: item.key,
+        runId: run.id,
         state: itemState,
         skipReason: itemState === "succeeded" ? undefined : finished.reason,
         requests: finished.requests,
         observedUsdMicros: finished.observedUsdMicros,
         reassessedState: reassessed?.state,
-      }),
-    });
-    if (itemState === "uncertain") {
-      await stopRemaining(plan, "Provider outcome is uncertain. Remaining recovery work was stopped.");
+        allowBindUnsetRunId: !markedRunning,
+        now: Date.now(),
+      });
       return;
     }
-  }
 
-  plan = (await readGroupedRecoveryPlan(planId)) ?? plan;
-  if (plan.stopRequested) {
-    await stopRemaining(plan, plan.stopReason ?? "Administrator stopped remaining recovery work.");
-    return;
+    if (ownershipLost) return;
+    const latest = await readGroupedRecoveryPlan(planId);
+    if (!latest || latest.state !== "running" ||
+        latest.ownerToken !== ownership.ownerToken ||
+        latest.fencingGeneration !== ownership.fencingGeneration) {
+      return;
+    }
+    plan = latest;
+    if (plan.stopRequested) {
+      await stopRemainingOwned(plan, ownership, plan.stopReason ?? "Administrator stopped remaining recovery work.");
+      return;
+    }
+    const completed = await persistOwnedProgress({
+      ownership,
+      expectedStates: ["running"],
+      nextState: "completed",
+      items: plan.items,
+      unsetStopReason: true,
+      requireNotStopRequested: true,
+    });
+    if (completed) {
+      await releaseGroupedRecoveryExecution(ownership);
+      return;
+    }
+    // Check whether completion failed because stopRequested raced in right at the end.
+    const afterRace = await readGroupedRecoveryPlan(planId);
+    if (afterRace && afterRace.state === "running" && afterRace.stopRequested &&
+        afterRace.ownerToken === ownership.ownerToken &&
+        afterRace.fencingGeneration === ownership.fencingGeneration) {
+      await stopRemainingOwned(
+        afterRace, ownership, afterRace.stopReason ?? "Administrator stopped remaining recovery work.",
+      );
+    }
+  } finally {
+    clearInterval(heartbeat);
   }
-  await persist({ ...plan, state: "completed", stopReason: undefined });
-  await releaseGroupedRecoveryExecution(plan.id);
 }
 
-export async function haltInterruptedGroupedRecoveryPlans(): Promise<{ halted: number }> {
+export async function haltInterruptedGroupedRecoveryPlans(input?: {
+  now?: number;
+}): Promise<{ halted: number; skippedActive: number }> {
   const interrupted = await listInterruptedGroupedRecoveryPlans();
   let halted = 0;
-  for (const plan of interrupted) {
-    const items = [...plan.items];
-    for (let index = 0; index < items.length; index += 1) {
-      const item = items[index]!;
-      if (item.runId) {
-        const run = await readRun(item.runId);
-        if (run) {
-          items[index] = {
-            ...item,
-            state: run.state === "queued" || run.state === "running" ? "uncertain" : run.state,
-            skipReason: run.state === "succeeded" ? undefined : run.reason,
-            requests: run.requests,
-            observedUsdMicros: run.observedUsdMicros,
-          };
-        } else if (item.state === "running") {
-          items[index] = {
-            ...item,
-            state: "uncertain",
-            skipReason: "API restarted while this recovery run was active. Inspect run status before retrying.",
-          };
-        }
-      } else if (item.state === "pending" || item.state === "running") {
-        items[index] = {
-          ...item, state: "stopped",
-          skipReason: "API restarted before this identity was dispatched. Build a new plan for remaining work.",
-        };
+  let skippedActive = 0;
+
+  for (const candidate of interrupted) {
+    const now = input?.now ?? Date.now();
+    const outcome = await runMongoTransaction(async (session) => {
+      const plan = await readGroupedRecoveryPlan(candidate.id, session);
+      if (!plan || (plan.state !== "approved" && plan.state !== "running")) return "noop" as const;
+      const fence = await readGroupedRecoveryFence(session);
+      if (isGroupedOwnershipLive(plan, fence, now)) {
+        return "active" as const;
       }
-    }
-    await persist({
-      ...plan, items, state: "stopped", stopRequested: true,
-      stopReason: "API restarted. Unstarted paid recovery was not resumed.",
-    });
-    await releaseGroupedRecoveryExecution(plan.id);
-    halted += 1;
+
+      const items: LocalizationRecoveryPlanItem[] = [];
+      for (const item of plan.items) {
+        if (item.runId) {
+          const rawRun = await recoveryRuns().findOne({ _id: item.runId, documentType: "run" }, { session });
+          const run = rawRun ? projectRecoveryRun(rawRun, now) : null;
+          if (run) {
+            const state = run.state === "queued" || run.state === "running" ? "uncertain" as const : run.state;
+            items.push({
+              ...item,
+              state,
+              skipReason: state === "succeeded" ? undefined : run.reason,
+              requests: run.requests,
+              observedUsdMicros: run.observedUsdMicros,
+            });
+            continue;
+          }
+          if (item.state === "running") {
+            items.push({
+              ...item,
+              state: "uncertain" as const,
+              skipReason: "API restarted or execution lease expired while this recovery run was active. Inspect run status before retrying.",
+            });
+            continue;
+          }
+          items.push(item);
+          continue;
+        }
+        if (item.state === "pending" || item.state === "running") {
+          items.push({
+            ...item,
+            state: "stopped" as const,
+            skipReason: "API restarted or execution ownership expired before this identity was dispatched. Build a new plan for remaining work.",
+          });
+          continue;
+        }
+        items.push(item);
+      }
+
+      const counts = recount(items);
+      const nowIso = new Date(now).toISOString();
+      const updated = await groupedRecoveryPlans().updateOne(
+        {
+          _id: plan.id,
+          documentType: "grouped_plan",
+          state: plan.state,
+          updatedAt: plan.updatedAt,
+        },
+        {
+          $set: {
+            items,
+            consumedRequests: counts.consumedRequests,
+            observedUsdMicros: counts.observedUsdMicros,
+            state: "stopped",
+            stopRequested: true,
+            stopReason: "API restarted or execution ownership expired. Unstarted paid recovery was not resumed.",
+            leaseExpiresAt: nowIso,
+            updatedAt: nowIso,
+          },
+        },
+        { session },
+      );
+      if (updated.matchedCount !== 1) return "noop" as const;
+
+      if (fence && fence.planId === plan.id) {
+        await releaseExpiredGroupedRecoveryFence(fence, session);
+      }
+      return "halted" as const;
+    }, recoveryTransaction);
+
+    if (outcome === "halted") halted += 1;
+    else if (outcome === "active") skippedActive += 1;
   }
-  return { halted };
+
+  return { halted, skippedActive };
 }

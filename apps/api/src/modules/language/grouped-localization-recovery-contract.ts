@@ -10,6 +10,8 @@ import { recoveryIdentityDigest } from "./scoped-localization-recovery-contract.
 export const GROUPED_RECOVERY_PLAN_TTL_MS = 2 * 60_000;
 export const GROUPED_RECOVERY_POLL_MS = 250;
 export const GROUPED_RECOVERY_ITEM_WAIT_MS = 20 * 60_000;
+export const GROUPED_RECOVERY_LEASE_MS = 30_000;
+export const GROUPED_RECOVERY_HEARTBEAT_MS = 10_000;
 
 export const GROUPED_RECOVERY_LIMITS = {
   maxLocales: 16,
