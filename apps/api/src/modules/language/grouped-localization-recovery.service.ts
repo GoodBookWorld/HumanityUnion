@@ -485,6 +485,12 @@ export async function haltInterruptedGroupedRecoveryPlans(): Promise<{ halted: n
             requests: run.requests,
             observedUsdMicros: run.observedUsdMicros,
           };
+        } else if (item.state === "running") {
+          items[index] = {
+            ...item,
+            state: "uncertain",
+            skipReason: "API restarted while this recovery run was active. Inspect run status before retrying.",
+          };
         }
       } else if (item.state === "pending" || item.state === "running") {
         items[index] = {

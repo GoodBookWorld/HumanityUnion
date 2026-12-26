@@ -137,7 +137,7 @@ export async function discoverGroupedLocalizationRecovery(input: {
         if (page.owners.some((owner) => owner.measurement === "unavailable" || unexpectedUnmeasured(owner.unmeasured))) {
           incompleteReasons.push(`coverage_unmeasured:${language.locale}`);
         }
-        if (page.owners.some((owner) => owner.unmeasured.includes("civic_media"))) {
+        if (pages === 1 && page.owners.some((owner) => owner.unmeasured.includes("civic_media"))) {
           pushExclusion({
             locale: language.locale, owner: "ct", kind: "civic_media", sourceId: "civic-media-center",
             version: null, reason: "civic_media_ct_excluded",

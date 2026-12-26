@@ -51,10 +51,12 @@ export function LocalizationGroupedRecovery({
       .catch(() => undefined);
   }, []);
 
+  const planId = plan?.id;
+  const planState = plan?.state;
   useEffect(() => {
-    if (!plan || (plan.state !== "approved" && plan.state !== "running")) return;
+    if (!planId || (planState !== "approved" && planState !== "running")) return;
     const timer = setInterval(() => {
-      void fetchAdminGroupedLocalizationRecoveryPlan(plan.id, AbortSignal.timeout(15_000))
+      void fetchAdminGroupedLocalizationRecoveryPlan(planId, AbortSignal.timeout(15_000))
         .then((next) => {
           setPlan(next);
           if (next.state === "completed" || next.state === "stopped") {
@@ -64,7 +66,7 @@ export function LocalizationGroupedRecovery({
         .catch(() => undefined);
     }, 2_000);
     return () => clearInterval(timer);
-  }, [plan, onInvalidateLanguages]);
+  }, [planId, planState, onInvalidateLanguages]);
 
   const languageIds = scope === "all" ? "all" : selected;
   const canBuild = !busy && pending == null && (scope === "all" ? eligible.length > 0 : selected.length > 0);
@@ -254,8 +256,15 @@ export function LocalizationGroupedRecovery({
               Remaining work is stopped. Build a new plan for identities that were not dispatched.
             </p>
           ) : null}
+          {plan.items.some((item) => item.state !== "pending") ? (
+            <p className="hu-caption">
+              Plan-scoped recovery history · Plan {plan.id} · Updated {new Date(plan.updatedAt).toLocaleString()}
+              {plan.approvedAt ? ` · Approved ${new Date(plan.approvedAt).toLocaleString()}` : ""}
+              {" "}· Processed {plan.items.filter((item) => item.state !== "pending").length} of {plan.items.length} identities.
+            </p>
+          ) : null}
           <details className="localization-center__language">
-            <summary>Plan identities and exclusions</summary>
+            <summary>Plan-scoped recovery history, identities, and exclusions</summary>
             <ul className="localization-center__list">
               {plan.items.map((item) => (
                 <li className="hu-caption" key={item.key}>
