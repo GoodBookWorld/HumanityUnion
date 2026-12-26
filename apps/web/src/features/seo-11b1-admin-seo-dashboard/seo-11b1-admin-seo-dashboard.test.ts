@@ -12,6 +12,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import {
+  buildStructuredDataTypeCoverage,
+} from "../administration/admin-seo-console-model.js";
+import {
   buildSeoDiagnosticsSnapshot,
   coverageStateToSeverity,
   getSeoSitemapProviderById,
@@ -91,18 +94,19 @@ describe("SEO-11B.1 — SEO health score", () => {
     assert.equal(formatSeoHealthPercent(0), "0%");
   });
 
-  it("scores the Production diagnostics at 46 of 48 (95.8%)", () => {
+  it("scores the Production diagnostics at 48 of 48 (100%) with zero Action Center items", () => {
     const snapshot = buildSeoDiagnosticsSnapshot(PRODUCTION_ENV);
     const health = computeSeoHealthScore(snapshot.allChecks);
     assert.deepEqual(snapshot.summary, {
-      healthy: 46,
+      healthy: 48,
       warning: 0,
-      missing: 2,
+      missing: 0,
       deferred: 0,
       notApplicable: 3,
     });
     assert.equal(health.scored, 48);
-    assert.equal(formatSeoHealthPercent(health.percent), "95.8%");
+    assert.equal(formatSeoHealthPercent(health.percent), "100%");
+    assert.deepEqual(buildSeoActionItems(snapshot), []);
   });
 });
 
@@ -124,6 +128,7 @@ describe("SEO-11B.1 — Deferred stays distinct from Not applicable", () => {
         ...base.allChecks,
         check("deferred-example", "deferred"),
         check("warning-example", "warning"),
+        check("missing-example", "missing"),
         check("not-applicable-example", "not_applicable"),
       ],
     };
@@ -131,8 +136,7 @@ describe("SEO-11B.1 — Deferred stays distinct from Not applicable", () => {
     assert.deepEqual(
       actions.map((action) => `${action.kind}:${action.id}`),
       [
-        "missing:structured-data-region",
-        "missing:surface-region",
+        "missing:missing-example",
         "warning:warning-example",
         "deferred:deferred-example",
       ],
@@ -140,8 +144,8 @@ describe("SEO-11B.1 — Deferred stays distinct from Not applicable", () => {
   });
 });
 
-describe("SEO-11B.1 — Region registry after REGION-500B", () => {
-  it("covers the Regions sitemap provider and adds the Region surface", () => {
+describe("SEO-11B.1 — Region registry after REGION-500B and HU-SEO-REGION-02", () => {
+  it("covers the Regions sitemap provider and all Region surface capabilities including JSON-LD", () => {
     assert.equal(getSeoSitemapProviderById("regions")?.state, "covered");
     const region = getSeoSurfaceById("region");
     assert.equal(region?.routePattern, "/region/{regionCode}");
@@ -149,17 +153,23 @@ describe("SEO-11B.1 — Region registry after REGION-500B", () => {
     assert.equal(region?.canonical, "covered");
     assert.equal(region?.openGraph, "covered");
     assert.equal(region?.sitemap, "covered");
-    assert.equal(region?.structuredData, "missing");
+    assert.equal(region?.structuredData, "covered");
+    assert.equal(region?.structuredDataTypes, "WebPage + BreadcrumbList");
+
+    const coverage = buildStructuredDataTypeCoverage();
+    assert.ok(coverage.find((row) => row.id === "webpage")?.surfaces.includes("Region"));
+    assert.ok(coverage.find((row) => row.id === "breadcrumb-list")?.surfaces.includes("Region"));
   });
 
-  it("reports Region structured data as Missing and the rest as Healthy", () => {
+  it("reports all Region checks as Healthy and clears both Action Center warnings", () => {
     const snapshot = buildSeoDiagnosticsSnapshot(PRODUCTION_ENV);
     const byId = new Map(snapshot.allChecks.map((entry) => [entry.id, entry.status]));
-    assert.equal(byId.get("structured-data-region"), "missing");
-    assert.equal(byId.get("surface-region"), "missing");
+    assert.equal(byId.get("structured-data-region"), "healthy");
+    assert.equal(byId.get("surface-region"), "healthy");
     assert.equal(byId.get("metadata-region"), "healthy");
     assert.equal(byId.get("canonical-region"), "healthy");
     assert.equal(byId.get("sitemap-regions"), "healthy");
+    assert.deepEqual(buildSeoActionItems(snapshot), []);
   });
 });
 
@@ -204,7 +214,7 @@ describe("SEO-11B.1 — six categories", () => {
       indexing: "100%",
       sitemap: "100%",
       robots: "100%",
-      "structured-data": "87.5%",
+      "structured-data": "100%",
     });
   });
 

@@ -13,7 +13,11 @@ import { fileURLToPath } from "node:url";
 import type { RegionExperiencePublicProjections } from "@hu/types";
 
 import { listRegionSitemapEntries } from "../../lib/seo/sitemap/providers/regions.js";
-import { isRegionProjectionIndexable } from "../region-experience/region-projection-labels.js";
+import {
+  buildRegionStructuredData,
+  isRegionProjectionIndexable,
+  withLocalizedCountryName,
+} from "../region-experience/region-projection-labels.js";
 
 const webSrc = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const read = (rel: string) => readFileSync(path.join(webSrc, rel), "utf8");
@@ -101,6 +105,99 @@ describe("REGION-500B.3 — indexing policy", () => {
     assert.doesNotMatch(page, /[^t]redirect\(/);
     assert.match(page, /const loadLocalizedRegionProjections = cache\(/);
     assert.match(page, /^export const dynamic = "force-dynamic";$/m);
+  });
+
+  it("emits WebPage + BreadcrumbList JSON-LD for indexable regions and omits it for empty or bootstrap projections", () => {
+    const page = read("app/region/[regionSlug]/page.tsx");
+    assert.match(page, /buildRegionStructuredData\(/);
+    assert.match(page, /<JsonLdScript data=\{structuredData\} \/>/);
+
+    const indexableEn = buildRegionStructuredData(
+      {
+        projections: projections("projection", 2),
+        regionCode: "CA-BC",
+        countryCode: "CA",
+        description: "Civic activity in British Columbia on Humanity Union.",
+        homeLabel: "Home",
+      },
+      "https://huws.org",
+    );
+    assert.ok(indexableEn);
+    assert.equal(indexableEn.length, 2);
+    assert.equal(indexableEn[0]?.["@type"], "WebPage");
+    assert.equal(indexableEn[0]?.name, "British Columbia, Canada");
+    assert.equal(indexableEn[0]?.url, "https://huws.org/region/CA-BC");
+    assert.equal(indexableEn[0]?.description, "Civic activity in British Columbia on Humanity Union.");
+    assert.equal(indexableEn[1]?.["@type"], "BreadcrumbList");
+    assert.deepEqual(indexableEn[1]?.itemListElement, [
+      { "@type": "ListItem", position: 1, name: "Home", item: "https://huws.org/" },
+      { "@type": "ListItem", position: 2, name: "Canada", item: "https://huws.org/countries/CA" },
+      {
+        "@type": "ListItem",
+        position: 3,
+        name: "British Columbia",
+        item: "https://huws.org/region/CA-BC",
+      },
+    ]);
+
+    // Localized / RTL locale values pass through cleanly without hardcoding.
+    const localizedAr = withLocalizedCountryName(projections("projection", 2), "كندا");
+    const indexableAr = buildRegionStructuredData(
+      {
+        projections: localizedAr,
+        regionCode: "CA-BC",
+        countryCode: "CA",
+        description: "النشاط المدني في British Columbia على اتحاد الإنسانية.",
+        homeLabel: "الرئيسية",
+      },
+      "https://huws.org",
+    );
+    assert.equal(indexableAr?.[0]?.name, "British Columbia, كندا");
+    assert.deepEqual(
+      (indexableAr?.[1]?.itemListElement as Array<{ name: string }>).map((item) => item.name),
+      ["الرئيسية", "كندا", "British Columbia"],
+    );
+
+    // Non-indexable empty real regions, bootstrap demonstration projections, and missing origin emit no JSON-LD.
+    assert.equal(
+      buildRegionStructuredData(
+        {
+          projections: projections("projection", 0),
+          regionCode: "CA-NU",
+          countryCode: "CA",
+          description: "Civic activity in Nunavut on Humanity Union.",
+          homeLabel: "Home",
+        },
+        "https://huws.org",
+      ),
+      null,
+    );
+    assert.equal(
+      buildRegionStructuredData(
+        {
+          projections: projections("bootstrap", 2),
+          regionCode: "CA-BC",
+          countryCode: "CA",
+          description: "Demo",
+          homeLabel: "Home",
+        },
+        "https://huws.org",
+      ),
+      null,
+    );
+    assert.equal(
+      buildRegionStructuredData(
+        {
+          projections: projections("projection", 2),
+          regionCode: "CA-BC",
+          countryCode: "CA",
+          description: "No origin",
+          homeLabel: "Home",
+        },
+        "",
+      ),
+      null,
+    );
   });
 });
 

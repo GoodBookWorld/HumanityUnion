@@ -5,6 +5,9 @@ import type {
   RegionExperiencePublicProjections,
 } from "@hu/types";
 
+import { buildWebPageJsonLd, type JsonLdNode } from "../../lib/seo/structured-data";
+import { regionHref } from "./resolve-region-route";
+
 /**
  * REGION-500B.2 — existing translated catalog keys for the statistic ids and
  * pipeline stage ids of the real region projection (API provider). The API
@@ -76,6 +79,46 @@ export function isRegionProjectionIndexable(
   )?.value;
 
   return (initiatives ?? projections.latestInitiatives.initiatives.length) > 0;
+}
+
+/**
+ * HU-SEO-REGION-02 — Pack 04 WebPage + BreadcrumbList JSON-LD for canonical,
+ * indexable Region pages. Non-indexable empty regions and bootstrap
+ * demonstration projections emit no JSON-LD.
+ */
+export function buildRegionStructuredData(
+  input: {
+    readonly projections: RegionExperiencePublicProjections;
+    readonly regionCode: string;
+    readonly countryCode: string;
+    readonly description: string;
+    readonly homeLabel: string;
+  },
+  origin?: string,
+): JsonLdNode[] | null {
+  if (!isRegionProjectionIndexable(input.projections)) {
+    return null;
+  }
+
+  const { identity } = input.projections;
+  const canonicalPath = regionHref(input.regionCode);
+
+  return buildWebPageJsonLd(
+    {
+      name: `${identity.name}, ${identity.countryLabel}`,
+      description: input.description,
+      canonicalPath,
+      breadcrumbs: [
+        { name: input.homeLabel, path: "/" },
+        {
+          name: identity.countryLabel,
+          path: `/countries/${encodeURIComponent(input.countryCode)}`,
+        },
+        { name: identity.name, path: canonicalPath },
+      ],
+    },
+    origin,
+  );
 }
 
 /**

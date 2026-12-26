@@ -8,6 +8,7 @@ import type { RegionExperiencePublicProjections } from "@hu/types";
 import { resolveBrandForMetadata } from "../../../features/brand-localization/resolve-brand-for-metadata";
 import { RegionExperiencePage } from "../../../features/region-experience/components/RegionExperiencePage";
 import {
+  buildRegionStructuredData,
   isRegionProjectionIndexable,
   withLocalizedCountryName,
 } from "../../../features/region-experience/region-projection-labels";
@@ -21,6 +22,7 @@ import {
 } from "../../../features/public-projection-engine";
 import { shouldDisallowSearchIndexing } from "../../../lib/platform-indexing";
 import { buildPublicPageMetadata } from "../../../lib/seo/build-public-page-metadata";
+import { JsonLdScript } from "../../../lib/seo/structured-data";
 
 import "../../../features/public-experience/public-experience.css";
 import "../../../features/region-experience/region-experience.css";
@@ -124,5 +126,30 @@ export default async function RegionPage({ params }: RegionPageProps) {
     notFound();
   }
 
-  return <RegionExperiencePage projections={projections} />;
+  let structuredData = null;
+  if (isRegionProjectionIndexable(projections)) {
+    const locale = await getLocale();
+    const [brand, t, tShared] = await Promise.all([
+      resolveBrandForMetadata(locale),
+      getTranslations("publicGeo.region.identity"),
+      getTranslations("publicGeo.shared"),
+    ]);
+    structuredData = buildRegionStructuredData({
+      projections,
+      regionCode: route.regionCode,
+      countryCode: route.countryCode,
+      description: t("contextIntroduction", {
+        regionName: projections.identity.name,
+        siteName: brand.siteName,
+      }),
+      homeLabel: tShared("home"),
+    });
+  }
+
+  return (
+    <>
+      <JsonLdScript data={structuredData} />
+      <RegionExperiencePage projections={projections} />
+    </>
+  );
 }

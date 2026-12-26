@@ -194,9 +194,10 @@ export const SEO_PUBLIC_SURFACE_REGISTRY: readonly SeoSurfaceRegistryEntry[] = [
     canonical: "covered",
     openGraph: "covered",
     sitemap: "covered",
-    structuredData: "missing",
+    structuredData: "covered",
+    structuredDataTypes: "WebPage + BreadcrumbList",
     notes:
-      "REGION-500B — canonical /region/{ISO 3166-2 code}; regions with public regional initiatives are index, follow and listed in the sitemap, empty regions are noindex, follow. No JSON-LD on region pages yet.",
+      "REGION-500B / HU-SEO-REGION-02 — canonical /region/{ISO 3166-2 code}; regions with public regional initiatives are index, follow, emit WebPage + BreadcrumbList JSON-LD, and are listed in the sitemap; empty regions are noindex, follow without JSON-LD.",
   },
 ] as const;
 

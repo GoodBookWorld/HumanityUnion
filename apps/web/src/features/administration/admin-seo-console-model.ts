@@ -475,7 +475,7 @@ export function buildStructuredDataTypeCoverage(): readonly SeoStructuredDataTyp
       id: "webpage",
       schemaType: "WebPage",
       status: "healthy",
-      surfaces: ["Country", "Initiative", "Knowledge article", "Civic Archive detail"],
+      surfaces: ["Country", "Region", "Initiative", "Knowledge article", "Civic Archive detail"],
       summary: "Generic entity pages without a more specific schema type",
     },
     {
@@ -484,6 +484,7 @@ export function buildStructuredDataTypeCoverage(): readonly SeoStructuredDataTyp
       status: "healthy",
       surfaces: [
         "Country",
+        "Region",
         "Blog article",
         "Initiative",
         "Participant Profile",

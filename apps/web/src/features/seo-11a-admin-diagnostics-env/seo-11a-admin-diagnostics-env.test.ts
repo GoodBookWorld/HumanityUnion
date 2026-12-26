@@ -115,11 +115,11 @@ describe("SEO-11A — Admin SEO diagnostics by environment (defaults)", () => {
     assert.equal(checks["sitemap-availability"]!.status, "healthy");
     assert.equal(checks["sitemap-availability"]!.summary, "Available at /sitemap.xml");
     assert.equal(checks["indexing-allowed"]!.summary, "Allowed");
-    // SEO-11B.1: Region surface (structured data missing) and the covered Regions sitemap provider.
+    // HU-SEO-REGION-02: Region surface structured data (WebPage + BreadcrumbList) is now covered.
     assert.deepEqual(snapshot.summary, {
-      healthy: 46,
+      healthy: 48,
       warning: 0,
-      missing: 2,
+      missing: 0,
       deferred: 0,
       notApplicable: 3,
     });
