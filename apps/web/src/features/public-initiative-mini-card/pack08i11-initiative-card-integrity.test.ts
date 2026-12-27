@@ -151,8 +151,9 @@ describe("Pack 08I.11 — Mounted card wiring + hierarchy", () => {
       assert.match(src, /WorkspaceStatusBadge/);
       assert.match(src, /useInitiativeCardTitlePresentation/);
     }
+    assert.match(country, /PublicInitiativeMiniCard/);
     assert.match(country, /resolveInitiativeCardBadgeLabel/);
-    assert.match(country, /WorkspaceStatusBadge/);
+    assert.doesNotMatch(country, /WorkspaceStatusBadge/);
     assert.match(mini, /useInitiativeCardTitlePresentation/);
     assert.doesNotMatch(mini, /WorkspaceStatusBadge|resolveInitiativeCardBadgeLabel/);
     assert.doesNotMatch(mini, /resolveLifecycleStageDisplayLabel\(\s*initiative\.currentStageLabel/);

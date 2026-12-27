@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 
 import type { WorldInitiativeCardProjection } from "@hu/types";
@@ -18,6 +19,26 @@ import "./public-initiative-mini-card.css";
 export const PUBLIC_INITIATIVE_MINI_CARD_FALLBACK_IMAGE =
   "/images/initiatives/initiative-default.webp";
 
+export interface PublicInitiativeMiniCardMetaItem {
+  readonly key: string;
+  readonly iconSrc?: string;
+  readonly label: ReactNode;
+}
+
+export interface PublicInitiativeMiniCardProps {
+  initiative: WorldInitiativeCardProjection;
+  /** Optional pre-resolved title string (e.g., PLP presentation on Country rails). */
+  titleText?: string;
+  /** Optional pre-rendered title node (must carry `.public-initiative-mini-card__title`). */
+  titleNode?: ReactNode;
+  /** Optional accessible name for the card navigation link. */
+  linkAriaLabel?: string;
+  /** Optional bottom-row metadata items replacing the default Home supporters/date groups. */
+  metaItems?: readonly PublicInitiativeMiniCardMetaItem[];
+  /** Optional data-* attributes forwarded to the card navigation link. */
+  [dataAttribute: `data-${string}`]: string | undefined;
+}
+
 export function resolvePublicInitiativeHref(initiative: WorldInitiativeCardProjection): string {
   return (
     initiative.publicInitiativeHref ||
@@ -34,24 +55,43 @@ function MetaIcon({ src }: { src: string }) {
 /**
  * Share stays outside the initiative link. The card itself is the link.
  */
-export function PublicInitiativeMiniCard({
-  initiative,
-}: {
-  initiative: WorldInitiativeCardProjection;
-}) {
-  const t = useTranslations("publicInitiativeMiniCard");
-  const locale = useLocale();
+export function PublicInitiativeMiniCard(props: PublicInitiativeMiniCardProps) {
+  if (props.titleText !== undefined) {
+    return <PublicInitiativeMiniCardView {...props} displayTitle={props.titleText} />;
+  }
+  return <PublicInitiativeMiniCardWithResolvedTitle {...props} />;
+}
+
+function PublicInitiativeMiniCardWithResolvedTitle(props: PublicInitiativeMiniCardProps) {
+  const { initiative } = props;
   const displayTitle = useInitiativeCardTitlePresentation({
     initiativeId: initiative.initiativeId,
     canonicalTitle: initiative.title,
     canonicalSummary: initiative.summary,
   });
+  return <PublicInitiativeMiniCardView {...props} displayTitle={displayTitle} />;
+}
+
+function PublicInitiativeMiniCardView({
+  initiative,
+  displayTitle,
+  titleText: _titleText,
+  titleNode,
+  linkAriaLabel,
+  metaItems,
+  ...linkDataAttributes
+}: PublicInitiativeMiniCardProps & { displayTitle: string }) {
+  const t = useTranslations("publicInitiativeMiniCard");
+  const locale = useLocale();
   const href = resolvePublicInitiativeHref(initiative);
   const publishedLabel = initiative.firstPublishedAt
     ? formatInitiativeExperienceDate(locale, initiative.firstPublishedAt, { month: "short" })
     : "";
   const supportTotal = initiative.supportSummary?.likes;
   const showSupport = typeof supportTotal === "number" && Number.isFinite(supportTotal);
+  const shareImage =
+    initiative.imageUrl ||
+    (initiative.coverMedia?.type === "image" ? initiative.coverMedia.url : undefined);
 
   return (
     <article className="public-initiative-mini-card">
@@ -65,36 +105,56 @@ export function PublicInitiativeMiniCard({
           payload={buildPublicInitiativeSharePayload({
             initiativeId: initiative.initiativeId,
             title: displayTitle,
-            image: initiative.imageUrl,
+            image: shareImage,
           })}
           ariaLabel={t("shareAria", { title: displayTitle })}
         />
       </div>
-      <Link href={href} className="public-initiative-mini-card__link">
+      <Link
+        href={href}
+        className="public-initiative-mini-card__link"
+        aria-label={linkAriaLabel}
+        {...linkDataAttributes}
+      >
         <div className="public-initiative-mini-card__media" aria-hidden="true">
-          <MiniCardImage title={displayTitle} imageUrl={initiative.imageUrl} />
+          <MiniCardImage
+            title={displayTitle}
+            imageUrl={initiative.imageUrl}
+            coverMedia={initiative.coverMedia}
+          />
         </div>
         <div className="public-initiative-mini-card__overlay">
-          <h3 className="public-initiative-mini-card__title">{displayTitle}</h3>
+          {titleNode ?? <h3 className="public-initiative-mini-card__title">{displayTitle}</h3>}
           <span aria-hidden="true" className="public-initiative-mini-card__divider" />
           <div className="public-initiative-mini-card__row">
-            {showSupport ? (
-              <span className="public-initiative-mini-card__group">
-                <MetaIcon src="/icons/workspace/people.svg" />
-                <span>{t("supporters", { count: supportTotal })}</span>
-              </span>
-            ) : null}
-            {publishedLabel ? (
-              <span className="public-initiative-mini-card__group">
-                <MetaIcon src="/icons/workspace/date.svg" />
-                <time
-                  aria-label={t("publishedOn", { date: publishedLabel })}
-                  dateTime={initiative.firstPublishedAt}
-                >
-                  {publishedLabel}
-                </time>
-              </span>
-            ) : null}
+            {metaItems ? (
+              metaItems.map((item) => (
+                <span key={item.key} className="public-initiative-mini-card__group">
+                  {item.iconSrc ? <MetaIcon src={item.iconSrc} /> : null}
+                  {item.label}
+                </span>
+              ))
+            ) : (
+              <>
+                {showSupport ? (
+                  <span className="public-initiative-mini-card__group">
+                    <MetaIcon src="/icons/workspace/people.svg" />
+                    <span>{t("supporters", { count: supportTotal })}</span>
+                  </span>
+                ) : null}
+                {publishedLabel ? (
+                  <span className="public-initiative-mini-card__group">
+                    <MetaIcon src="/icons/workspace/date.svg" />
+                    <time
+                      aria-label={t("publishedOn", { date: publishedLabel })}
+                      dateTime={initiative.firstPublishedAt}
+                    >
+                      {publishedLabel}
+                    </time>
+                  </span>
+                ) : null}
+              </>
+            )}
             <span aria-hidden="true" className="public-initiative-mini-card__arrow">
               <MetaIcon src="/icons/workspace/arrow.svg" />
             </span>
@@ -105,13 +165,22 @@ export function PublicInitiativeMiniCard({
   );
 }
 
-function MiniCardImage({ title, imageUrl }: { title: string; imageUrl?: string }) {
-  if (imageUrl) {
+function MiniCardImage({
+  title,
+  imageUrl,
+  coverMedia,
+}: {
+  title: string;
+  imageUrl?: string;
+  coverMedia?: WorldInitiativeCardProjection["coverMedia"];
+}) {
+  if (imageUrl || coverMedia) {
     return (
       <InitiativeImage
         className="public-initiative-mini-card__image"
         decorative
         imageUrl={imageUrl}
+        coverMedia={coverMedia}
         title={title}
       />
     );

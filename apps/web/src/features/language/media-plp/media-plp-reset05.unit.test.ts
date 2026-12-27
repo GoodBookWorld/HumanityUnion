@@ -53,16 +53,14 @@ async function renderWithIntl(
 }
 
 describe("RESET 05 — country Initiative rail meta ownership", () => {
-  it("meta has activityArea + geography semantic ownership (uk)", async () => {
+  it("country initiative mini card uses unified presentation with Initiative PLP ownership (uk)", async () => {
     const html = await renderWithIntl(
       "uk",
       createElement(CountryInitiativeRailCard, { initiative: sampleCard() }),
     );
-    assert.match(html, /country-initiative-rail-card__meta/);
-    assert.match(html, /data-hu-semantic-path="activityArea"/);
-    assert.match(html, /data-hu-semantic-path="geographyLabel"/);
-    assert.match(html, /data-hu-semantic-owner="UI_DICTIONARY"/);
-    assert.match(html, /data-hu-semantic-owner="GEOGRAPHY"/);
+    assert.match(html, /public-initiative-mini-card/);
+    assert.match(html, /data-hu-semantic-path="title"/);
+    assert.match(html, /data-hu-semantic-owner="PLP_ENTITY"/);
     assert.match(html, /data-hu-plp-adapter="initiative_lifecycle"/);
     assert.doesNotMatch(html, /DOMAIN_NOT_YET_MIGRATED/);
     const report = evaluateCountryInitiativeRailSemanticGaps({
@@ -72,12 +70,13 @@ describe("RESET 05 — country Initiative rail meta ownership", () => {
     assertNoCountryInitiativeRailSemanticGaps(report);
   });
 
-  it("election rail geography owned; same Initiative adapter", async () => {
+  it("election rail uses unified mini card with same Initiative adapter", async () => {
     const html = await renderWithIntl(
       "uk",
       createElement(CountryElectionRailCard, { initiative: sampleCard() }),
     );
-    assert.match(html, /data-hu-semantic-path="geographyLabel"/);
+    assert.match(html, /public-initiative-mini-card/);
+    assert.match(html, /data-hu-semantic-path="title"/);
     assert.match(html, /data-hu-plp-adapter="initiative_lifecycle"/);
     assert.match(html, /data-hu-lifecycle-profile="public_choice"/);
   });

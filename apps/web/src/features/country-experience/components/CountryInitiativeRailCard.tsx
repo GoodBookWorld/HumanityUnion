@@ -1,23 +1,19 @@
 "use client";
 
-import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
-import { usePublicInitiativeCommunityName } from "../../public-initiative-experience/use-public-initiative-community-name";
 
 import { INITIATIVE_PLP_ENTITY_TYPE, type WorldInitiativeCardProjection } from "@hu/types";
 
-import { InitiativeImage } from "../../initiatives/components/InitiativeImage";
-import { WorkspaceStatusBadge } from "../../initiative-workspace-ux/components/WorkspaceStatusBadge";
 import { formatInitiativeExperienceDate } from "../../public-initiative-experience/initiative-experience-i18n";
 import {
-  PUBLIC_INITIATIVE_MINI_CARD_FALLBACK_IMAGE,
+  PublicInitiativeMiniCard,
+  type PublicInitiativeMiniCardMetaItem,
 } from "../../public-initiative-mini-card/PublicInitiativeMiniCard";
 import { resolveInitiativeCardBadgeLabel } from "../../public-initiative-mini-card/resolve-initiative-card-semantic-labels";
 import {
   MediaSemanticNode,
   type MediaSemanticResult,
 } from "../../language/media-plp/media-semantic-contract";
-import { resolveCountryInitiativeRailMeta } from "../resolve-country-initiative-rail-meta";
 
 interface CountryInitiativeRailCardProps {
   initiative: WorldInitiativeCardProjection;
@@ -41,9 +37,9 @@ export function CountryInitiativeRailCard({
   plpPresentation,
 }: CountryInitiativeRailCardProps) {
   const t = useTranslations("publicGeo.shared");
+  const tMini = useTranslations("publicInitiativeMiniCard");
   const tExperience = useTranslations("initiativeExperience");
   const locale = useLocale();
-  const communityName = usePublicInitiativeCommunityName(initiative);
 
   const titleLocalized =
     plpPresentation?.mode === "PUBLISHED_LOCALIZED"
@@ -58,56 +54,58 @@ export function CountryInitiativeRailCard({
       ? plpPresentation?.reasonCode ?? "NO_PUBLISHED_SNAPSHOT"
       : undefined;
 
-  const href =
-    initiative.publicInitiativeHref ||
-    `/initiatives/public/${encodeURIComponent(initiative.initiativeId)}`;
-  const updatedDate = formatInitiativeExperienceDate(locale, initiative.publishedAt, {
-    month: "short",
-  });
-  const meta = resolveCountryInitiativeRailMeta({
-    initiative,
-    locale,
-    tExperience,
-    communityName,
-  });
   const statusLabel = resolveInitiativeCardBadgeLabel({
     publicStatus: initiative.publicStatus,
     currentStageLabel: initiative.currentStageLabel,
     messagesOrT: tExperience,
   });
+  const dateIso = initiative.firstPublishedAt || initiative.publishedAt;
+  const dateLabel = dateIso
+    ? formatInitiativeExperienceDate(locale, dateIso, { month: "short" })
+    : "";
+  const supportTotal = initiative.supportSummary?.likes;
+  const showSupport = typeof supportTotal === "number" && Number.isFinite(supportTotal);
+
+  const metaItems: PublicInitiativeMiniCardMetaItem[] = [];
+  if (showSupport) {
+    metaItems.push({
+      key: "supporters",
+      iconSrc: "/icons/workspace/people.svg",
+      label: <span>{tMini("supporters", { count: supportTotal })}</span>,
+    });
+  } else if (statusLabel) {
+    metaItems.push({
+      key: "status",
+      label: <span>{statusLabel}</span>,
+    });
+  }
+  if (dateLabel && dateIso) {
+    metaItems.push({
+      key: "date",
+      iconSrc: "/icons/workspace/date.svg",
+      label: (
+        <time
+          aria-label={
+            initiative.firstPublishedAt
+              ? tMini("publishedOn", { date: dateLabel })
+              : t("updated", { date: dateLabel })
+          }
+          dateTime={dateIso}
+        >
+          {dateLabel}
+        </time>
+      ),
+    });
+  }
 
   return (
-    <Link
-      href={href}
-      className="country-initiative-rail-card"
-      aria-label={t("openInitiativeAria", { title: titleLocalized })}
-      data-hu-localization-domain="initiative"
-      data-hu-plp-entity-type={INITIATIVE_PLP_ENTITY_TYPE.INITIATIVE}
-      data-hu-plp-entity-id={initiative.initiativeId}
-      data-hu-plp-adapter="initiative_lifecycle"
-    >
-      <div className="country-initiative-rail-card__media">
-        {initiative.imageUrl || initiative.coverMedia ? (
-          <InitiativeImage
-            title={titleLocalized}
-            imageUrl={initiative.imageUrl}
-            coverMedia={initiative.coverMedia}
-          />
-        ) : (
-          <img
-            src={PUBLIC_INITIATIVE_MINI_CARD_FALLBACK_IMAGE}
-            alt=""
-            aria-hidden="true"
-            width={320}
-            height={180}
-            loading="lazy"
-          />
-        )}
-      </div>
-      <div className="country-initiative-rail-card__body">
+    <PublicInitiativeMiniCard
+      initiative={initiative}
+      titleText={titleLocalized}
+      titleNode={
         <MediaSemanticNode
           as="h3"
-          className="country-initiative-rail-card__title"
+          className="public-initiative-mini-card__title"
           owner="PLP_ENTITY"
           result={titleResult}
           entityType={INITIATIVE_PLP_ENTITY_TYPE.INITIATIVE}
@@ -117,49 +115,13 @@ export function CountryInitiativeRailCard({
         >
           {titleLocalized}
         </MediaSemanticNode>
-        {statusLabel ? (
-          <div className="country-initiative-rail-card__badge-row">
-            <WorkspaceStatusBadge
-              status={initiative.publicStatus || "neutral"}
-              variant="neutral"
-              label={statusLabel}
-            />
-          </div>
-        ) : null}
-        <p className="country-initiative-rail-card__meta">
-          <MediaSemanticNode
-            as="span"
-            owner={meta.activityAreaOwner}
-            result={meta.activityAreaResult}
-            messageKey={meta.activityAreaMessageKey}
-            entityType={INITIATIVE_PLP_ENTITY_TYPE.INITIATIVE}
-            entityId={initiative.initiativeId}
-            semanticPath="activityArea"
-          >
-            {meta.activityAreaLabel}
-          </MediaSemanticNode>
-          {" · "}
-          <MediaSemanticNode
-            as="span"
-            owner={meta.geographyOwner}
-            result={meta.geographyResult}
-            entityType={INITIATIVE_PLP_ENTITY_TYPE.INITIATIVE}
-            entityId={initiative.initiativeId}
-            semanticPath="geographyLabel"
-          >
-            {meta.geographyLabel}
-          </MediaSemanticNode>
-        </p>
-        <div className="country-initiative-rail-card__footer">
-          <span>{t("updated", { date: updatedDate })}</span>
-          {initiative.supportSummary ? (
-            <span>{t("participantsCount", { count: initiative.supportSummary.likes })}</span>
-          ) : null}
-        </div>
-        <span className="country-initiative-rail-card__cta" aria-hidden="true">
-          {t("viewInitiative")}
-        </span>
-      </div>
-    </Link>
+      }
+      linkAriaLabel={t("openInitiativeAria", { title: titleLocalized })}
+      data-hu-localization-domain="initiative"
+      data-hu-plp-entity-type={INITIATIVE_PLP_ENTITY_TYPE.INITIATIVE}
+      data-hu-plp-entity-id={initiative.initiativeId}
+      data-hu-plp-adapter="initiative_lifecycle"
+      metaItems={metaItems}
+    />
   );
 }

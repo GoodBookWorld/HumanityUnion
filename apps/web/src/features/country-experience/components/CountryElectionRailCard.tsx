@@ -1,20 +1,19 @@
 "use client";
 
-import Link from "next/link";
-import { useLocale, useTranslations } from "next-intl";
-import { usePublicInitiativeCommunityName } from "../../public-initiative-experience/use-public-initiative-community-name";
+import { useTranslations } from "next-intl";
 
 import { INITIATIVE_PLP_ENTITY_TYPE, type WorldInitiativeCardProjection } from "@hu/types";
 
-import { InitiativeImage } from "../../initiatives/components/InitiativeImage";
-import { PUBLIC_INITIATIVE_MINI_CARD_FALLBACK_IMAGE } from "../../public-initiative-mini-card/PublicInitiativeMiniCard";
+import {
+  PublicInitiativeMiniCard,
+  type PublicInitiativeMiniCardMetaItem,
+} from "../../public-initiative-mini-card/PublicInitiativeMiniCard";
 import { resolveInitiativeCardBadgeLabel } from "../../public-initiative-mini-card/resolve-initiative-card-semantic-labels";
 import {
   MediaSemanticNode,
   type MediaSemanticResult,
 } from "../../language/media-plp/media-semantic-contract";
 import { resolvePublicChoiceElectionVotingStatusDisplayLabel } from "../../public-initiative-experience/initiative-experience-i18n";
-import { resolveCountryInitiativeRailMeta } from "../resolve-country-initiative-rail-meta";
 
 interface CountryElectionRailCardProps {
   initiative: WorldInitiativeCardProjection;
@@ -39,10 +38,6 @@ export function CountryElectionRailCard({
 }: CountryElectionRailCardProps) {
   const t = useTranslations("publicGeo.shared");
   const tExperience = useTranslations("initiativeExperience");
-  const locale = useLocale();
-  const communityName = usePublicInitiativeCommunityName(
-    initiative.administrativelyBlocked ? {} : initiative,
-  );
 
   const titleLocalized =
     plpPresentation?.mode === "PUBLISHED_LOCALIZED"
@@ -61,9 +56,6 @@ export function CountryElectionRailCard({
     return null;
   }
 
-  const href =
-    initiative.publicInitiativeHref ||
-    `/initiatives/public/${encodeURIComponent(initiative.initiativeId)}`;
   const statusLabel = initiative.electionVotingStatus
     ? resolvePublicChoiceElectionVotingStatusDisplayLabel(
         initiative.electionVotingStatus,
@@ -74,47 +66,30 @@ export function CountryElectionRailCard({
         currentStageLabel: initiative.currentStageLabel,
         messagesOrT: tExperience,
       });
-  const meta = resolveCountryInitiativeRailMeta({
-    initiative,
-    locale,
-    tExperience,
-    communityName,
-  });
+
+  const metaItems: PublicInitiativeMiniCardMetaItem[] = [];
+  if (typeof initiative.candidateCount === "number") {
+    metaItems.push({
+      key: "candidates",
+      iconSrc: "/icons/workspace/people.svg",
+      label: <span>{t("candidatesCount", { count: initiative.candidateCount })}</span>,
+    });
+  }
+  if (statusLabel) {
+    metaItems.push({
+      key: "status",
+      label: <span>{statusLabel}</span>,
+    });
+  }
 
   return (
-    <Link
-      href={href}
-      className="country-initiative-rail-card country-election-rail-card"
-      aria-label={t("openElectionAria", { title: titleLocalized })}
-      data-hu-localization-domain="initiative"
-      data-hu-plp-entity-type={INITIATIVE_PLP_ENTITY_TYPE.INITIATIVE}
-      data-hu-plp-entity-id={initiative.initiativeId}
-      data-hu-plp-adapter="initiative_lifecycle"
-      data-hu-lifecycle-profile="public_choice"
-    >
-      <div className="country-initiative-rail-card__media">
-        {initiative.imageUrl || initiative.coverMedia ? (
-          <InitiativeImage
-            title={titleLocalized}
-            imageUrl={initiative.imageUrl}
-            coverMedia={initiative.coverMedia}
-          />
-        ) : (
-          <img
-            className="country-election-rail-card__fallback"
-            src={PUBLIC_INITIATIVE_MINI_CARD_FALLBACK_IMAGE}
-            alt=""
-            aria-hidden="true"
-            width={320}
-            height={180}
-            loading="lazy"
-          />
-        )}
-      </div>
-      <div className="country-initiative-rail-card__body">
+    <PublicInitiativeMiniCard
+      initiative={initiative}
+      titleText={titleLocalized}
+      titleNode={
         <MediaSemanticNode
           as="h3"
-          className="country-initiative-rail-card__title"
+          className="public-initiative-mini-card__title"
           owner="PLP_ENTITY"
           result={titleResult}
           entityType={INITIATIVE_PLP_ENTITY_TYPE.INITIATIVE}
@@ -124,28 +99,14 @@ export function CountryElectionRailCard({
         >
           {titleLocalized}
         </MediaSemanticNode>
-        <p className="country-initiative-rail-card__meta">
-          <MediaSemanticNode
-            as="span"
-            owner={meta.geographyOwner}
-            result={meta.geographyResult}
-            entityType={INITIATIVE_PLP_ENTITY_TYPE.INITIATIVE}
-            entityId={initiative.initiativeId}
-            semanticPath="geographyLabel"
-          >
-            {meta.geographyLabel}
-          </MediaSemanticNode>
-        </p>
-        <div className="country-initiative-rail-card__footer">
-          <span className="country-initiative-rail-card__status">{statusLabel}</span>
-          {typeof initiative.candidateCount === "number" ? (
-            <span>{t("candidatesCount", { count: initiative.candidateCount })}</span>
-          ) : null}
-        </div>
-        <span className="country-initiative-rail-card__cta" aria-hidden="true">
-          {t("viewElection")}
-        </span>
-      </div>
-    </Link>
+      }
+      linkAriaLabel={t("openElectionAria", { title: titleLocalized })}
+      data-hu-localization-domain="initiative"
+      data-hu-plp-entity-type={INITIATIVE_PLP_ENTITY_TYPE.INITIATIVE}
+      data-hu-plp-entity-id={initiative.initiativeId}
+      data-hu-plp-adapter="initiative_lifecycle"
+      data-hu-lifecycle-profile="public_choice"
+      metaItems={metaItems}
+    />
   );
 }

@@ -85,10 +85,32 @@ describe("RESET 05A — Initiative live consumer authority closure", () => {
       }
     }
 
+    const loadedAr = await loadUiMessagesForLocale("ar");
+    const tExperienceAr = ((key: string) => {
+      const parts = key.split(".");
+      let cur: unknown = (loadedAr.messages as Record<string, unknown>).initiativeExperience;
+      for (const part of parts) {
+        if (cur && typeof cur === "object" && part in (cur as object)) {
+          cur = (cur as Record<string, unknown>)[part];
+        } else {
+          return key;
+        }
+      }
+      return typeof cur === "string" ? cur : key;
+    }) as Parameters<typeof resolveCountryInitiativeRailMeta>[0]["tExperience"];
+    const arMeta = resolveCountryInitiativeRailMeta({
+      initiative: electionCard({ participationScope: "world", geographyLabel: "Canada" }),
+      locale: "ar",
+      tExperience: tExperienceAr,
+    });
+    assert.equal(arMeta.geographyLabel, "العالم");
+    assert.doesNotMatch(arMeta.geographyLabel, /Canada|كندا|British Columbia/);
+
     const html = await renderWithIntl("ar", createElement(CountryElectionRailCard, {
       initiative: electionCard({ participationScope: "world", geographyLabel: "Canada" }),
     }));
-    assert.match(html, /العالم/);
+    assert.match(html, /public-initiative-mini-card/);
+    assert.match(html, /مفتوحة/);
     assert.doesNotMatch(html, /Canada|كندا|British Columbia/);
   });
 
