@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 
 import { DIAGNOSTICS_READ_ONLY_PATHS } from "../administration/admin-diagnostics-api";
 import {
+  EXCLUDED_OBSOLETE_BOOTSTRAP_INITIATIVE_IDS,
   aggregateOverallStatus,
   buildTechnicalHealthSnapshot,
   deriveEmailStatus,
@@ -16,7 +17,9 @@ import {
   deriveMongoStatus,
   deriveOutboxStatus,
   formatDiagnosticSeverityLabel,
+  isExcludedFromInitiativeIntegrityMonitoring,
   sanitizeOperatorMessage,
+  summarizeInitiativeIntegrityWarnings,
 } from "../administration/admin-diagnostics-model";
 import {
   ADMIN_PANEL_SECTIONS,
@@ -468,5 +471,131 @@ describe("Diagnostics Pack 01 — refresh and read-only safety", () => {
     assert.match(css, /@media \(max-width:\s*720px\)/);
     assert.match(css, /grid-template-columns:\s*1fr/);
     assert.doesNotMatch(css, /seo|traffic|subscribers/i);
+  });
+});
+
+describe("HU-ADMIN-DIAG-02 — obsolete bootstrap initiative health exclusion", () => {
+  it("excludes only the exact immutable ID initiative-bootstrap-001", () => {
+    assert.deepEqual([...EXCLUDED_OBSOLETE_BOOTSTRAP_INITIATIVE_IDS], ["initiative-bootstrap-001"]);
+    assert.equal(isExcludedFromInitiativeIntegrityMonitoring("initiative-bootstrap-001"), true);
+    assert.equal(isExcludedFromInitiativeIntegrityMonitoring("initiative-bootstrap-002"), false);
+    assert.equal(isExcludedFromInitiativeIntegrityMonitoring("initiative-bootstrap-0010"), false);
+    assert.equal(isExcludedFromInitiativeIntegrityMonitoring("initiative-1783748417899"), false);
+  });
+
+  it("clears Production Platform Health warning when only initiative-bootstrap-001 warns, preserving historical Outbox rows", () => {
+    const summary = summarizeInitiativeIntegrityWarnings([
+      {
+        initiativeId: "initiative-bootstrap-001",
+        title: "Community Garden Initiative",
+        integrityStatus: "warning",
+      },
+      {
+        initiativeId: "initiative-1783748417899",
+        title: "Citizen Support Squad (CSS)",
+        integrityStatus: "ok",
+      },
+    ]);
+
+    assert.equal(summary.warningCount, 0);
+    assert.deepEqual(summary.samples, []);
+
+    const snapshot = buildTechnicalHealthSnapshot({
+      health: {
+        status: "healthy",
+        ready: true,
+        mongodb: { connected: true, latencyMs: 6, error: null },
+        email: { provider: "smtp", healthy: true, configured: true, message: "ok" },
+        outbox: {
+          enabled: true,
+          configured: true,
+          running: true,
+          stats: { pending: 0, published: 1200, failed: 42 },
+          newestFailedAt: null,
+          lastError: null,
+        },
+      },
+      ready: { ready: true },
+      healthError: null,
+      readyError: null,
+      initiativeWarningCount: summary.warningCount,
+      initiativeError: null,
+      initiativeSamples: summary.samples,
+    });
+
+    assert.equal(snapshot.overall, "healthy");
+    assert.equal(
+      snapshot.integrity.find((row) => row.id === "initiative-integrity")?.status,
+      "healthy",
+    );
+    assert.equal(snapshot.outbox.status, "healthy");
+    assert.match(snapshot.outbox.detail ?? "", /Failed 42/);
+    assert.match(snapshot.outbox.detail ?? "", /Historical failed rows retained/);
+  });
+
+  it("preserves real initiative warnings, same-title initiatives, and prefix look-alikes", () => {
+    const summary = summarizeInitiativeIntegrityWarnings([
+      {
+        initiativeId: "initiative-bootstrap-001",
+        title: "Community Garden Initiative",
+        integrityStatus: "warning",
+      },
+      {
+        initiativeId: "initiative-real-same-title",
+        title: "Community Garden Initiative",
+        integrityStatus: "warning",
+      },
+      {
+        initiativeId: "initiative-bootstrap-002",
+        title: "Prefix Look-Alike",
+        integrityStatus: "warning",
+      },
+      {
+        initiativeId: "initiative-1785693642422",
+        title: "AI for the Common Good",
+        integrityStatus: "ok",
+      },
+    ]);
+
+    assert.equal(summary.warningCount, 2);
+    assert.deepEqual(summary.samples, [
+      { initiativeId: "initiative-real-same-title", title: "Community Garden Initiative" },
+      { initiativeId: "initiative-bootstrap-002", title: "Prefix Look-Alike" },
+    ]);
+
+    const snapshot = buildTechnicalHealthSnapshot({
+      health: {
+        status: "healthy",
+        ready: true,
+        mongodb: { connected: true, latencyMs: 6, error: null },
+        email: { provider: "smtp", healthy: true, configured: true, message: "ok" },
+        outbox: {
+          enabled: true,
+          configured: true,
+          running: true,
+          stats: { pending: 0, published: 1200, failed: 0 },
+          lastError: null,
+        },
+      },
+      ready: { ready: true },
+      healthError: null,
+      readyError: null,
+      initiativeWarningCount: summary.warningCount,
+      initiativeError: null,
+      initiativeSamples: summary.samples,
+    });
+
+    assert.equal(snapshot.overall, "warning");
+    const integrity = snapshot.integrity.find((row) => row.id === "initiative-integrity");
+    assert.equal(integrity?.status, "warning");
+    assert.equal(integrity?.summary, "2 findings");
+    assert.match(integrity?.detail ?? "", /initiative-real-same-title/);
+    assert.match(integrity?.detail ?? "", /initiative-bootstrap-002/);
+    assert.doesNotMatch(integrity?.detail ?? "", /initiative-bootstrap-001/);
+  });
+
+  it("wires countAdminInitiativeIntegrityWarnings through summarizeInitiativeIntegrityWarnings", () => {
+    const api = readWeb("features/administration/admin-diagnostics-api.ts");
+    assert.match(api, /summarizeInitiativeIntegrityWarnings\(listing\.initiatives\)/);
   });
 });

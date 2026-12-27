@@ -460,6 +460,59 @@ export function deriveOutboxStatus(
   };
 }
 
+/**
+ * HU-ADMIN-DIAG-02 — exact immutable ID of the obsolete early-testing bootstrap
+ * initiative still persisted in Production MongoDB (aligned with API
+ * `BOOTSTRAP_INITIATIVE_CLEANUP_ID`). Excluded solely from Platform Health
+ * integrity aggregation; real initiatives and all integrity rules remain intact.
+ */
+export const EXCLUDED_OBSOLETE_BOOTSTRAP_INITIATIVE_IDS: ReadonlySet<string> = new Set([
+  "initiative-bootstrap-001",
+]);
+
+export function isExcludedFromInitiativeIntegrityMonitoring(initiativeId: string): boolean {
+  return EXCLUDED_OBSOLETE_BOOTSTRAP_INITIATIVE_IDS.has(initiativeId);
+}
+
+export interface InitiativeIntegrityDirectoryRow {
+  readonly initiativeId: string;
+  readonly title?: string | null;
+  readonly integrityStatus: "ok" | "warning";
+}
+
+export interface InitiativeIntegrityWarningSample {
+  readonly initiativeId: string;
+  readonly title: string;
+}
+
+export interface InitiativeIntegrityWarningSummary {
+  readonly warningCount: number;
+  readonly samples: readonly InitiativeIntegrityWarningSample[];
+}
+
+/**
+ * Aggregate Initiative integrity warnings for Platform Health monitoring.
+ * Excludes only the exact obsolete bootstrap initiative ID before counting and
+ * sampling; real initiatives and unrelated integrity findings are preserved.
+ */
+export function summarizeInitiativeIntegrityWarnings(
+  rows: readonly InitiativeIntegrityDirectoryRow[],
+  sampleLimit = 8,
+): InitiativeIntegrityWarningSummary {
+  const warned = rows.filter(
+    (row) =>
+      row.integrityStatus === "warning" &&
+      !isExcludedFromInitiativeIntegrityMonitoring(row.initiativeId),
+  );
+  return {
+    warningCount: warned.length,
+    samples: warned.slice(0, sampleLimit).map((row) => ({
+      initiativeId: row.initiativeId,
+      title: row.title?.trim() || row.initiativeId,
+    })),
+  };
+}
+
 export function deriveInitiativeIntegrityStatus(input: {
   warningCount: number | null;
   error: string | null;
