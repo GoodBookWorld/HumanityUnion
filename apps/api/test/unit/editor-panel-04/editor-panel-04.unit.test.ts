@@ -11,6 +11,9 @@ import {
   EDITOR_ACTIVATED_PANEL_CAPABILITY_IDS,
   EDITOR_ACTIVITY_ACTIONS,
   EDITOR_NOTIFICATION_TYPES,
+  classifyWebUiCoveragePath,
+  isParticipantWebUiRequiredPath,
+  isPublicReaderWebUiRequiredPath,
 } from "@hu/types";
 
 import { MemoryEditorNotificationPersistenceAdapter } from "../../../src/modules/editor-notifications/persistence/editor-notification-memory.persistence.js";
@@ -110,5 +113,20 @@ describe("HU-EDITOR-PANEL-04 — capability activation and isolation", () => {
     assert.match(routes, /\/moderation-history/);
     assert.match(routes, /private, no-store/);
     assert.match(adminRoutes, /\/activity/);
+  });
+
+  it("classifies Editor Panel catalog keys as privileged Editor tooling", () => {
+    for (const pathKey of [
+      "editorPanel.title",
+      "editorPanel.nav.moderationHistory",
+      "editorPanel.notifications.title",
+      "editorPanel.history.territoryNotRecorded",
+    ]) {
+      const classification = classifyWebUiCoveragePath(pathKey);
+      assert.equal(classification.unknown, false, pathKey);
+      assert.equal(classification.kind, "privileged", pathKey);
+      assert.equal(isPublicReaderWebUiRequiredPath(pathKey), false, pathKey);
+      assert.equal(isParticipantWebUiRequiredPath(pathKey), false, pathKey);
+    }
   });
 });

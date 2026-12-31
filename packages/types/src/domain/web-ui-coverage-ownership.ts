@@ -48,6 +48,8 @@ export type WebUiCoverageClassification = {
 export const WEB_UI_PRIVILEGED_PREFIXES = [
   "workspace.editorialPage.",
   "workspace.editorPanel",
+  // HU-EDITOR-PANEL-02/03/04 registered Editor-facing catalog keys under editorPanel.*.
+  "editorPanel.",
   "workspace.administration",
   "workspace.adminPanel",
   "workspace.editorialReview",
