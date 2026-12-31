@@ -85,16 +85,17 @@ describe("Public Choice Fix 07B — sidebar allowlist", () => {
     assert.match(branch, /Fix 07B — PUBLIC_CHOICE Overview always uses the public allowlisted sidebar/);
     assert.match(
       branch,
-      /if \(isPublicChoice\) \{\s*return <PublicExperienceSidebar/,
+      /if \(sidebarProps\.readOnly \|\| isPublicChoice\) \{\s*return <PublicExperienceSidebar/,
     );
-    // Channel / Working Sidebar remain only on the STANDARD branch after the PC early return.
-    const afterPcReturn = branch.slice(branch.indexOf("if (isPublicChoice)"));
+    // Working Sidebar remains only on the STANDARD branch after the PC early return.
+    const afterPcReturn = branch.slice(branch.indexOf("if (sidebarProps.readOnly || isPublicChoice)"));
     const pcEarly = afterPcReturn.slice(
       0,
       afterPcReturn.indexOf("Initiative Lifecycle Part A Completion"),
     );
-    assert.doesNotMatch(pcEarly, /InitiativeCollaborationWorkspace/);
+    assert.doesNotMatch(pcEarly, /<InitiativeCollaborationWorkspace/);
     assert.doesNotMatch(pcEarly, /InitiativeLifecycleWorkingSidebar/);
+    assert.doesNotMatch(branch, /<InitiativeCollaborationWorkspace/);
   });
 });
 

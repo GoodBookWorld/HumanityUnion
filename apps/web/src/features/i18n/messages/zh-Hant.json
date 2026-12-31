@@ -1683,7 +1683,9 @@
         "viewAll": "檢視所有修訂",
         "empty": "尚未發佈任何修訂。",
         "originalSuffix": " · 原始",
-        "routeNote": "修訂會在中央「修訂」階段開啟：<id>{initiativeId}</id>。"
+        "routeNote": "請在「修訂」階段查看修訂。",
+        "currentLabel": "目前",
+        "originalLabel": "原始"
       },
       "allies": {
         "title": "活躍盟友",

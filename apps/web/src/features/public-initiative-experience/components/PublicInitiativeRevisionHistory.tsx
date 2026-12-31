@@ -14,14 +14,54 @@ interface PublicInitiativeRevisionHistoryProps {
   readOnly?: boolean;
 }
 
+interface RevisionHistoryEntryBodyProps {
+  revision: PublicInitiativeWithVersionHistory["revisions"][number];
+  isOriginal: boolean;
+}
+
+function RevisionHistoryEntryBody({ revision, isOriginal }: RevisionHistoryEntryBodyProps) {
+  const t = useTranslations("initiativeExperience");
+  const locale = useLocale();
+
+  return (
+    <>
+      <span className="pie-revisions__version">{t("common.versionN", { version: revision.version })}</span>
+      {revision.isCurrent || isOriginal ? (
+        <span className="pie-revisions__status">
+          {revision.isCurrent ? (
+            <span className="pie-revisions__badge pie-revisions__badge--current">
+              {t("sidebar.revisions.currentLabel")}
+            </span>
+          ) : null}
+          {isOriginal ? (
+            <span className="pie-revisions__badge pie-revisions__badge--original">
+              {t("sidebar.revisions.originalLabel")}
+            </span>
+          ) : null}
+        </span>
+      ) : null}
+      <span className="pie-revisions__date">
+        {formatInitiativeExperienceDate(locale, revision.publishedAt, {
+          month: "short",
+        })}
+      </span>
+      <span className="pie-revisions__summary">
+        <InitiativeRevisionSummaryText
+          revisionId={revision.revisionId}
+          canonicalSummary={revision.revisionSummary}
+        />
+      </span>
+    </>
+  );
+}
+
 export function PublicInitiativeRevisionHistory({
-  initiativeId,
+  initiativeId: _initiativeId,
   history,
   onRevisionSelect,
   readOnly = false,
 }: PublicInitiativeRevisionHistoryProps) {
   const t = useTranslations("initiativeExperience");
-  const locale = useLocale();
   const originalVersion = history.revisions.at(-1)?.version;
 
   return (
@@ -47,24 +87,10 @@ export function PublicInitiativeRevisionHistory({
             <li key={revision.revisionId}>
               {readOnly ? (
                 <div className="pie-revisions__item">
-                  <span className="pie-revisions__version">
-                    {t("common.versionN", { version: revision.version })}
-                    {revision.isCurrent ? t("common.currentSuffix") : ""}
-                    {revision.version === originalVersion
-                      ? t("sidebar.revisions.originalSuffix")
-                      : ""}
-                  </span>
-                  <span className="pie-revisions__date">
-                    {formatInitiativeExperienceDate(locale, revision.publishedAt, {
-                      month: "short",
-                    })}
-                  </span>
-                  <span className="pie-revisions__summary">
-                    <InitiativeRevisionSummaryText
-                      revisionId={revision.revisionId}
-                      canonicalSummary={revision.revisionSummary}
-                    />
-                  </span>
+                  <RevisionHistoryEntryBody
+                    revision={revision}
+                    isOriginal={revision.version === originalVersion}
+                  />
                 </div>
               ) : (
                 <button
@@ -72,24 +98,10 @@ export function PublicInitiativeRevisionHistory({
                   className="pie-revisions__item"
                   onClick={() => onRevisionSelect(revision.version)}
                 >
-                  <span className="pie-revisions__version">
-                    {t("common.versionN", { version: revision.version })}
-                    {revision.isCurrent ? t("common.currentSuffix") : ""}
-                    {revision.version === originalVersion
-                      ? t("sidebar.revisions.originalSuffix")
-                      : ""}
-                  </span>
-                  <span className="pie-revisions__date">
-                    {formatInitiativeExperienceDate(locale, revision.publishedAt, {
-                      month: "short",
-                    })}
-                  </span>
-                  <span className="pie-revisions__summary">
-                    <InitiativeRevisionSummaryText
-                      revisionId={revision.revisionId}
-                      canonicalSummary={revision.revisionSummary}
-                    />
-                  </span>
+                  <RevisionHistoryEntryBody
+                    revision={revision}
+                    isOriginal={revision.version === originalVersion}
+                  />
                 </button>
               )}
             </li>
@@ -98,12 +110,7 @@ export function PublicInitiativeRevisionHistory({
       )}
 
       {readOnly ? null : (
-        <p className="pie-revisions__route-note">
-          {t.rich("sidebar.revisions.routeNote", {
-            initiativeId,
-            id: (chunks) => <span className="pie-revisions__initiative-id">{chunks}</span>,
-          })}
-        </p>
+        <p className="pie-revisions__route-note">{t("sidebar.revisions.routeNote")}</p>
       )}
     </section>
   );

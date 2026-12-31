@@ -4098,9 +4098,11 @@
       "revisions": {
         "empty": "Es wurden noch keine Revisionen veröffentlicht.",
         "originalSuffix": " · Original",
-        "routeNote": "Revisionen werden in der zentralen Revisionsstufe für <id>{initiativeId}</id> geöffnet.",
+        "routeNote": "Revisionen in der Revisionsstufe ansehen.",
         "title": "Revisionsverlauf",
-        "viewAll": "Alle Revisionen anzeigen"
+        "viewAll": "Alle Revisionen anzeigen",
+        "currentLabel": "Aktuell",
+        "originalLabel": "Original"
       },
       "support": {
         "bookmarks": "Lesezeichen",

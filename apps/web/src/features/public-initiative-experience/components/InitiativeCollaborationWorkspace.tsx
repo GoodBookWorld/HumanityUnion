@@ -27,11 +27,9 @@ interface InitiativeCollaborationWorkspaceProps {
 /**
  * Communication UX Pack 03.6 Part 1 — an Initiative's collaboration
  * surface has two siblings, Collaboration Channel and Collaboration
- * Sessions (the same Author/Active-Ally-only working area introduced by
- * Communication UX Pack 03.5's `PublicExperienceSidebarOrChannel` sidebar
- * swap). This keeps that one sidebar-slot decision point unchanged and
- * simply gives it a second tab, rather than adding a second swap point or
- * a new page/route.
+ * Sessions. HU-INITIATIVE-SIDEBAR-01 keeps this workspace on Messages
+ * and other legitimate Channel/Sessions surfaces; it is no longer mounted
+ * in the Standard Initiative detail sidebar.
  */
 export function InitiativeCollaborationWorkspace({
   initiativeId,

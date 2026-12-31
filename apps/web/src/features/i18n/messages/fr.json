@@ -4098,9 +4098,11 @@
       "revisions": {
         "empty": "Aucune révision n'a été publiée.",
         "originalSuffix": " · Original",
-        "routeNote": "Les révisions s'ouvrent dans l'étape centrale de Révision pour <id>{initiativeId}</id>.",
+        "routeNote": "Consultez les révisions à l’étape Révision.",
         "title": "Historique des révisions",
-        "viewAll": "Voir toutes les révisions"
+        "viewAll": "Voir toutes les révisions",
+        "currentLabel": "Actuel",
+        "originalLabel": "Original"
       },
       "support": {
         "bookmarks": "Signets",

@@ -1683,7 +1683,9 @@
         "viewAll": "عرض كل المراجعات",
         "empty": "لم تُنشَر أي مراجعات.",
         "originalSuffix": " · الأصل",
-        "routeNote": "تُفتح المراجعات في مرحلة المراجعة المركزية لـ <id>{initiativeId}</id>."
+        "routeNote": "اعرض المراجعات في مرحلة المراجعة.",
+        "currentLabel": "الحالي",
+        "originalLabel": "الأصل"
       },
       "allies": {
         "title": "الحلفاء النشطون",

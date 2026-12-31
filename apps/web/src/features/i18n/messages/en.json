@@ -1683,7 +1683,9 @@
         "viewAll": "View all revisions",
         "empty": "No revisions have been published.",
         "originalSuffix": " · Original",
-        "routeNote": "Revisions open in the central Revision stage for <id>{initiativeId}</id>."
+        "routeNote": "View revisions in the Revision stage.",
+        "currentLabel": "Current",
+        "originalLabel": "Original"
       },
       "allies": {
         "title": "Active Allies",

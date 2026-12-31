@@ -4098,9 +4098,11 @@
       "revisions": {
         "empty": "No se han publicado revisiones.",
         "originalSuffix": " · Original",
-        "routeNote": "Las revisiones se abren en la etapa central de Revisión para <id>{initiativeId}</id>.",
+        "routeNote": "Consulte las revisiones en la etapa de Revisión.",
         "title": "Historial de Revisiones",
-        "viewAll": "Ver todas las revisiones"
+        "viewAll": "Ver todas las revisiones",
+        "currentLabel": "Actual",
+        "originalLabel": "Original"
       },
       "support": {
         "bookmarks": "Marcadores",

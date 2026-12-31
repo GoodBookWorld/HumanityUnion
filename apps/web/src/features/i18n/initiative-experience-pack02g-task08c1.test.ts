@@ -87,11 +87,14 @@ describe("Pack 02G Task 08C.1 — Initiative Experience sidebar i18n", () => {
       "features/public-initiative-experience/components/PublicInitiativeRevisionHistory.tsx",
     );
     assert.match(revisions, /common\.versionN/);
-    assert.match(revisions, /common\.currentSuffix/);
-    assert.match(revisions, /sidebar\.revisions\.originalSuffix/);
+    assert.match(revisions, /sidebar\.revisions\.currentLabel/);
+    assert.match(revisions, /sidebar\.revisions\.originalLabel/);
     assert.match(revisions, /formatInitiativeExperienceDate/);
+    assert.doesNotMatch(revisions, /common\.currentSuffix/);
+    assert.doesNotMatch(revisions, /sidebar\.revisions\.originalSuffix/);
     assert.doesNotMatch(revisions, /Version \$\{/);
     assert.doesNotMatch(revisions, /toLocaleDateString\(undefined/);
+    assert.doesNotMatch(revisions, /t\.rich\("sidebar\.revisions\.routeNote"/);
 
     const en = formatInitiativeExperienceDate("en", "2024-06-15T12:00:00.000Z", {
       month: "short",
@@ -156,6 +159,8 @@ describe("Pack 02G Task 08C.1 — Initiative Experience sidebar i18n", () => {
       "features/initiative-active-allies/components/initiative-active-allies-widget.css",
     );
     assert.match(pieCss, /\.pie-revisions__header[\s\S]*flex-wrap:\s*wrap/);
+    assert.match(pieCss, /\.pie-revisions__status[\s\S]*flex-wrap:\s*wrap/);
+    assert.match(pieCss, /\.pie-revisions__item[\s\S]*text-align:\s*start/);
     assert.match(pieCss, /\.pie-support__signal[\s\S]*white-space:\s*normal/);
     assert.match(alliesCss, /\.iaa-widget__count[\s\S]*white-space:\s*normal/);
   });

@@ -4098,9 +4098,11 @@
       "revisions": {
         "empty": "Nenhuma revisão foi publicada.",
         "originalSuffix": " · Original",
-        "routeNote": "As revisões abrem no estágio central de Revisão para <id>{initiativeId}</id>.",
+        "routeNote": "Veja as revisões na etapa de Revisão.",
         "title": "Histórico de Revisão",
-        "viewAll": "Ver todas as revisões"
+        "viewAll": "Ver todas as revisões",
+        "currentLabel": "Atual",
+        "originalLabel": "Original"
       },
       "support": {
         "bookmarks": "Favoritos",

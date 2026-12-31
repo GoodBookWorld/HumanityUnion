@@ -43,7 +43,7 @@ describe("HU-LC-05C.4C.7F.7N.1 — ICC / hero title parity", () => {
     );
 
     assert.match(page, /initiativeDisplayTitle=\{initiativePresentation\.title\}/);
-    assert.match(sidebar, /initiativeDisplayTitle=\{initiativeDisplayTitle\}/);
+    assert.doesNotMatch(sidebar, /<InitiativeCollaborationWorkspace/);
     assert.match(workspace, /initiativeDisplayTitle=\{initiativeDisplayTitle\}/);
     assert.match(channel, /pagePresentationTitle:\s*initiativeDisplayTitle/);
     assert.match(hook, /usesPagePresentation/);
