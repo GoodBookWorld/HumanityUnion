@@ -65,6 +65,10 @@ import {
   freezeRuntimeTranslationReview,
   recordTranslationReviewApproval,
 } from "./translation-review-evidence.js";
+import {
+  isBulkApprovableReviewBatch,
+  isLanguageNeutralReviewBatch,
+} from "./localization-bulk-review.js";
 import { readWebUiDiscoveryBaseline } from "./web-ui-discovery-baseline.js";
 import {
   planSelectedPackagedWebUiUpdates,
@@ -865,6 +869,63 @@ export async function approveAdminTranslationReview(
     ? await deps.recordApproval(receipt, frozen)
     : await deps.recordApproval(receipt);
   return { batchId: batch.id, approvedAt: approval.approvedAt };
+}
+
+/** Approve the exact currently reviewable set. Catalogs stay unchanged. */
+export async function approveAdminBulkTranslationReview(
+  input: { readonly actorUserId: string; readonly body: unknown },
+  deps = translationReviewApprovalDependencies,
+) {
+  const admin = await assertAdminActor(input.actorUserId);
+  if (!input.body || typeof input.body !== "object" ||
+    Object.keys(input.body).some((key) => key !== "reviewToken" && key !== "confirmLanguageNeutral") ||
+    !("reviewToken" in input.body) || typeof input.body.reviewToken !== "string" ||
+    !/^[a-f0-9]{64}$/.test(input.body.reviewToken) ||
+    ("confirmLanguageNeutral" in input.body && typeof input.body.confirmLanguageNeutral !== "boolean")) {
+    throw new AdministrationValidationError("A valid bulk translation review token is required.");
+  }
+  const confirmLanguageNeutral = "confirmLanguageNeutral" in input.body && input.body.confirmLanguageNeutral === true;
+  const plan = await deps.readPlan({ actorUserId: input.actorUserId });
+  const bulk = plan.bulkReview;
+  if (!bulk?.reviewToken || bulk.reviewToken !== input.body.reviewToken) {
+    throw new WebUiMessagePackRevisionConflictError(
+      "The bulk review is no longer applicable or was already approved. Refresh before approving.",
+    );
+  }
+  if (bulk.languageNeutralConfirmationRequired && !confirmLanguageNeutral) {
+    throw new AdministrationValidationError(
+      "Language-neutral translations require explicit confirmation before bulk approval.",
+    );
+  }
+  const batches = (plan.reviewBatches ?? []).filter((batch) =>
+    isBulkApprovableReviewBatch(batch) &&
+    (confirmLanguageNeutral || !isLanguageNeutralReviewBatch(batch)),
+  );
+  if (batches.length === 0) {
+    throw new WebUiMessagePackRevisionConflictError(
+      "The bulk review is no longer applicable or was already approved. Refresh before approving.",
+    );
+  }
+  const approvedAt = new Date().toISOString();
+  const approved: { batchId: string; approvedAt: string }[] = [];
+  for (const batch of batches) {
+    const receipt = {
+      evidenceDigest: batch.evidenceDigest,
+      approvedAt,
+      approvedByParticipantId: admin.participantId,
+    };
+    const frozen = freezeRuntimeTranslationReview(batch);
+    const approval = frozen
+      ? await deps.recordApproval(receipt, frozen)
+      : await deps.recordApproval(receipt);
+    approved.push({ batchId: batch.id, approvedAt: approval.approvedAt });
+  }
+  return {
+    approvedCount: approved.length,
+    approvedAt,
+    translationProviderCalls: 0 as const,
+    batches: approved,
+  };
 }
 
 /** Recompute the allowlisted plan and apply exactly one atomic selected update. */

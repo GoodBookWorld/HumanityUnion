@@ -349,7 +349,7 @@ it("discovers, explicitly approves, and atomically applies runtime reviews throu
   });
   const initial = await overview();
   assert.deepEqual(initial.runtimeDiscovery?.languages, [{
-    locale: "ar", counts: { ready: 0, confirm: 1, replace: 1, packaged: 1, needsPreparation: 0, blocked: 0, historical: 0 },
+    locale: "ar", counts: { ready: 0, confirm: 1, replace: 1, packaged: 1, languageNeutral: 0, needsPreparation: 0, blocked: 0, historical: 0 },
   }]);
   assert.equal(await readRuntimeTranslationReviewApprovals(pack).then((rows) => rows.length), 0);
   const groups = initial.reviewBatches?.filter(({ origin }) => origin === "discovered") ?? [];

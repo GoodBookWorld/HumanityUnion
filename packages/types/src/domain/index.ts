@@ -162,6 +162,8 @@ export type {
   LocalizationPreparedPublicationPlan,
   LocalizationPreparedPublicationResult,
   LocalizationRecommendedOperation,
+  LocalizationBulkReview,
+  LocalizationBulkReviewLanguage,
   LocalizationRuntimeDiscovery,
   LocalizationRuntimeDiscoveryCounts,
   LocalizationRuntimeReviewSnapshot,

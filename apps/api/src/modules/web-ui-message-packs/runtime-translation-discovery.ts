@@ -67,34 +67,41 @@ export function runtimeDiscoveryHistory(baseline: WebUiDiscoveryBaseline): Runti
 }
 
 export function emptyRuntimeDiscoveryCounts(): Record<keyof LocalizationRuntimeDiscoveryCounts, number> {
-  return { ready: 0, confirm: 0, replace: 0, packaged: 0, needsPreparation: 0, blocked: 0, historical: 0 };
+  return { ready: 0, confirm: 0, replace: 0, packaged: 0, languageNeutral: 0, needsPreparation: 0, blocked: 0, historical: 0 };
 }
 
-const GROUP_LIMIT = 40;
-const MAX_GROUPS_PER_OPERATION = 2;
+/** Review and publication stay bounded; discovery now surfaces the complete eligible set. */
+export const WEB_UI_REVIEW_GROUP_LIMIT = 40;
 const noWrites = "Reviewing records the exact wording; Synchronize all languages applies approved work separately.";
 
 function prepareGroups(
   pack: WebUiMessagePackRecord,
   candidates: readonly TranslationReviewCandidate[],
   generated = false,
+  languageNeutral = false,
 ) {
   const runtimeSnapshot = { packId: pack.packId, revision: pack.revision, updatedAt: pack.updatedAt };
   const titles = { insert: "Packaged translations for missing keys", confirm: "Confirm existing wording", replace: "Review changed wording" };
   const batches = (["insert", "confirm", "replace"] as const).flatMap((operation) => {
     const entries = candidates.filter((row) => row.operation === operation);
-    return Array.from({ length: Math.min(MAX_GROUPS_PER_OPERATION, Math.ceil(entries.length / GROUP_LIMIT)) }, (_, i) => {
-      const selected = entries.slice(i * GROUP_LIMIT, (i + 1) * GROUP_LIMIT);
+    return Array.from({ length: Math.ceil(entries.length / WEB_UI_REVIEW_GROUP_LIMIT) }, (_, i) => {
+      const selected = entries.slice(i * WEB_UI_REVIEW_GROUP_LIMIT, (i + 1) * WEB_UI_REVIEW_GROUP_LIMIT);
       return {
         id: `runtime-${translationReviewDigest([pack.locale, runtimeSnapshot, selected])}`,
-        title: `${generated ? "Gemini preparation — review wording" : titles[operation]} — ${pack.locale}`,
+        title: `${generated ? "Gemini preparation — review wording" : languageNeutral ? "Language-neutral packaged values" : titles[operation]} — ${pack.locale}`,
         reviewNote: noWrites,
         runtimeSnapshot,
         entries: selected,
       };
     });
   });
-  return parseTranslationReviewEvidence({ schemaVersion: 1, batches });
+  // Parse one bounded group at a time so a large localization update is not
+  // rejected by the static-manifest batch and total-entry caps.
+  return batches.map((batch) => {
+    const [parsed] = parseTranslationReviewEvidence({ schemaVersion: 1, batches: [batch] });
+    if (!parsed) throw new Error("Runtime translation review group could not be prepared.");
+    return parsed;
+  });
 }
 
 export function discoverRuntimeTranslationReviews(
@@ -111,6 +118,7 @@ export function discoverRuntimeTranslationReviews(
   const { catalogs, published, packaged, locale, activation } = input;
   const counts = emptyRuntimeDiscoveryCounts();
   const candidates: TranslationReviewCandidate[] = [];
+  const languageNeutral: TranslationReviewCandidate[] = [];
   const generated: TranslationReviewCandidate[] = [];
   const missing: WebUiMissingPreparation[] = [];
   const preparedByPath = new Map(outputs
@@ -150,7 +158,7 @@ export function discoverRuntimeTranslationReviews(
     ));
     if (owner?.entry.state === "approved") continue; // ready is supplied by the existing executor.
     if (owner?.entry.state === "review") {
-      counts[owner.entry.operation === "insert" ? "packaged" : owner.entry.operation]++;
+      counts[owner.entry.languageNeutral ? "languageNeutral" : owner.entry.operation === "insert" ? "packaged" : owner.entry.operation]++;
       continue;
     }
     if (owner?.entry.state === "blocked") {
@@ -178,10 +186,15 @@ export function discoverRuntimeTranslationReviews(
 
     if (live === null) {
       const pack = published!;
-      const candidate = (target: unknown) => prepareTranslationReviewCandidate({
-        locale, path, source, previousSource, published: pack.messages, target,
+      const candidate = (target: unknown, allowLanguageNeutral = false) => prepareTranslationReviewCandidate({
+        locale, path, source, previousSource, published: pack.messages, target, allowLanguageNeutral,
       }).candidate;
-      const packagedCandidate = candidate(packageTarget);
+      const packagedCandidate = candidate(packageTarget, true);
+      if (packagedCandidate?.languageNeutral) {
+        counts.languageNeutral++;
+        languageNeutral.push({ ...packagedCandidate, packagedFingerprint });
+        continue;
+      }
       if (packagedCandidate) {
         counts.packaged++;
         candidates.push({ ...packagedCandidate, packagedFingerprint });
@@ -230,19 +243,30 @@ export function discoverRuntimeTranslationReviews(
       else if (!hasStamp) counts.historical++;
       continue;
     }
-    const result = prepareTranslationReviewCandidate({ locale, path, source, previousSource, published: published!.messages, target });
+    const result = prepareTranslationReviewCandidate({
+      locale, path, source, previousSource, published: published!.messages, target, allowLanguageNeutral: true,
+    });
     if (!result.candidate) {
       counts.blocked++;
       continue;
     }
     const entry = { ...result.candidate, packagedFingerprint };
+    if (entry.languageNeutral) {
+      counts.languageNeutral++;
+      languageNeutral.push(entry);
+      continue;
+    }
     counts[entry.operation === "insert" ? "packaged" : entry.operation]++;
     candidates.push(entry);
   }
   return {
     counts,
     missing,
-    batches: usablePack ? [...prepareGroups(published, candidates), ...prepareGroups(published, generated, true)] : [],
+    batches: usablePack ? [
+      ...prepareGroups(published, candidates),
+      ...prepareGroups(published, languageNeutral, false, true),
+      ...prepareGroups(published, generated, true),
+    ] : [],
   };
 }
 

@@ -166,6 +166,8 @@ export type LocalizationRun = {
   readonly phase: "publishing" | "refreshing" | "finished";
   readonly refreshed: boolean;
   readonly needsFollowUp: boolean;
+  readonly completedKeys: number;
+  readonly remainingApproved: number;
 };
 
 function failure(
@@ -228,7 +230,15 @@ function matchesPlannedPublication(
   );
 }
 
-/** One request per eligible locale. Only the server can authorize and commit a plan. */
+function remainingApproved(plan: LocalizationSynchronizationPlan, languageId?: string) {
+  return plan.languages.reduce((total, language) => {
+    if (languageId && language.languageId !== languageId) return total;
+    const prepared = language.catalog.preparedPublication;
+    return total + (prepared?.eligibleCount ?? 0) + (prepared?.remainingApprovedCount ?? 0);
+  }, 0);
+}
+
+/** Continue through bounded approved batches. Only the server can authorize and commit a plan. */
 export async function runPreparedLocalization(input: {
   readonly plan: LocalizationSynchronizationPlan;
   readonly languageId?: string;
@@ -240,68 +250,117 @@ export async function runPreparedLocalization(input: {
   readonly onProgress: (run: LocalizationRun) => void;
   readonly shouldContinue: () => boolean;
 }): Promise<LocalizationRun> {
-  const selected = summarizeLocalization(input.plan).rows.filter(
-    ({ language }) => !input.languageId || input.languageId === language.languageId,
+  const selectedIds = new Set(
+    input.plan.languages
+      .filter((language) => !input.languageId || input.languageId === language.languageId)
+      .map((language) => language.languageId),
   );
-  const rows: LocaleRunRow[] = selected.map(({ language, decision }) => ({
-    languageId: language.languageId,
-    locale: language.locale,
-    englishName: language.englishName,
-    ...(decision.state === "eligible" ? { state: "queued" } : decision),
-  }));
+  const rows: LocaleRunRow[] = summarizeLocalization(input.plan).rows
+    .filter(({ language }) => selectedIds.has(language.languageId))
+    .map(({ language, decision }) => ({
+      languageId: language.languageId,
+      locale: language.locale,
+      englishName: language.englishName,
+      ...(decision.state === "eligible" ? { state: "queued" } : decision),
+    }));
+  let completedKeys = 0;
+  let remaining = remainingApproved(input.plan, input.languageId);
   const emit = (
     phase: LocalizationRun["phase"],
     refreshed = false,
     needsFollowUp = true,
   ): LocalizationRun => {
-    const snapshot = { rows: [...rows], phase, refreshed, needsFollowUp };
+    const snapshot = {
+      rows: [...rows],
+      phase,
+      refreshed,
+      needsFollowUp,
+      completedKeys,
+      remainingApproved: remaining,
+    };
     if (input.shouldContinue()) input.onProgress(snapshot);
     return snapshot;
   };
 
-  emit("publishing");
+  let currentPlan = input.plan;
   let authorizationLost = false;
-  for (const [index, { language, decision }] of selected.entries()) {
-    if (decision.state !== "eligible") continue;
-    if (authorizationLost || !input.shouldContinue()) {
-      rows[index] = {
-        ...rows[index]!,
-        state: "not_attempted",
-        reasons: [
-          authorizationLost
-            ? "Administrator authorization is required to continue."
-            : "The run was interrupted.",
-        ],
-      };
-      continue;
-    }
-    rows[index] = { ...rows[index]!, state: "publishing" };
+  let interrupted = false;
+  const maxCycles = 256;
+  for (let cycle = 0; cycle < maxCycles; cycle += 1) {
+    const selected = summarizeLocalization(currentPlan).rows.filter(({ language }) =>
+      selectedIds.has(language.languageId),
+    );
     emit("publishing");
-    try {
-      const publication = await input.publish(language.languageId, decision.token);
-      if (!matchesPlannedPublication(language, decision.count, publication)) {
-        throw new Error("Unconfirmed publication result");
+    let publishedThisCycle = 0;
+    for (const { language, decision } of selected) {
+      const index = rows.findIndex((row) => row.languageId === language.languageId);
+      if (index < 0) continue;
+      if (decision.state !== "eligible") {
+        if (cycle === 0 && rows[index]?.state !== "published") {
+          rows[index] = { ...rows[index]!, ...decision };
+        }
+        continue;
       }
-      rows[index] = { ...rows[index]!, state: "published", publication };
-    } catch (error) {
-      rows[index] = { ...rows[index]!, ...failure(error) };
-      authorizationLost =
-        error instanceof ApiRequestError && (error.status === 401 || error.status === 403);
+      if (authorizationLost || !input.shouldContinue()) {
+        interrupted = true;
+        rows[index] = {
+          ...rows[index]!,
+          state: "not_attempted",
+          reasons: [
+            authorizationLost
+              ? "Administrator authorization is required to continue."
+              : "The run was interrupted.",
+          ],
+        };
+        continue;
+      }
+      rows[index] = { ...rows[index]!, state: "publishing" };
+      emit("publishing");
+      try {
+        const publication = await input.publish(language.languageId, decision.token);
+        if (!matchesPlannedPublication(language, decision.count, publication)) {
+          throw new Error("Unconfirmed publication result");
+        }
+        completedKeys += publication.publishedKeyCount;
+        publishedThisCycle += publication.publishedKeyCount;
+        remaining = Math.max(0, remaining - publication.publishedKeyCount);
+        rows[index] = { ...rows[index]!, state: "published", publication };
+      } catch (error) {
+        rows[index] = { ...rows[index]!, ...failure(error) };
+        authorizationLost =
+          error instanceof ApiRequestError && (error.status === 401 || error.status === 403);
+      }
+      emit("publishing");
     }
-    emit("publishing");
-  }
-  if (!input.shouldContinue()) return emit("finished");
-
-  // Use fresh observations for retry. Never mutate the old plan based on guesses
-  // about timeouts, lost responses, concurrent publications, or newly blocked work.
-  emit("refreshing");
-  try {
-    const refreshedPlan = await input.refresh();
-    const unresolved = rows.some(
+    if (!input.shouldContinue()) return emit("finished");
+    emit("refreshing");
+    try {
+      currentPlan = await input.refresh();
+    } catch {
+      return emit("finished");
+    }
+    remaining = remainingApproved(currentPlan, input.languageId);
+    const stillEligible = summarizeLocalization(currentPlan).rows.some(
+      ({ language, decision }) => selectedIds.has(language.languageId) && decision.state === "eligible",
+    );
+    const blockedThisCycle = rows.some(
       ({ state }) => state === "failed" || state === "conflict" || state === "not_attempted",
     );
-    return emit("finished", true, unresolved || summarizeLocalization(refreshedPlan).needsFollowUp);
-  } catch {
-    return emit("finished");
+    // Newly discovered unreviewed work is follow-up, never auto-approved.
+    if (!stillEligible || publishedThisCycle === 0 || blockedThisCycle || interrupted || authorizationLost) {
+      const unresolved = rows.some(
+        ({ state }) => state === "failed" || state === "conflict" || state === "not_attempted",
+      );
+      return emit("finished", true, unresolved || summarizeLocalization(currentPlan).needsFollowUp);
+    }
+    for (const [index, row] of rows.entries()) {
+      const next = summarizeLocalization(currentPlan).rows.find(
+        ({ language }) => language.languageId === row.languageId,
+      );
+      if (next?.decision.state === "eligible") {
+        rows[index] = { ...row, state: "queued" };
+      }
+    }
   }
+  return emit("finished", true, true);
 }

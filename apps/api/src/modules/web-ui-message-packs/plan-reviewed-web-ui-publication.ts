@@ -23,6 +23,9 @@ export type VerifiedTranslationOperation = {
   readonly operationKey?: string;
 };
 
+/** Preserve the existing 40-key review bound as the publication write bound. */
+export const WEB_UI_PUBLICATION_BATCH_LIMIT = 40;
+
 export function countTranslationOperations(
   operations: readonly VerifiedTranslationOperation[],
 ): LocalizationTranslationOperationCounts {
@@ -113,10 +116,12 @@ function planUnboundPublication(
     // insert-only transaction. Its state is reported under review batches.
     return { plan: legacy.plan, operations: legacyOperations };
   }
-  const operations = [
+  const approvedOperations = [
     ...legacyOperations.filter(({ path }) => !reviewedPaths.has(path)),
     ...approved,
-  ];
+  ].sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0);
+  const operations = approvedOperations.slice(0, WEB_UI_PUBLICATION_BATCH_LIMIT);
+  const remainingApprovedCount = approvedOperations.length - operations.length;
   const review = observations.filter(
     ({ entry }) => entry.state === "review" || entry.state === "blocked",
   );
@@ -172,6 +177,7 @@ function planUnboundPublication(
       planToken,
       translationProviderCalls: 0,
       operationCounts: countTranslationOperations(operations),
+      remainingApprovedCount,
     },
   };
 }

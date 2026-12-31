@@ -312,6 +312,58 @@ it("lets an in-flight write finish but dispatches no more requests if the page c
   assert.equal(result.needsFollowUp, true);
 });
 
+it("continues through remaining approved batches after a fresh revision check", async () => {
+  const withBatch = (
+    keys: number,
+    revision: number,
+    token: string,
+    remainingApprovedCount: number,
+  ): LocalizationLanguagePlan => {
+    const row = language("uk", "eligible", keys);
+    return {
+      ...row,
+      catalog: {
+        ...row.catalog,
+        publishedRevision: revision,
+        preparedPublication: {
+          ...row.catalog.preparedPublication!,
+          planToken: token,
+          remainingApprovedCount,
+        },
+      },
+    };
+  };
+  const first = withBatch(40, 4, "opaque-uk-token", 50);
+  const second = withBatch(40, 5, "opaque-uk-token-2", 10);
+  const third = withBatch(10, 6, "opaque-uk-token-3", 0);
+  const calls: string[] = [];
+  const refreshes = [
+    plan(second),
+    plan(third),
+    plan(language("uk", "published")),
+  ];
+  const outcome = await runPreparedLocalization({
+    plan: plan(first),
+    publish: async (_id, token) => {
+      calls.push(token);
+      const keys = token === "opaque-uk-token-3" ? 10 : 40;
+      const previousRevision = token === "opaque-uk-token" ? 4 : token === "opaque-uk-token-2" ? 5 : 6;
+      return {
+        ...publication("uk", keys),
+        previousRevision,
+        publishedRevision: previousRevision + 1,
+      };
+    },
+    refresh: async () => refreshes.shift() ?? plan(language("uk", "published")),
+    onProgress: noProgress,
+    shouldContinue,
+  });
+  assert.deepEqual(calls, ["opaque-uk-token", "opaque-uk-token-2", "opaque-uk-token-3"]);
+  assert.equal(outcome.completedKeys, 90);
+  assert.equal(outcome.remainingApproved, 0);
+  assert.equal(outcome.rows[0]?.state, "published");
+});
+
 it("keeps the existing individual publication path scoped to its explicit locale", async () => {
   const initial = plan(language("de"), language("fr"));
   const result = await runPreparedLocalization({

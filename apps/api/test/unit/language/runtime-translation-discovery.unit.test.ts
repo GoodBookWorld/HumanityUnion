@@ -97,7 +97,7 @@ test("first-seen catalogs do not certify historical values; safely classify miss
   const pkg = { legacy: "Texto anterior", prepared: "Abre {page}", broken: "Revisar el historial", invalid: "Elegir" };
   const current = input(english, pkg, { legacy: "Texto anterior", broken: " " });
   const result = discoverRuntimeTranslationReviews(current, history(snapshot("anchor", english, pkg)), []);
-  assert.deepEqual(result.counts, { ready: 0, confirm: 0, replace: 0, packaged: 1, needsPreparation: 2, blocked: 1, historical: 1 });
+  assert.deepEqual(result.counts, { ready: 0, confirm: 0, replace: 0, packaged: 1, languageNeutral: 0, needsPreparation: 2, blocked: 1, historical: 1 });
   assert.equal(result.batches[0]?.entries[0]?.path, "navigation.prepared");
   assert.equal(result.batches[0]?.entries[0]?.expectedTarget, null);
   assert.equal(result.batches[0]?.entries[0]?.operation, "insert");
@@ -112,7 +112,7 @@ test("retained release history detects skipped changes and preserves manual and 
     confirm: "Texto publicado", replace: "Texto viejo", manual: "Mi corrección", unknown: "Texto sin evidencia",
   }, { confirm: "Old meaning", replace: "Same meaning", manual: "Same meaning" });
   const result = discoverRuntimeTranslationReviews(current, history(snapshot("head", english, pkg), [v2, v1]), []);
-  assert.deepEqual(result.counts, { ready: 0, confirm: 1, replace: 1, packaged: 1, needsPreparation: 0, blocked: 2, historical: 0 });
+  assert.deepEqual(result.counts, { ready: 0, confirm: 1, replace: 1, packaged: 1, languageNeutral: 0, needsPreparation: 0, blocked: 2, historical: 0 });
   const found = Object.fromEntries(result.batches.flatMap(({ entries }) => entries.map((entry) => [entry.path, entry])));
   assert.equal(found["navigation.replace"]?.expectedTarget, "Texto viejo");
   assert.equal(found["navigation.confirm"]?.previousSource, "Old meaning");
@@ -169,12 +169,15 @@ test("discovery is repeatable and unsigned; approvals freeze exact groups with n
   const changedEnglish = {
     ...current, catalogs: input({ ...english, a: "A changed page" }, pkg, {}).catalogs,
   };
-  const edited = { ...current, published: { ...current.published, revision: 2, messages: messages({ a: "Corrección manual" }) } };
-  for (const changed of [changedPackage, changedEnglish, edited]) {
+  for (const changed of [changedPackage, changedEnglish]) {
     const observed = observeLocaleTranslationReview(approvedContext, changed);
     assert.ok(observed.every(({ entry }) => entry.state === "blocked"));
     assert.equal(planReviewedWebUiPublication(changed, approvedContext, observed)?.plan.planToken, null);
   }
+  const edited = { ...current, published: { ...current.published, revision: 2, messages: messages({ a: "Corrección manual" }) } };
+  const editedObserved = observeLocaleTranslationReview(approvedContext, edited);
+  assert.ok(editedObserved.every(({ entry }) => entry.state === "blocked"));
+  assert.equal(planReviewedWebUiPublication(edited, approvedContext, editedObserved)?.plan.planToken, null);
   const executed = {
     ...current,
     published: {

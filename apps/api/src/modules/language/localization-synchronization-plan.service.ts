@@ -19,6 +19,7 @@ import {
   readCatalogInputs,
   readPackagedCatalog,
 } from "../web-ui-message-packs/observe-web-ui-synchronization.js";
+import { summarizeLocalizationBulkReview } from "../web-ui-message-packs/localization-bulk-review.js";
 import { planReviewedWebUiPublication } from "../web-ui-message-packs/plan-reviewed-web-ui-publication.js";
 import {
   observeLocaleTranslationReview,
@@ -739,6 +740,18 @@ export async function inspectLocalizationSynchronization(
         catalogIdentity: runtimeBaseline.catalogIdentity,
         languages: discoveryLanguages,
       },
+    } : {}),
+    ...(reviewBatches.length > 0 || discoveryLanguages.length > 0 ? {
+      bulkReview: summarizeLocalizationBulkReview({
+        batches: reviewBatches,
+        ...(runtimeBaseline ? {
+          discovery: {
+            baseline: runtimeBaseline.status,
+            catalogIdentity: runtimeBaseline.catalogIdentity,
+            languages: discoveryLanguages,
+          },
+        } : {}),
+      }),
     } : {}),
     ...(geminiPreparation ? { geminiPreparation } : {}),
   } };

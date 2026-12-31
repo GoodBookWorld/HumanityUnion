@@ -58,6 +58,7 @@ export function prepareTranslationReviewCandidate({
   previousSource,
   published,
   target,
+  allowLanguageNeutral = false,
 }: {
   locale: string;
   path: string;
@@ -65,6 +66,8 @@ export function prepareTranslationReviewCandidate({
   previousSource?: string;
   published: unknown;
   target: unknown;
+  /** Runtime Localization Center discovery may propose identical packaged wording for explicit review. */
+  allowLanguageNeutral?: boolean;
 }): { candidate: TranslationReviewCandidate | null; reason: string | null } {
   const reject = (reason: string) => ({ candidate: null, reason });
   if (!isSafeTranslationCatalogPath(path)) return reject("unsafe path");
@@ -79,11 +82,14 @@ export function prepareTranslationReviewCandidate({
     return reject("blank current/previous English or missing/blank packaged target");
   }
   const normalizedTarget = target.trim().normalize();
-  if (
+  const copiesEnglish =
     normalizedTarget === source.trim().normalize() ||
-    normalizedTarget === previousSource?.trim().normalize()
-  ) {
+    normalizedTarget === previousSource?.trim().normalize();
+  if (copiesEnglish && !allowLanguageNeutral) {
     return reject("packaged target copies current or previous English");
+  }
+  if (allowLanguageNeutral && copiesEnglish && normalizedTarget !== source.trim().normalize()) {
+    return reject("language-neutral wording must match the current English source");
   }
 
   const live = inspectTranslationCatalogPath(published, path);
@@ -118,6 +124,7 @@ export function prepareTranslationReviewCandidate({
       ...(previousSource !== source && previousSource !== undefined ? { previousSource } : {}),
       expectedTarget,
       target,
+      ...(copiesEnglish ? { languageNeutral: true as const } : {}),
     },
     reason: null,
   };

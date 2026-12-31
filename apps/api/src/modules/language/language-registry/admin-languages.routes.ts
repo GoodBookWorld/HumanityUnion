@@ -63,6 +63,7 @@ import {
   WebUiMessagePackValidationError,
 } from "../../web-ui-message-packs/web-ui-message-pack.errors.js";
 import {
+  approveAdminBulkTranslationReview,
   approveAdminTranslationReview,
   getAdminWebUiGeminiPricing,
   prepareAdminWebUiTranslationsWithGemini,
@@ -218,6 +219,28 @@ adminLanguagesRouter.post(
         res.status(503).json(createFailureResponse(
           "Gemini preparation could not be confirmed. Check synchronization status before taking further action.",
         ));
+      } else {
+        handleError(res, error);
+      }
+    }
+  },
+);
+
+adminLanguagesRouter.post(
+  "/localization-synchronization-plan/translation-review/bulk-approve",
+  requireJwtAuthenticationMiddleware,
+  async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    try {
+      const result = await approveAdminBulkTranslationReview({
+        actorUserId: req.auth!.id,
+        body: req.body,
+      });
+      res.json(createSuccessResponse(result, "Bulk translation review approved. Nothing was published."));
+    } catch (error) {
+      const status = resolveErrorStatus(error);
+      if (status >= 500) {
+        res.status(status).json(createFailureResponse("Bulk translation review approval could not be confirmed."));
       } else {
         handleError(res, error);
       }

@@ -23,6 +23,7 @@ export interface TranslationReviewCandidate {
   readonly expectedTarget: string | null;
   readonly target: string;
   readonly packagedFingerprint?: string | null;
+  readonly languageNeutral?: true;
 }
 
 export interface TranslationReviewEvidenceBatch {
@@ -116,7 +117,7 @@ function parseCandidate(value: unknown, at: string): TranslationReviewCandidate 
     value,
     at,
     ["locale", "path", "operation", "source", "expectedTarget", "target"],
-    ["previousSource", "packagedFingerprint"],
+    ["previousSource", "packagedFingerprint", "languageNeutral"],
   );
   const locale = text(row.locale, `${at}.locale`, 63);
   if (!/^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/.test(locale) || locale !== locale.trim()) {
@@ -154,6 +155,13 @@ function parseCandidate(value: unknown, at: string): TranslationReviewCandidate 
       (typeof packagedFingerprint !== "string" || !/^[a-f0-9]{64}$/.test(packagedFingerprint))) {
     invalid(`${at}.packagedFingerprint`, "expected a fingerprint or null");
   }
+  if (Object.hasOwn(row, "languageNeutral") && row.languageNeutral !== true) {
+    invalid(`${at}.languageNeutral`, "expected true when present");
+  }
+  const languageNeutral = row.languageNeutral === true;
+  if (languageNeutral && target.trim().normalize() !== source.trim().normalize()) {
+    invalid(at, "language-neutral wording must match the current English source");
+  }
   if (
     (operation === "insert" && expectedTarget !== null) ||
     (operation === "confirm" && expectedTarget !== target) ||
@@ -171,6 +179,7 @@ function parseCandidate(value: unknown, at: string): TranslationReviewCandidate 
     target,
     ...(packagedFingerprint === null || typeof packagedFingerprint === "string"
       ? { packagedFingerprint } : {}),
+    ...(languageNeutral ? { languageNeutral: true as const } : {}),
   });
 }
 
@@ -200,7 +209,7 @@ function digestBatch(
         title,
         reviewNote ?? null,
         entries.map(
-          ({ locale, path, operation, source, previousSource, expectedTarget, target, packagedFingerprint }) => [
+          ({ locale, path, operation, source, previousSource, expectedTarget, target, packagedFingerprint, languageNeutral }) => [
             locale,
             path,
             operation,
@@ -209,6 +218,7 @@ function digestBatch(
             expectedTarget,
             target,
             ...(runtimeSnapshot ? [packagedFingerprint] : []),
+            ...(runtimeSnapshot && languageNeutral ? [true] : []),
           ],
         ),
         ...(runtimeSnapshot ? [["runtime-v1", runtimeSnapshot.packId, runtimeSnapshot.revision, runtimeSnapshot.updatedAt]] : []),
@@ -313,9 +323,10 @@ const memoryApprovals = new Map<string, ApprovalDocument>();
 export function freezeRuntimeTranslationReview(batch: LocalizationTranslationReviewBatch) {
   if (!batch.runtimeSnapshot) return undefined;
   const { id, title, reviewNote, runtimeSnapshot } = batch;
-  const entries = batch.entries.map(({ locale, path, source, target, expectedTarget, operation, previousSource, packagedFingerprint }) => ({
+  const entries = batch.entries.map(({ locale, path, source, target, expectedTarget, operation, previousSource, packagedFingerprint, languageNeutral }) => ({
     locale, path, source, target, expectedTarget, operation, packagedFingerprint,
     ...(previousSource === undefined ? {} : { previousSource }),
+    ...(languageNeutral ? { languageNeutral: true as const } : {}),
   }));
   const [verified] = parseTranslationReviewEvidence({
     schemaVersion: 1,
@@ -380,18 +391,21 @@ export async function readRuntimeTranslationReviewApprovals(
   pack: Pick<WebUiMessagePackRecord, "packId" | "revision">,
 ): Promise<readonly { batch: TranslationReviewEvidenceBatch; approval: TranslationReviewApproval }[]> {
   const { packId, revision } = pack;
-  const revisions = [revision, revision - 1];
-  const limit = 128;
+  // Sequential publication of one approved set advances the pack revision once
+  // per bounded batch. Keep receipts readable across that continuation window.
+  const oldestRevision = Math.max(1, revision - 256);
+  const limit = 512;
   const documents = useMemoryApprovals()
     ? [...memoryApprovals.values()].filter((row) => {
         const snapshot = row.runtimeBatch?.runtimeSnapshot;
-        return snapshot?.packId === packId && revisions.includes(snapshot.revision);
+        return snapshot?.packId === packId &&
+          snapshot.revision >= oldestRevision && snapshot.revision <= revision;
       })
     : await (async () => {
         await connectMongoClient();
         return approvalCollection().find({
           "runtimeBatch.runtimeSnapshot.packId": packId,
-          "runtimeBatch.runtimeSnapshot.revision": { $in: revisions },
+          "runtimeBatch.runtimeSnapshot.revision": { $gte: oldestRevision, $lte: revision },
         }, { readConcern: { level: "majority" } }).limit(limit + 1).toArray();
       })();
   if (documents.length > limit) throw new Error("Too many active runtime translation review receipts.");

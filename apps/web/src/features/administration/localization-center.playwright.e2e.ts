@@ -890,7 +890,7 @@ test("displays discovery read-only and requires separate approval and synchroniz
     catalogIdentity: "runtime-catalog-identity",
     languages: [{
       locale: "ar",
-      counts: { ready, confirm, replace: 0, packaged: 0, needsPreparation: 0, blocked: 0, historical: 1 },
+      counts: { ready, confirm, replace: 0, packaged: 0, languageNeutral: 0, needsPreparation: 0, blocked: 0, historical: 1 },
     }],
   });
   const refresh = holdResponse();

@@ -268,6 +268,22 @@ export async function approveAdminLocalizationReviewBatch(
   );
 }
 
+export async function approveAdminLocalizationBulkReview(
+  reviewToken: string,
+  confirmLanguageNeutral: boolean,
+  signal?: AbortSignal,
+): Promise<void> {
+  await apiRequest<unknown>(
+    `${LOCALIZATION_SYNCHRONIZATION_PLAN_PATH}/translation-review/bulk-approve`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reviewToken, confirmLanguageNeutral }),
+      signal,
+    },
+  );
+}
+
 export function publishAdminPreparedLocalization(
   languageId: string,
   planToken: string,

@@ -86,6 +86,8 @@ export interface LocalizationPreparedPublicationPlan {
   readonly planToken: string | null;
   readonly translationProviderCalls: 0;
   readonly operationCounts?: LocalizationTranslationOperationCounts;
+  /** Approved keys still unpublished after this bounded batch. Absent on older servers. */
+  readonly remainingApprovedCount?: number;
 }
 
 export interface LocalizationPreparedPublicationResult {
@@ -116,6 +118,8 @@ export interface LocalizationTranslationReviewEntry {
   readonly reason: string | null;
   /** Present only for runtime-discovered entries. Binds the exact packaged input. */
   readonly packagedFingerprint?: string | null;
+  /** Packaged wording identical to English; requires explicit language-neutral confirmation. */
+  readonly languageNeutral?: true;
 }
 
 export interface LocalizationRuntimeReviewSnapshot {
@@ -142,9 +146,31 @@ export interface LocalizationRuntimeDiscoveryCounts {
   readonly confirm: number;
   readonly replace: number;
   readonly packaged: number;
+  readonly languageNeutral: number;
   readonly needsPreparation: number;
   readonly blocked: number;
   readonly historical: number;
+}
+
+export interface LocalizationBulkReviewLanguage {
+  readonly locale: string;
+  readonly eligibleInsert: number;
+  readonly eligibleReplace: number;
+  readonly eligibleConfirm: number;
+  readonly languageNeutral: number;
+  readonly needsPreparation: number;
+  readonly blocked: number;
+  readonly validationFailures: number;
+  readonly conflicts: number;
+}
+
+export interface LocalizationBulkReview {
+  /** Opaque snapshot of the exact currently reviewable set. Null when nothing is eligible. */
+  readonly reviewToken: string | null;
+  readonly languageNeutralConfirmationRequired: boolean;
+  readonly languages: readonly LocalizationBulkReviewLanguage[];
+  readonly totals: LocalizationBulkReviewLanguage;
+  readonly translationProviderCalls: 0;
 }
 
 export interface LocalizationRuntimeDiscovery {
@@ -298,5 +324,6 @@ export interface LocalizationSynchronizationPlan {
   readonly reviewBatches?: readonly LocalizationTranslationReviewBatch[];
   readonly reviewUnavailable?: string;
   readonly runtimeDiscovery?: LocalizationRuntimeDiscovery;
+  readonly bulkReview?: LocalizationBulkReview;
   readonly geminiPreparation?: LocalizationGeminiPreparation;
 }

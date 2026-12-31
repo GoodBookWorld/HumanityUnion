@@ -18,6 +18,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import {
+  approveAdminLocalizationBulkReview,
   approveAdminLocalizationReviewBatch,
   checkAdminLanguageActivationReconciliation,
   fetchAdminLanguageContentLocalizationStatus,
@@ -43,6 +44,7 @@ import {
 import { exactRecoveryIdentity } from "./components/LocalizationContentRecovery";
 import { LocalizationGeminiPreparationPanel } from "./components/LocalizationGeminiPreparationPanel";
 import { LocalizationGroupedRecovery } from "./components/LocalizationGroupedRecovery";
+import { LocalizationBulkReview } from "./components/LocalizationBulkReview";
 import { LocalizationTranslationReview } from "./components/LocalizationTranslationReview";
 import {
   contentCheckIsStale,
@@ -254,6 +256,7 @@ describe("Localization Center local rendering", () => {
                 confirm: 2,
                 replace: 3,
                 packaged: 4,
+                languageNeutral: 0,
                 needsPreparation: 5,
                 blocked: 6,
                 historical: 7,
@@ -266,6 +269,7 @@ describe("Localization Center local rendering", () => {
                 confirm: 0,
                 replace: 0,
                 packaged: 0,
+                languageNeutral: 0,
                 needsPreparation: 0,
                 blocked: 0,
                 historical: 0,
@@ -278,7 +282,7 @@ describe("Localization Center local rendering", () => {
     assert.match(html, /The discovery baseline is ready/);
     assert.match(
       html,
-      /3 ready to synchronize · 2 to review for confirmation · 3 to review for replacement · 4 packaged candidates · 5 need preparation · 6 blocked · 7 historical \(unchanged\)/,
+      /3 ready to synchronize · 2 to review for confirmation · 3 to review for replacement · 4 packaged candidates · 0 language-neutral candidates · 5 need preparation · 6 blocked · 7 historical \(unchanged\)/,
     );
     assert.match(html, /<details><summary>Discovery counts by language<\/summary>/);
     assert.match(html, /Arabic:<\/strong> 1 ready to synchronize/);
@@ -540,7 +544,7 @@ describe("Localization Center local rendering", () => {
         onApprove: () => assert.fail("Rendering must not send an approval."),
       }),
     );
-    assert.match(html, /only to the listed public and participant UI strings/);
+    assert.match(html, /public, participant, and Editor UI strings/);
     assert.match(html, /Approval does not publish anything/);
     assert.doesNotMatch(html, /<details[^>]*\bopen(?:=|\s|>)/);
     assert.match(html, /<dd dir="auto" lang="en">Messages<\/dd>/);
@@ -589,6 +593,8 @@ describe("Localization Center local rendering", () => {
           phase: "finished",
           refreshed: true,
           needsFollowUp: true,
+          completedKeys: 4,
+          remainingApproved: 0,
           rows: [
             {
               languageId: "lang-ar",
@@ -784,6 +790,72 @@ it("posts only the token to the selected language and returns the publication re
     return Response.json({ success: true, data: result });
   });
   assert.deepEqual(await publishAdminPreparedLocalization("language/ar", "opaque-token"), result);
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
+it("renders one bulk approval for the reviewed eligible set and keeps detailed groups collapsed", () => {
+  const html = renderToStaticMarkup(
+    createElement(LocalizationBulkReview, {
+      plan: {
+        reviewToken: "a".repeat(64),
+        languageNeutralConfirmationRequired: true,
+        languages: [
+          {
+            locale: "uk",
+            eligibleInsert: 256,
+            eligibleReplace: 0,
+            eligibleConfirm: 0,
+            languageNeutral: 1,
+            needsPreparation: 2,
+            blocked: 0,
+            validationFailures: 0,
+            conflicts: 0,
+          },
+        ],
+        totals: {
+          locale: "all",
+          eligibleInsert: 256,
+          eligibleReplace: 0,
+          eligibleConfirm: 0,
+          languageNeutral: 1,
+          needsPreparation: 2,
+          blocked: 0,
+          validationFailures: 0,
+          conflicts: 0,
+        },
+        translationProviderCalls: 0,
+      },
+      batches: [],
+      busy: false,
+      onApprove: () => assert.fail("Rendering must not approve."),
+      onApproveGroup: () => assert.fail("Rendering must not approve a group."),
+    }),
+  );
+  assert.match(html, /Unified UI translation review/);
+  assert.match(html, /256 missing packaged translations/);
+  assert.match(html, /1 language-neutral candidate/);
+  assert.match(html, /Structural validation is not linguistic verification/);
+  assert.match(html, /Approve reviewed eligible translations/);
+  assert.match(html, /I confirm the listed language-neutral values/);
+  assert.match(html, /Inspect translations by language and review category/);
+  assert.doesNotMatch(html, /<details[^>]*\bopen(?:=|\s|>)/);
+  assert.match(html, /<button[^>]*disabled=""[^>]*>Approve reviewed eligible translations/);
+});
+
+it("posts the bulk review token and language-neutral confirmation without publishing", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async (input: string, init?: RequestInit) => {
+    assert.equal(
+      new URL(input).pathname,
+      "/api/v1/admin/languages/localization-synchronization-plan/translation-review/bulk-approve",
+    );
+    assert.equal(init?.method, "POST");
+    assert.deepEqual(JSON.parse(String(init?.body)), {
+      reviewToken: "opaque-bulk",
+      confirmLanguageNeutral: true,
+    });
+    return new Response(null, { status: 204 });
+  });
+  await approveAdminLocalizationBulkReview("opaque-bulk", true);
   assert.equal(fetch.mock.callCount(), 1);
 });
 

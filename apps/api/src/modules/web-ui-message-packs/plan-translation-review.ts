@@ -104,7 +104,7 @@ export function observeLocaleTranslationReview(
   const consumed = new Set(published?.appliedTranslationReviewKeys);
 
   const rows = candidates.map(({ batch, candidate }): ObservedTranslationReview => {
-    const { path, source, target, expectedTarget, operation, packagedFingerprint } = candidate;
+    const { path, source, target, expectedTarget, operation, packagedFingerprint, languageNeutral } = candidate;
     const liveSource = sources.get(path);
     const sourceFingerprint = assistantLocalizationSourceFingerprint(path, source);
     const targetFingerprint = fingerprintWebUiEnglishLeaf(target);
@@ -121,9 +121,12 @@ export function observeLocaleTranslationReview(
     const observedPackageFingerprint = packagedLeaf?.kind === "present" && typeof packagedLeaf.value === "string"
       ? fingerprintWebUiEnglishLeaf(packagedLeaf.value)
       : packagedLeaf?.kind === "missing" ? null : undefined;
+    const identicalToEnglish = source.trim().normalize() === target.trim().normalize();
     const validation =
       hasCompatibleReviewStructure(source, target) &&
-      !(operation === "confirm" && source === target) &&
+      (languageNeutral
+        ? identicalToEnglish
+        : !(operation === "confirm" && source === target) && !identicalToEnglish) &&
       selectedTranslationProtectionError(path, expectedTarget, target, source) == null
         ? "passed"
         : "failed";
@@ -152,10 +155,11 @@ export function observeLocaleTranslationReview(
         "This review was already applied. Preserve the later catalog state and prepare a new review.";
     } else if (snapshot && (
       published.packId !== snapshot.packId ||
-      published.revision !== snapshot.revision ||
-      published.updatedAt !== snapshot.updatedAt ||
       packaged === undefined ||
-      observedPackageFingerprint !== packagedFingerprint
+      observedPackageFingerprint !== packagedFingerprint ||
+      (context.approvals.has(batch.evidenceDigest)
+        ? published.revision < snapshot.revision
+        : published.revision !== snapshot.revision || published.updatedAt !== snapshot.updatedAt)
     )) {
       reason = "The catalog or packaged wording changed. Check for a new review.";
     } else if (

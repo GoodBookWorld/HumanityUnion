@@ -76,7 +76,13 @@ function ReviewEntry({ entry }: { readonly entry: LocalizationTranslationReviewE
             {entry.expectedTarget}
           </dd>
         )}
-        <dt>{entry.operation === "confirm" ? "Translation to confirm" : "Proposed translation"}</dt>
+        <dt>
+          {entry.languageNeutral
+            ? "Language-neutral value identical to English"
+            : entry.operation === "confirm"
+              ? "Translation to confirm"
+              : "Proposed translation"}
+        </dt>
         <dd dir="auto" lang={entry.locale}>
           {entry.target}
         </dd>
@@ -142,11 +148,13 @@ export function LocalizationTranslationReview({
   unavailable,
   busy,
   onApprove,
+  compact = false,
 }: {
   readonly batches?: readonly LocalizationTranslationReviewBatch[];
   readonly unavailable?: string;
   readonly busy: boolean;
   readonly onApprove: (id: string, token: string) => void;
+  readonly compact?: boolean;
 }) {
   const openBatches = batches.filter((batch) => batch.state !== "completed");
   const completedBatches = batches.filter((batch) => batch.state === "completed");
@@ -198,12 +206,13 @@ export function LocalizationTranslationReview({
   };
   return (
     <>
-      <h3 className="hu-caption" id="localization-approvals">UI translation review</h3>
+      {compact ? null : <h3 className="hu-caption" id="localization-approvals">UI translation review</h3>}
       {unavailable ? <p className="hu-caption">{unavailable}</p> : null}
       {openBatches.length > 0 ? (
       <p className="hu-caption">
-        Review applies only to the listed public and participant UI strings. Approval does not
-        publish anything; synchronization is a separate action.
+        Review applies to the listed public, participant, and Editor UI strings. Approval does not
+        publish anything; synchronization is a separate action. Structural validation is not
+        linguistic verification.
       </p>
       ) : null}
       <div className="localization-center__languages">
