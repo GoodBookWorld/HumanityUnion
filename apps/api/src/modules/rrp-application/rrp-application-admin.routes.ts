@@ -18,6 +18,7 @@ import {
   listRrpApplicationsForAdminActor,
   reviewRrpApplicationForAdminActor,
 } from "./rrp-application.service.js";
+import { getAdminRrpOverview } from "./rrp-overview.service.js";
 import {
   confirmRrpAppointmentForAdminActor,
   revokeRrpAppointmentForAdminActor,
@@ -87,6 +88,21 @@ adminRrpApplicationRouter.get("/", async (req, res) => {
         offset: payload.offset,
       }),
     );
+  } catch (error) {
+    handleError(res, error);
+  }
+});
+
+adminRrpApplicationRouter.get("/overview", async (req, res) => {
+  const actorUserId = resolveAuthUserId(req);
+  if (!actorUserId) {
+    res.status(401).json(createFailureResponse("Authentication required."));
+    return;
+  }
+
+  try {
+    const payload = await getAdminRrpOverview({ actorUserId });
+    res.json(createSuccessResponse(payload, "RRP overview loaded."));
   } catch (error) {
     handleError(res, error);
   }

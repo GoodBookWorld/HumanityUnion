@@ -205,6 +205,147 @@ export async function aggregateTrafficReferrers(start: Date, end: Date, limit = 
     .toArray();
 }
 
+export async function aggregateTrafficSummaryForCountry(
+  start: Date,
+  end: Date,
+  countryCode: string,
+) {
+  const [row] = await eventsCollection()
+    .aggregate<{ views: number; visitors: number; sessions: number }>([
+      {
+        $match: {
+          occurredAt: { $gte: start, $lt: end },
+          countryCode,
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          views: { $sum: 1 },
+          visitors: { $addToSet: "$visitorId" },
+          sessions: { $addToSet: "$sessionId" },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          views: 1,
+          visitors: { $size: "$visitors" },
+          sessions: { $size: "$sessions" },
+        },
+      },
+    ])
+    .toArray();
+
+  return row ?? { views: 0, visitors: 0, sessions: 0 };
+}
+
+export async function aggregateTrafficDailyTrendForCountry(
+  start: Date,
+  end: Date,
+  countryCode: string,
+) {
+  return eventsCollection()
+    .aggregate<{ day: string; views: number; visitors: number; sessions: number }>([
+      {
+        $match: {
+          occurredAt: { $gte: start, $lt: end },
+          countryCode,
+        },
+      },
+      {
+        $group: {
+          _id: {
+            $dateToString: { format: "%Y-%m-%d", date: "$occurredAt", timezone: "UTC" },
+          },
+          views: { $sum: 1 },
+          visitors: { $addToSet: "$visitorId" },
+          sessions: { $addToSet: "$sessionId" },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          day: "$_id",
+          views: 1,
+          visitors: { $size: "$visitors" },
+          sessions: { $size: "$sessions" },
+        },
+      },
+      { $sort: { day: 1 } },
+    ])
+    .toArray();
+}
+
+export async function aggregateTrafficPathViews(
+  start: Date,
+  end: Date,
+  limit: number,
+) {
+  return eventsCollection()
+    .aggregate<{ path: string; views: number; visitors: number }>([
+      { $match: { occurredAt: { $gte: start, $lt: end } } },
+      {
+        $group: {
+          _id: "$pathname",
+          views: { $sum: 1 },
+          visitors: { $addToSet: "$visitorId" },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          path: "$_id",
+          views: 1,
+          visitors: { $size: "$visitors" },
+        },
+      },
+      { $sort: { views: -1, path: 1 } },
+      { $limit: limit },
+    ])
+    .toArray();
+}
+
+export async function aggregateTrafficPathDailyTrend(
+  start: Date,
+  end: Date,
+  pathnames: readonly string[],
+) {
+  if (pathnames.length === 0) {
+    return [];
+  }
+  return eventsCollection()
+    .aggregate<{ day: string; views: number; visitors: number; sessions: number }>([
+      {
+        $match: {
+          occurredAt: { $gte: start, $lt: end },
+          pathname: { $in: [...pathnames] },
+        },
+      },
+      {
+        $group: {
+          _id: {
+            $dateToString: { format: "%Y-%m-%d", date: "$occurredAt", timezone: "UTC" },
+          },
+          views: { $sum: 1 },
+          visitors: { $addToSet: "$visitorId" },
+          sessions: { $addToSet: "$sessionId" },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          day: "$_id",
+          views: 1,
+          visitors: { $size: "$visitors" },
+          sessions: { $size: "$sessions" },
+        },
+      },
+      { $sort: { day: 1 } },
+    ])
+    .toArray();
+}
+
 export async function aggregateTrafficGeography(start: Date, end: Date, limit = 50) {
   return eventsCollection()
     .aggregate<{ countryCode: string | null; views: number; visitors: number }>([

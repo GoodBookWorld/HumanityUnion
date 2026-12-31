@@ -23,7 +23,8 @@ describe("HU-EDITOR-PANEL-02 — Editor Panel navigation", () => {
     assert.match(section, /hasTool\("initiatives"\)/);
     assert.match(section, /fetchEditorDirectory/);
     assert.match(section, /limit: PAGE_SIZE/);
-    assert.doesNotMatch(section, /nav.analytics|Geographic Development|Moderation History/);
+    assert.match(section, /hasTool\("analytics"\)/);
+    assert.doesNotMatch(section, /Moderation History/);
     assert.doesNotMatch(section, /\/admin\/traffic|Admin Panel/);
   });
 

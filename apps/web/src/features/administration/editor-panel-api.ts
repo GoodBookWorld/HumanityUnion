@@ -23,7 +23,10 @@ export type EditorPanelToolId =
   | "media-resources"
   | "country-people"
   | "beta-access"
-  | "directory";
+  | "directory"
+  | "analytics"
+  | "geo-development"
+  | "regional-development";
 
 export interface EditorPanelStatistic {
   readonly toolId: EditorPanelToolId;

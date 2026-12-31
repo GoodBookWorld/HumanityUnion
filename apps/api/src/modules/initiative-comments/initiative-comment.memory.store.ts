@@ -138,3 +138,25 @@ export function countApprovedInitiativeComments(initiativeId: string): number {
     (comment) => comment.initiativeId === initiativeId && comment.status === "approved",
   ).length;
 }
+
+export function countApprovedCommentsForInitiativeIds(
+  initiativeIds: readonly string[],
+  window?: { startInclusive: string | null; endExclusive: string },
+): number {
+  const ids = new Set(initiativeIds);
+  if (ids.size === 0) {
+    return 0;
+  }
+  return Array.from(comments.values()).filter((comment) => {
+    if (comment.status !== "approved" || !ids.has(comment.initiativeId)) {
+      return false;
+    }
+    if (!window) {
+      return true;
+    }
+    if (window.startInclusive && comment.createdAt < window.startInclusive) {
+      return false;
+    }
+    return comment.createdAt < window.endExclusive;
+  }).length;
+}

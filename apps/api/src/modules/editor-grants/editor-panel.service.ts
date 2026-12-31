@@ -50,7 +50,10 @@ export type EditorPanelToolId =
   | "media-resources"
   | "country-people"
   | "beta-access"
-  | "directory";
+  | "directory"
+  | "analytics"
+  | "geo-development"
+  | "regional-development";
 
 export interface EditorPanelStatistic {
   readonly toolId: EditorPanelToolId;
@@ -204,12 +207,49 @@ function toolsForGrant(input: {
       moderationSupported: false,
     });
   }
-  // HU-EDITOR-PANEL-02 — later-task capabilities stay assignable but are not panel tools yet.
   if (caps.has("DIRECTORY_READ") && input.scope.level === "COUNTRY" && input.scope.countryCode) {
     tools.push({
       toolId: "directory",
       capability: "DIRECTORY_READ",
       label: EDITOR_CAPABILITY_LABELS.DIRECTORY_READ,
+      mutationSupported: false,
+      moderationSupported: false,
+    });
+  }
+  if (
+    input.scope.level === "COUNTRY" &&
+    input.scope.countryCode &&
+    (caps.has("ANALYTICS_TRAFFIC_READ") ||
+      caps.has("ANALYTICS_PAGES_READ") ||
+      caps.has("CIVIC_ACTIVITY_READ"))
+  ) {
+    const analyticsCapability = caps.has("ANALYTICS_TRAFFIC_READ")
+      ? "ANALYTICS_TRAFFIC_READ"
+      : caps.has("ANALYTICS_PAGES_READ")
+        ? "ANALYTICS_PAGES_READ"
+        : "CIVIC_ACTIVITY_READ";
+    tools.push({
+      toolId: "analytics",
+      capability: analyticsCapability,
+      label: EDITOR_CAPABILITY_LABELS.ANALYTICS_TRAFFIC_READ,
+      mutationSupported: false,
+      moderationSupported: false,
+    });
+  }
+  if (caps.has("GEO_DEVELOPMENT_READ") && input.scope.level === "COUNTRY" && input.scope.countryCode) {
+    tools.push({
+      toolId: "geo-development",
+      capability: "GEO_DEVELOPMENT_READ",
+      label: EDITOR_CAPABILITY_LABELS.GEO_DEVELOPMENT_READ,
+      mutationSupported: false,
+      moderationSupported: false,
+    });
+  }
+  if (caps.has("RRP_OVERVIEW_READ") && input.scope.level === "COUNTRY" && input.scope.countryCode) {
+    tools.push({
+      toolId: "regional-development",
+      capability: "RRP_OVERVIEW_READ",
+      label: EDITOR_CAPABILITY_LABELS.RRP_OVERVIEW_READ,
       mutationSupported: false,
       moderationSupported: false,
     });

@@ -369,6 +369,72 @@ export async function listRrpApplicationsForAdmin(
   return { total, items: documents.map(strip) };
 }
 
+export interface RrpApplicationOverviewRow {
+  applicationId: string;
+  representCountryCode: string;
+  status: RrpApplicationStatus;
+  createdAt: string;
+  submittedAt: string | null;
+}
+
+/** Privacy-safe overview rows — no applicant identity or contact fields. */
+export async function listRrpApplicationOverviewRows(input?: {
+  countryCode?: string;
+  excludeHidden?: boolean;
+}): Promise<RrpApplicationOverviewRow[]> {
+  await ensureReady();
+
+  const toRow = (record: RrpApplicationRecord): RrpApplicationOverviewRow => ({
+    applicationId: record.applicationId,
+    representCountryCode: record.representCountryCode,
+    status: record.status,
+    createdAt: record.createdAt,
+    submittedAt: record.submittedAt ?? null,
+  });
+
+  if (forceMemoryForTests) {
+    return [...memoryStore.values()]
+      .filter((record) => {
+        if (input?.countryCode && record.representCountryCode !== input.countryCode) {
+          return false;
+        }
+        if (input?.excludeHidden && isRrpApplicationHiddenFromParticipants(record.applicationId)) {
+          return false;
+        }
+        return true;
+      })
+      .map(toRow);
+  }
+
+  const query: Record<string, unknown> = {};
+  if (input?.countryCode) {
+    query.representCountryCode = input.countryCode;
+  }
+  if (input?.excludeHidden) {
+    const hidden = process.env.RRP_PARTICIPANT_HIDDEN_APPLICATION_IDS ?? "";
+    const hiddenIds = hidden.split(",").map((id) => id.trim()).filter(Boolean);
+    if (hiddenIds.length > 0) {
+      query.applicationId = { $nin: hiddenIds };
+    }
+  }
+
+  const documents = await getMongoCollection<RrpApplicationDocument>(
+    MONGO_COLLECTIONS.rrpApplications,
+  )
+    .find(query, {
+      projection: {
+        applicationId: 1,
+        representCountryCode: 1,
+        status: 1,
+        createdAt: 1,
+        submittedAt: 1,
+      },
+    })
+    .toArray();
+
+  return documents.map((document) => toRow(strip(document)));
+}
+
 /**
  * Optimistic concurrency replace — matches applicationId + expectedRevision.
  * Returns null on revision mismatch.

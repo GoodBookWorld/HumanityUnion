@@ -227,6 +227,37 @@ export function countSupportSignalsForInitiatives(
   return totals;
 }
 
+export function countSupportSignalsForInitiativeIds(
+  initiativeIds: readonly string[],
+  window?: { startInclusive: string | null; endExclusive: string },
+): number {
+  const ids = new Set(initiativeIds);
+  if (ids.size === 0) {
+    return 0;
+  }
+  const inWindow = (createdAt: string) => {
+    if (!window) {
+      return true;
+    }
+    if (window.startInclusive && createdAt < window.startInclusive) {
+      return false;
+    }
+    return createdAt < window.endExclusive;
+  };
+  let count = 0;
+  for (const record of registeredSignals.values()) {
+    if (ids.has(record.initiativeId) && inWindow(record.createdAt)) {
+      count += 1;
+    }
+  }
+  for (const record of visitorSignals.values()) {
+    if (ids.has(record.initiativeId) && inWindow(record.createdAt)) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
 export function emptySupportTotals(
   initiativeIds: readonly string[],
 ): Map<string, InitiativeSupportSignalTotals> {

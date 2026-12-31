@@ -67,6 +67,9 @@ import {
   type EditorPublicChoiceRow,
 } from "../editor-panel-api";
 import { EditorInitiativeEditPanel } from "./EditorInitiativeEditPanel";
+import { EditorAnalyticsSection } from "./EditorAnalyticsSection";
+import { EditorGeoDevelopmentSection } from "./EditorGeoDevelopmentSection";
+import { EditorRegionalDevelopmentSection } from "./EditorRegionalDevelopmentSection";
 
 import "./editor-panel.css";
 
@@ -81,7 +84,10 @@ type EditorPanelSectionId =
   | "public-choice"
   | "country-people"
   | "media-resources"
-  | "beta-access";
+  | "beta-access"
+  | "analytics"
+  | "geo-development"
+  | "regional-development";
 
 const PAGE_SIZE = 25;
 
@@ -123,6 +129,9 @@ function resolveSectionId(value: string | null): EditorPanelSectionId {
     case "country-people":
     case "media-resources":
     case "beta-access":
+    case "analytics":
+    case "geo-development":
+    case "regional-development":
       return value;
     default:
       return "overview";
@@ -281,7 +290,13 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
   );
 
   useEffect(() => {
-    if (!panel || activeSection === "overview") {
+    if (
+      !panel ||
+      activeSection === "overview" ||
+      activeSection === "analytics" ||
+      activeSection === "geo-development" ||
+      activeSection === "regional-development"
+    ) {
       return;
     }
 
@@ -395,6 +410,13 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
   const navItems: Array<{ id: EditorPanelSectionId; label: string; visible: boolean }> = [
     { id: "overview", label: t("nav.overview"), visible: true },
     { id: "directory", label: t("nav.directory"), visible: hasTool("directory") },
+    { id: "analytics", label: t("nav.analytics"), visible: hasTool("analytics") },
+    { id: "geo-development", label: t("nav.geoDevelopment"), visible: hasTool("geo-development") },
+    {
+      id: "regional-development",
+      label: t("nav.regionalDevelopment"),
+      visible: hasTool("regional-development"),
+    },
     { id: "initiatives", label: t("nav.initiatives"), visible: hasTool("initiatives") },
     { id: "public-choice", label: t("nav.publicChoice"), visible: hasTool("public-choice") },
     { id: "country-people", label: t("nav.teamPartners"), visible: hasTool("country-people") },
@@ -514,6 +536,18 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
 
       {activeSection !== "overview" && sectionLoading ? (
         <p className="hu-body">{t("sectionLoading")}</p>
+      ) : null}
+
+      {activeSection === "analytics" && hasTool("analytics") ? (
+        <EditorAnalyticsSection capabilities={panel.editor.capabilities} />
+      ) : null}
+
+      {activeSection === "geo-development" && hasTool("geo-development") ? (
+        <EditorGeoDevelopmentSection />
+      ) : null}
+
+      {activeSection === "regional-development" && hasTool("regional-development") ? (
+        <EditorRegionalDevelopmentSection />
       ) : null}
 
       {activeSection === "directory" && hasTool("directory") && !sectionLoading ? (

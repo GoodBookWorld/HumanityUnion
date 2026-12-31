@@ -408,3 +408,30 @@ export async function aggregateSupportSignalCountsMongo(
 
   return totals;
 }
+
+export async function countSupportSignalsForInitiativeIdsMongo(
+  initiativeIds: readonly string[],
+  window?: { startInclusive: Date | null; endExclusive: Date },
+): Promise<number> {
+  const ids = [...new Set(initiativeIds.filter((id) => id.trim().length > 0))];
+  if (ids.length === 0) {
+    return 0;
+  }
+  await ensureMongoReady();
+  const match: Record<string, unknown> = {
+    initiativeId: { $in: ids },
+    signal: { $in: ["like", "dislike"] },
+  };
+  if (window) {
+    const createdAt: Record<string, unknown> = { $lt: window.endExclusive.toISOString() };
+    if (window.startInclusive) {
+      createdAt.$gte = window.startInclusive.toISOString();
+    }
+    match.createdAt = createdAt;
+  }
+  const [registered, visitors] = await Promise.all([
+    getMongoCollection(MONGO_COLLECTIONS.initiativeSupportRegisteredSignals).countDocuments(match),
+    getMongoCollection(MONGO_COLLECTIONS.initiativeSupportVisitorSignals).countDocuments(match),
+  ]);
+  return registered + visitors;
+}

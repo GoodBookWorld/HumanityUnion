@@ -311,6 +311,49 @@ export async function listDimensionAggregatesBetween(
     .toArray();
 }
 
+export async function listCountryAggregatesBetween(
+  countryCode: string,
+  startDayInclusive: string,
+  endDayInclusive: string,
+): Promise<TrafficDailyAggregateDocument[]> {
+  return aggregatesCollection()
+    .find({
+      dimension: "country",
+      dimensionKey: countryCode,
+      day: { $gte: startDayInclusive, $lte: endDayInclusive },
+    })
+    .sort({ day: 1 })
+    .toArray();
+}
+
+export async function sumCountryAggregatesBetween(
+  countryCode: string,
+  startDayInclusive: string,
+  endDayInclusive: string,
+): Promise<{ views: number; visitors: number; sessions: number }> {
+  const [row] = await aggregatesCollection()
+    .aggregate<{ views: number; visitors: number; sessions: number }>([
+      {
+        $match: {
+          dimension: "country",
+          dimensionKey: countryCode,
+          day: { $gte: startDayInclusive, $lte: endDayInclusive },
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          views: { $sum: "$views" },
+          visitors: { $sum: "$visitors" },
+          sessions: { $sum: "$sessions" },
+        },
+      },
+    ])
+    .toArray();
+
+  return row ?? { views: 0, visitors: 0, sessions: 0 };
+}
+
 export async function sumTotalAggregatesBetween(
   startDayInclusive: string,
   endDayInclusive: string,

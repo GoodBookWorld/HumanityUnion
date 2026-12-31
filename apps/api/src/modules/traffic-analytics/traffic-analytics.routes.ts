@@ -8,6 +8,7 @@ import {
   authenticationMiddleware,
   requireAuthenticationMiddleware,
 } from "../auth/auth.middleware.js";
+import { getAdminCivicActivityAnalytics } from "../civic-activity/civic-activity.service.js";
 import { getTrafficAdminReport } from "./traffic-analytics.admin.service.js";
 import { getTrafficInsightsReport } from "./traffic-insights.admin.service.js";
 import { trafficAnalyticsRateLimiter } from "./traffic-analytics-rate-limit.js";
@@ -113,6 +114,33 @@ adminTrafficAnalyticsRouter.get(
       }
 
       logger.error("traffic_analytics.insights_read_failed", {
+        message: error instanceof Error ? error.message : "unknown",
+      });
+      res.status(503).json(failure("Analytics unavailable"));
+    }
+  },
+);
+
+adminTrafficAnalyticsRouter.get(
+  "/civic-activity",
+  authenticationMiddleware,
+  requireAuthenticationMiddleware,
+  async (req, res) => {
+    const period = parseTrafficInsightsPeriod(req.query.period) ?? "30d";
+
+    try {
+      const report = await getAdminCivicActivityAnalytics({
+        actorUserId: req.auth!.id,
+        period,
+      });
+      res.json(createSuccessResponse(report, "Civic activity analytics loaded."));
+    } catch (error) {
+      if (error instanceof AdministrationForbiddenError) {
+        res.status(403).json(failure(error.message));
+        return;
+      }
+
+      logger.error("civic_activity.admin_read_failed", {
         message: error instanceof Error ? error.message : "unknown",
       });
       res.status(503).json(failure("Analytics unavailable"));

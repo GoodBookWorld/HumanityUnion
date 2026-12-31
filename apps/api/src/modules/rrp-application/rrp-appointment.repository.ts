@@ -269,6 +269,44 @@ export async function replaceRrpAppointmentIfRevision(input: {
   return result ? strip(result) : null;
 }
 
+export async function listRrpAppointmentsForOverview(input?: {
+  countryCode?: string;
+}): Promise<Array<Pick<RrpAppointmentRecord, "appointmentId" | "representCountryCode" | "status" | "appointedAt">>> {
+  await ensureReady();
+  if (forceMemoryForTests) {
+    return [...memoryStore.values()]
+      .filter((record) => !input?.countryCode || record.representCountryCode === input.countryCode)
+      .map((record) => ({
+        appointmentId: record.appointmentId,
+        representCountryCode: record.representCountryCode,
+        status: record.status,
+        appointedAt: record.appointedAt,
+      }));
+  }
+  const query: Record<string, unknown> = {};
+  if (input?.countryCode) {
+    query.representCountryCode = input.countryCode;
+  }
+  const documents = await getMongoCollection<RrpAppointmentDocument>(
+    MONGO_COLLECTIONS.rrpAppointments,
+  )
+    .find(query, {
+      projection: {
+        appointmentId: 1,
+        representCountryCode: 1,
+        status: 1,
+        appointedAt: 1,
+      },
+    })
+    .toArray();
+  return documents.map((document) => ({
+    appointmentId: document.appointmentId,
+    representCountryCode: document.representCountryCode,
+    status: document.status,
+    appointedAt: document.appointedAt,
+  }));
+}
+
 export async function listActiveRrpAppointmentsForParticipantIds(
   participantIds: readonly string[],
 ): Promise<RrpAppointmentRecord[]> {

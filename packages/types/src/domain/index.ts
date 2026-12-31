@@ -2317,6 +2317,32 @@ export type {
   EditorDirectoryResponse,
 } from "./editor-directory.js";
 export type {
+  AdminRrpOverviewResponse,
+  CivicActivityAnalyticsResponse,
+  CivicActivityMetricInventory,
+  CivicActivityPeriodEvents,
+  CivicMetricKind,
+  CivicMetricValue,
+  EditorAnalyticsPeriod,
+  EditorCountryPageAnalyticsResponse,
+  EditorCountryTrafficAnalyticsResponse,
+  EditorGeoDevelopmentCommunityRow,
+  EditorGeoDevelopmentRegionRow,
+  EditorGeoDevelopmentResponse,
+  EditorRrpOverviewResponse,
+  EditorRrpPublicRepresentative,
+  EditorTerritorialPageRow,
+  RrpOverviewCountryCount,
+  RrpOverviewStatusCount,
+  RrpOverviewTrendPoint,
+} from "./editor-analytics.js";
+export {
+  EDITOR_ANALYTICS_PERIODS,
+  EDITOR_PAGE_ANALYTICS_RETENTION_DAYS,
+  EDITOR_PAGE_PATH_AGGREGATION_LIMIT,
+  EDITOR_SMALL_GROUP_THRESHOLD,
+} from "./editor-analytics.js";
+export type {
   SeoPageOverride,
   SeoPageOverrideFamily,
   SeoPageOverrideFields,

@@ -223,6 +223,52 @@ export async function listActivePublicMemberProfiles(): Promise<MemberProfile[]>
   return documents.map((document) => stripDocument(document));
 }
 
+export async function listActivePublicMemberProfilesByCountryCandidates(
+  countryCandidates: readonly string[],
+): Promise<MemberProfile[]> {
+  const values = [...new Set(countryCandidates.map((value) => value.trim()).filter(Boolean))];
+  if (values.length === 0) {
+    return [];
+  }
+
+  await ensureMemberProfileMongoReady();
+
+  const collection = getMongoCollection<MemberProfileDocument>(MONGO_COLLECTIONS.memberProfiles);
+  const documents = await collection
+    .find({
+      profileVisibility: "public",
+      status: "active",
+      showLocation: true,
+      country: { $in: values },
+    })
+    .toArray();
+
+  return documents.map((document) => stripDocument(document));
+}
+
+export async function listActivePublicMemberProfilesByParticipationAreaIds(
+  participationAreaIds: readonly string[],
+): Promise<MemberProfile[]> {
+  const ids = [...new Set(participationAreaIds.map((id) => id.trim()).filter(Boolean))];
+  if (ids.length === 0) {
+    return [];
+  }
+
+  await ensureMemberProfileMongoReady();
+
+  const collection = getMongoCollection<MemberProfileDocument>(MONGO_COLLECTIONS.memberProfiles);
+  const documents = await collection
+    .find({
+      profileVisibility: "public",
+      status: "active",
+      showParticipationArea: true,
+      participationAreaId: { $in: ids },
+    })
+    .toArray();
+
+  return documents.map((document) => stripDocument(document));
+}
+
 export async function findMemberProfilesByUserIds(
   userIds: readonly string[],
 ): Promise<Map<string, MemberProfile>> {

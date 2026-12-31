@@ -10,13 +10,21 @@ import type {
 } from "@hu/types";
 
 import { AdministrationScopeMismatchError, AdministrationValidationError } from "../administration/administration.errors.js";
-import { findAuthUsersByIds } from "../auth/auth-user.repository.js";
+import { getCountryByCode, normalizeCountryInput } from "@hu/geography";
+
+import { findAuthUsersByIds, findAuthUsersByMemberIds } from "../auth/auth-user.repository.js";
 import { getCountryStatisticsPayload } from "../country-statistics/country-statistics.service.js";
-import { listActivePublicMemberProfiles } from "../member-profile/member-profile.repository.js";
+import {
+  findMemberProfilesByUserIds,
+  listActivePublicMemberProfiles,
+  listActivePublicMemberProfilesByCountryCandidates,
+  listActivePublicMemberProfilesByParticipationAreaIds,
+} from "../member-profile/member-profile.repository.js";
 import { findMembershipsByUserIds } from "../membership/membership.repository.js";
 import {
   getActiveParticipationAreaForParticipant,
   getParticipationAreaById,
+  listActiveParticipationAreas,
 } from "../participation-area/participation-area.store.js";
 import { assertActiveCountryEditorCapability } from "./editor-grant.authorization.js";
 import {
@@ -50,12 +58,39 @@ function clampOffset(value: number | undefined): number {
   return Math.max(Math.trunc(value ?? 0), 0);
 }
 
-async function loadDirectorySourceRows(): Promise<EditorDirectorySourceRow[]> {
+async function loadDirectorySourceRows(countryCode?: string): Promise<EditorDirectorySourceRow[]> {
   if (directorySourceForTests) {
     return directorySourceForTests();
   }
 
-  const profiles = await listActivePublicMemberProfiles();
+  let profiles;
+  if (countryCode) {
+    const country = normalizeCountryInput(countryCode) ?? countryCode;
+    const countryOption = getCountryByCode(country);
+    const areas = listActiveParticipationAreas().filter(
+      (area) => normalizeCountryInput(area.countrySlug) === country,
+    );
+    const usersByMember = await findAuthUsersByMemberIds(areas.map((area) => area.participantId));
+    const paUserIds = [...usersByMember.values()].map((user) => user.userId);
+    const [locationProfiles, paProfiles, paUserProfiles] = await Promise.all([
+      listActivePublicMemberProfilesByCountryCandidates([
+        country,
+        country.toLowerCase(),
+        countryOption?.name ?? "",
+      ]),
+      listActivePublicMemberProfilesByParticipationAreaIds(
+        areas.map((area) => area.participationAreaId),
+      ),
+      findMemberProfilesByUserIds(paUserIds),
+    ]);
+    const unique = new Map<string, (typeof locationProfiles)[number]>();
+    for (const profile of [...locationProfiles, ...paProfiles, ...paUserProfiles.values()]) {
+      unique.set(profile.userId, profile);
+    }
+    profiles = [...unique.values()];
+  } else {
+    profiles = await listActivePublicMemberProfiles();
+  }
   const userIds = profiles.map((profile) => profile.userId);
   const [users, memberships] = await Promise.all([
     findAuthUsersByIds(userIds),
@@ -113,7 +148,7 @@ export async function listEditorDirectory(input: {
     membership = input.membership;
   }
 
-  const rows = await loadDirectorySourceRows();
+  const rows = await loadDirectorySourceRows(countryCode);
   const visible = rows.flatMap((row) => {
     if (!row.authUserActive || !isEditorDirectoryProfileEligible(row.profile)) {
       return [];

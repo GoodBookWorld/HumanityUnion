@@ -119,6 +119,17 @@
   margin: 0.75rem 0;
 }
 
+.editor-panel__filters button {
+  padding: 0.35rem 0.7rem;
+  border: 1px solid var(--hu-color-border, #d8d8d8);
+  background: transparent;
+}
+
+.editor-panel__filters button[aria-pressed="true"] {
+  font-weight: 600;
+  border-color: var(--hu-color-primary, #0174b0);
+}
+
 .editor-panel__filters label {
   display: grid;
   gap: 0.25rem;

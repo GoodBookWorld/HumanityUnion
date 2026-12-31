@@ -47,6 +47,13 @@ import {
   unblockPublicChoiceCandidateAsEditor,
 } from "./editor-moderation.service.js";
 import { listEditorDirectory } from "./editor-directory.service.js";
+import { parseTrafficInsightsPeriod } from "../traffic-analytics/traffic-insights-period.js";
+import { getEditorCountryTrafficAnalytics } from "../traffic-analytics/editor-country-traffic.service.js";
+import { getEditorCountryPageAnalytics } from "../traffic-analytics/editor-country-pages.service.js";
+import { getEditorCivicActivityAnalytics } from "../civic-activity/civic-activity.service.js";
+import { getEditorGeoDevelopment } from "./editor-geo-development.service.js";
+import { getEditorRrpOverview } from "../rrp-application/rrp-overview.service.js";
+import { parseBoundedLimit, parseBoundedOffset } from "./editor-country-scope.js";
 import {
   getEditorPanel,
   listEditorCountryPeople,
@@ -84,6 +91,12 @@ function resolveErrorStatus(error: unknown): number {
     return 400;
   }
   if (error instanceof MemberProfilePersistenceUnavailableError) {
+    return 503;
+  }
+  if (
+    error instanceof Error &&
+    /Traffic analytics unavailable|Page analytics unavailable/.test(error.message)
+  ) {
     return 503;
   }
   const message = error instanceof Error ? error.message : "";
@@ -592,6 +605,115 @@ editorPanelRouter.post(
         actorUserId: req.auth!.id,
       });
       res.json(createSuccessResponse({ invite }, "Beta invite revoked."));
+    } catch (error) {
+      handleError(res, error);
+    }
+  },
+);
+
+function setPrivateNoStore(res: Response): void {
+  res.setHeader("Cache-Control", "private, no-store");
+}
+
+editorPanelRouter.get(
+  "/analytics/traffic",
+  authenticationMiddleware,
+  requireAuthenticationMiddleware,
+  async (req, res) => {
+    setPrivateNoStore(res);
+    try {
+      const result = await getEditorCountryTrafficAnalytics({
+        actorUserId: req.auth!.id,
+        period: parseTrafficInsightsPeriod(req.query.period) ?? "30d",
+        clientCountryCode:
+          typeof req.query.countryCode === "string" ? req.query.countryCode : undefined,
+      });
+      res.json(createSuccessResponse(result, "Editor traffic analytics loaded."));
+    } catch (error) {
+      handleError(res, error);
+    }
+  },
+);
+
+editorPanelRouter.get(
+  "/analytics/pages",
+  authenticationMiddleware,
+  requireAuthenticationMiddleware,
+  async (req, res) => {
+    setPrivateNoStore(res);
+    try {
+      const result = await getEditorCountryPageAnalytics({
+        actorUserId: req.auth!.id,
+        period: parseTrafficInsightsPeriod(req.query.period) ?? "30d",
+        clientCountryCode:
+          typeof req.query.countryCode === "string" ? req.query.countryCode : undefined,
+      });
+      res.json(createSuccessResponse(result, "Editor page analytics loaded."));
+    } catch (error) {
+      handleError(res, error);
+    }
+  },
+);
+
+editorPanelRouter.get(
+  "/analytics/civic-activity",
+  authenticationMiddleware,
+  requireAuthenticationMiddleware,
+  async (req, res) => {
+    setPrivateNoStore(res);
+    try {
+      const result = await getEditorCivicActivityAnalytics({
+        actorUserId: req.auth!.id,
+        period: parseTrafficInsightsPeriod(req.query.period) ?? "30d",
+        clientCountryCode:
+          typeof req.query.countryCode === "string" ? req.query.countryCode : undefined,
+      });
+      res.json(createSuccessResponse(result, "Editor civic activity analytics loaded."));
+    } catch (error) {
+      handleError(res, error);
+    }
+  },
+);
+
+editorPanelRouter.get(
+  "/geo-development",
+  authenticationMiddleware,
+  requireAuthenticationMiddleware,
+  async (req, res) => {
+    setPrivateNoStore(res);
+    try {
+      const result = await getEditorGeoDevelopment({
+        actorUserId: req.auth!.id,
+        clientCountryCode:
+          typeof req.query.countryCode === "string" ? req.query.countryCode : undefined,
+        search: typeof req.query.search === "string" ? req.query.search : undefined,
+        regionCode: typeof req.query.regionCode === "string" ? req.query.regionCode : undefined,
+        communityCode:
+          typeof req.query.communityCode === "string" ? req.query.communityCode : undefined,
+        sort: typeof req.query.sort === "string" ? req.query.sort : undefined,
+        limit: parseBoundedLimit(req.query.limit),
+        offset: parseBoundedOffset(req.query.offset),
+      });
+      res.json(createSuccessResponse(result, "Editor geographic development loaded."));
+    } catch (error) {
+      handleError(res, error);
+    }
+  },
+);
+
+editorPanelRouter.get(
+  "/rrp-overview",
+  authenticationMiddleware,
+  requireAuthenticationMiddleware,
+  async (req, res) => {
+    setPrivateNoStore(res);
+    try {
+      const result = await getEditorRrpOverview({
+        actorUserId: req.auth!.id,
+        clientCountryCode:
+          typeof req.query.countryCode === "string" ? req.query.countryCode : undefined,
+      });
+      res.json(createSuccessResponse(result, "Editor Regional Development overview loaded."));
     } catch (error) {
       handleError(res, error);
     }

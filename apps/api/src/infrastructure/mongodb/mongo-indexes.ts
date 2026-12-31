@@ -269,7 +269,12 @@ const MODULE_INDEXES: ReadonlyArray<{
   },
   {
     collectionName: MONGO_COLLECTIONS.participationAreas,
-    indexes: [{ key: { participantId: 1 } }, { key: { communitySlug: 1 } }, { key: { status: 1 } }],
+    indexes: [
+      { key: { participantId: 1 } },
+      { key: { communitySlug: 1 } },
+      { key: { status: 1 } },
+      { key: { countrySlug: 1, status: 1 }, name: "participation_area_country_status" },
+    ],
   },
   {
     collectionName: MONGO_COLLECTIONS.participationAreaTransitions,
@@ -621,6 +626,10 @@ const MODULE_INDEXES: ReadonlyArray<{
       { key: { userId: 1 }, unique: true, name: "member_profile_user_id_unique" },
       { key: { publicName: 1 }, unique: true, name: "member_profile_public_name_unique" },
       { key: { country: 1 }, name: "member_profile_country" },
+      {
+        key: { profileVisibility: 1, status: 1, country: 1 },
+        name: "member_profile_public_status_country",
+      },
       { key: { region: 1 }, name: "member_profile_region" },
       { key: { community: 1 }, name: "member_profile_community" },
       { key: { participationAreaId: 1 }, name: "member_profile_participation_area_id" },
@@ -1831,6 +1840,10 @@ const MODULE_INDEXES: ReadonlyArray<{
       { key: { aggregateKey: 1 }, unique: true, name: "traffic_daily_aggregates_key_unique" },
       { key: { day: 1, dimension: 1 }, name: "traffic_daily_aggregates_day_dimension" },
       { key: { dimension: 1, day: 1 }, name: "traffic_daily_aggregates_dimension_day" },
+      {
+        key: { dimension: 1, dimensionKey: 1, day: 1 },
+        name: "traffic_daily_aggregates_dimension_key_day",
+      },
     ],
   },
   {

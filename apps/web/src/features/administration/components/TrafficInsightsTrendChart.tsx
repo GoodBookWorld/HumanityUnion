@@ -3,6 +3,11 @@ import type { TrafficTrendPoint } from "@hu/types";
 interface TrafficInsightsTrendChartProps {
   points: readonly TrafficTrendPoint[];
   emptyMessage: string;
+  seriesLabels?: {
+    views: string;
+    visitors: string;
+    sessions: string;
+  };
 }
 
 const SERIES = [
@@ -28,7 +33,15 @@ function niceMax(value: number): number {
 /**
  * Lightweight accessible multi-series line chart (no chart library dependency).
  */
-export function TrafficInsightsTrendChart({ points, emptyMessage }: TrafficInsightsTrendChartProps) {
+export function TrafficInsightsTrendChart({
+  points,
+  emptyMessage,
+  seriesLabels,
+}: TrafficInsightsTrendChartProps) {
+  const series = SERIES.map((item) => ({
+    ...item,
+    label: seriesLabels?.[item.key] ?? item.label,
+  }));
   if (points.length === 0) {
     return <p className="hu-caption">{emptyMessage}</p>;
   }
@@ -52,7 +65,7 @@ export function TrafficInsightsTrendChart({ points, emptyMessage }: TrafficInsig
   return (
     <div className="admin-insights-chart">
       <ul className="admin-insights-chart__legend" aria-label="Series legend">
-        {SERIES.map((series) => (
+        {series.map((series) => (
           <li key={series.key}>
             <span
               className="admin-insights-chart__swatch"
@@ -89,7 +102,7 @@ export function TrafficInsightsTrendChart({ points, emptyMessage }: TrafficInsig
           );
         })}
 
-        {SERIES.map((series) => {
+        {series.map((series) => {
           const path = points
             .map((point, index) => {
               const x = xFor(index);

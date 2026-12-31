@@ -72,6 +72,7 @@ import { AdminMemberBadgeOrderModal } from "./AdminMemberBadgeOrderModal";
 import { AdminMetricDetailsGrid } from "./AdminMetricDetailsGrid";
 import { AdminPanelNavigation } from "./AdminPanelNavigation";
 import { AdminRrpApplicationModal } from "./AdminRrpApplicationModal";
+import { AdminRrpOverviewSection } from "./AdminRrpOverviewSection";
 import {
   PARTICIPANT_SELECTION_CAP,
   classifyRestoreTargets,
@@ -876,6 +877,8 @@ function AdminParticipantsSectionInner({ user }: AdminParticipantsSectionProps) 
   return (
     <div className="admin-panel">
       <AdminPanelNavigation />
+
+      <AdminRrpOverviewSection />
 
       <ProfileSection title="Participant aggregates">
         {loading ? <p className="hu-body">Loading aggregates…</p> : null}

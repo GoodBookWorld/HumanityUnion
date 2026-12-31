@@ -104,6 +104,31 @@ export async function createInitiativeCommentMongo(
   return comment;
 }
 
+export async function countApprovedCommentsForInitiativeIdsMongo(
+  initiativeIds: readonly string[],
+  window?: { startInclusive: Date | null; endExclusive: Date },
+): Promise<number> {
+  const ids = [...new Set(initiativeIds.filter((id) => id.trim().length > 0))];
+  if (ids.length === 0) {
+    return 0;
+  }
+  await ensureMongoReady();
+  const filter: Record<string, unknown> = {
+    initiativeId: { $in: ids },
+    status: "approved",
+  };
+  if (window) {
+    const createdAt: Record<string, unknown> = { $lt: window.endExclusive.toISOString() };
+    if (window.startInclusive) {
+      createdAt.$gte = window.startInclusive.toISOString();
+    }
+    filter.createdAt = createdAt;
+  }
+  return getMongoCollection<InitiativeCommentDocument>(
+    MONGO_COLLECTIONS.initiativeComments,
+  ).countDocuments(filter);
+}
+
 export async function listApprovedInitiativeCommentsMongo(input: {
   initiativeId: string;
   limit?: number;
