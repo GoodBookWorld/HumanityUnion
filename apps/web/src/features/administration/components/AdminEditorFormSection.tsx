@@ -10,7 +10,12 @@ import type {
   EditorGeographicScopeLevel,
   EditorGrantStatus,
 } from "@hu/types";
-import { EDITOR_ASSIGNABLE_CAPABILITY_IDS, EDITOR_CAPABILITY_LABELS } from "@hu/types";
+import {
+  EDITOR_ASSIGNABLE_CAPABILITY_IDS,
+  EDITOR_CAPABILITY_GROUPS,
+  EDITOR_CAPABILITY_LABELS,
+  isEditorCountryOnlyCapability,
+} from "@hu/types";
 
 import { ProfileSection } from "../../../components/member/ProfileSection";
 import { Button } from "../../../design-system/components/Button";
@@ -110,6 +115,9 @@ export function AdminEditorFormSection({ mode, initial }: AdminEditorFormSection
   );
 
   function toggleCapability(id: EditorCapabilityId) {
+    if (isEditorCountryOnlyCapability(id) && level !== "COUNTRY") {
+      return;
+    }
     setCapabilities((prev) => {
       const next = new Set(prev);
       if (next.has(id)) {
@@ -119,6 +127,23 @@ export function AdminEditorFormSection({ mode, initial }: AdminEditorFormSection
       }
       return next;
     });
+  }
+
+  function applyScopeLevel(next: EditorGeographicScopeLevel) {
+    setLevel(next);
+    if (next === "WORLD") {
+      setCountryCode("");
+      setRegionCode("");
+      setCommunityCode("");
+    }
+    if (next !== "COUNTRY") {
+      setCapabilities((prev) => {
+        const filtered = new Set(
+          [...prev].filter((id) => !isEditorCountryOnlyCapability(id)),
+        );
+        return filtered;
+      });
+    }
   }
 
   async function handleSubmit(event: FormEvent) {
@@ -132,6 +157,14 @@ export function AdminEditorFormSection({ mode, initial }: AdminEditorFormSection
 
     if (selectedCapabilityList.length === 0) {
       setError("Select at least one editing permission.");
+      return;
+    }
+
+    if (
+      level !== "COUNTRY" &&
+      selectedCapabilityList.some((id) => isEditorCountryOnlyCapability(id))
+    ) {
+      setError("Territorial read permissions can be assigned only to Country Editor grants.");
       return;
     }
 
@@ -299,20 +332,42 @@ export function AdminEditorFormSection({ mode, initial }: AdminEditorFormSection
 
           <fieldset className="admin-editor-form__fieldset">
             <legend>Editing permissions</legend>
-            <ul className="admin-editor-form__capabilities">
-              {EDITOR_ASSIGNABLE_CAPABILITY_IDS.map((id) => (
-                <li key={id}>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={capabilities.has(id)}
-                      onChange={() => toggleCapability(id)}
-                    />{" "}
-                    {EDITOR_CAPABILITY_LABELS[id]}
-                  </label>
-                </li>
-              ))}
-            </ul>
+            {EDITOR_CAPABILITY_GROUPS.map((group) => (
+              <div key={group.id} className="admin-editor-form__capability-group">
+                <p className="hu-caption">
+                  {group.id === "editing"
+                    ? "Editing and moderation"
+                    : "Country territorial read permissions"}
+                </p>
+                {group.id === "territorial-read" ? (
+                  <p className="hu-caption">
+                    These permissions are assigned explicitly and are available only for Country
+                    grants. Existing Editors do not receive them automatically. Tools appear in the
+                    Editor Panel when the corresponding feature is activated.
+                  </p>
+                ) : null}
+                <ul className="admin-editor-form__capabilities">
+                  {group.capabilityIds.map((id) => {
+                    const countryOnly = isEditorCountryOnlyCapability(id);
+                    const disabled = countryOnly && level !== "COUNTRY";
+                    return (
+                      <li key={id}>
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={capabilities.has(id) && !disabled}
+                            disabled={disabled}
+                            onChange={() => toggleCapability(id)}
+                          />{" "}
+                          {EDITOR_CAPABILITY_LABELS[id]}
+                          {countryOnly ? " (Country only)" : ""}
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
           </fieldset>
 
           <fieldset className="admin-editor-form__fieldset">
@@ -325,13 +380,7 @@ export function AdminEditorFormSection({ mode, initial }: AdminEditorFormSection
               className="admin-editor-form__input"
               value={level}
               onChange={(event) => {
-                const next = event.target.value as EditorGeographicScopeLevel;
-                setLevel(next);
-                if (next === "WORLD") {
-                  setCountryCode("");
-                  setRegionCode("");
-                  setCommunityCode("");
-                }
+                applyScopeLevel(event.target.value as EditorGeographicScopeLevel);
               }}
             >
               <option value="WORLD">World</option>

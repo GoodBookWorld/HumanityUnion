@@ -15,7 +15,15 @@ export type EditorCapabilityId =
   | "PUBLISHING_EDIT"
   | "MEDIA_RESOURCE_EDIT"
   | "COUNTRY_PEOPLE_EDIT"
-  | "BETA_ACCESS_EDIT";
+  | "BETA_ACCESS_EDIT"
+  | "ANALYTICS_TRAFFIC_READ"
+  | "ANALYTICS_PAGES_READ"
+  | "DIRECTORY_READ"
+  | "CIVIC_ACTIVITY_READ"
+  | "GEO_DEVELOPMENT_READ"
+  | "EDITOR_NOTIFICATIONS_READ"
+  | "RRP_OVERVIEW_READ"
+  | "MODERATION_HISTORY_READ";
 
 export const EDITOR_CAPABILITY_IDS: readonly EditorCapabilityId[] = [
   "INITIATIVE_EDIT",
@@ -26,15 +34,54 @@ export const EDITOR_CAPABILITY_IDS: readonly EditorCapabilityId[] = [
   "MEDIA_RESOURCE_EDIT",
   "COUNTRY_PEOPLE_EDIT",
   "BETA_ACCESS_EDIT",
+  "ANALYTICS_TRAFFIC_READ",
+  "ANALYTICS_PAGES_READ",
+  "DIRECTORY_READ",
+  "CIVIC_ACTIVITY_READ",
+  "GEO_DEVELOPMENT_READ",
+  "EDITOR_NOTIFICATIONS_READ",
+  "RRP_OVERVIEW_READ",
+  "MODERATION_HISTORY_READ",
 ] as const;
 
 /**
  * Production Completion Pack 01 — PUBLISHING_EDIT is assignable.
  * Compatibility bridge: ACTIVE Editor grants with PUBLISHING_EDIT grant BlogCapability
  * "editor" via resolveBlogCapabilities (legacy Blog editor/administrator grants remain valid).
+ *
+ * HU-EDITOR-PANEL-02 — later-task capabilities remain assignable contracts, but
+ * unfinished features are not exposed as Editor Panel tools until activated.
  */
 export const EDITOR_ASSIGNABLE_CAPABILITY_IDS: readonly EditorCapabilityId[] =
   EDITOR_CAPABILITY_IDS;
+
+/** HU-EDITOR-PANEL-02 — initially supported for COUNTRY grants only. */
+export const EDITOR_COUNTRY_ONLY_CAPABILITY_IDS: readonly EditorCapabilityId[] = [
+  "ANALYTICS_TRAFFIC_READ",
+  "ANALYTICS_PAGES_READ",
+  "DIRECTORY_READ",
+  "CIVIC_ACTIVITY_READ",
+  "GEO_DEVELOPMENT_READ",
+  "EDITOR_NOTIFICATIONS_READ",
+  "RRP_OVERVIEW_READ",
+  "MODERATION_HISTORY_READ",
+] as const;
+
+/**
+ * Capabilities whose Editor Panel tools are activated in the current release.
+ * Later-task IDs stay in the grant contract without becoming clickable tools.
+ */
+export const EDITOR_ACTIVATED_PANEL_CAPABILITY_IDS: readonly EditorCapabilityId[] = [
+  "INITIATIVE_EDIT",
+  "INITIATIVE_MODERATE",
+  "PUBLIC_CHOICE_EDIT",
+  "PUBLIC_CHOICE_MODERATE",
+  "PUBLISHING_EDIT",
+  "MEDIA_RESOURCE_EDIT",
+  "COUNTRY_PEOPLE_EDIT",
+  "BETA_ACCESS_EDIT",
+  "DIRECTORY_READ",
+] as const;
 
 export const EDITOR_CAPABILITY_LABELS: Record<EditorCapabilityId, string> = {
   INITIATIVE_EDIT: "Initiatives",
@@ -45,7 +92,50 @@ export const EDITOR_CAPABILITY_LABELS: Record<EditorCapabilityId, string> = {
   MEDIA_RESOURCE_EDIT: "Media Resources",
   COUNTRY_PEOPLE_EDIT: "Country Team & Partners",
   BETA_ACCESS_EDIT: "Beta Access",
+  ANALYTICS_TRAFFIC_READ: "Traffic Analytics",
+  ANALYTICS_PAGES_READ: "Page Analytics",
+  DIRECTORY_READ: "Participants & Members",
+  CIVIC_ACTIVITY_READ: "Civic Activity Analytics",
+  GEO_DEVELOPMENT_READ: "Geographic Development",
+  EDITOR_NOTIFICATIONS_READ: "Editor Notifications",
+  RRP_OVERVIEW_READ: "Regional Development Program",
+  MODERATION_HISTORY_READ: "Moderation History",
 };
+
+export const EDITOR_CAPABILITY_GROUPS: readonly {
+  readonly id: "editing" | "territorial-read";
+  readonly capabilityIds: readonly EditorCapabilityId[];
+}[] = [
+  {
+    id: "editing",
+    capabilityIds: [
+      "INITIATIVE_EDIT",
+      "INITIATIVE_MODERATE",
+      "PUBLIC_CHOICE_EDIT",
+      "PUBLIC_CHOICE_MODERATE",
+      "PUBLISHING_EDIT",
+      "MEDIA_RESOURCE_EDIT",
+      "COUNTRY_PEOPLE_EDIT",
+      "BETA_ACCESS_EDIT",
+    ],
+  },
+  {
+    id: "territorial-read",
+    capabilityIds: EDITOR_COUNTRY_ONLY_CAPABILITY_IDS,
+  },
+] as const;
+
+export function isEditorCountryOnlyCapability(
+  capability: EditorCapabilityId,
+): boolean {
+  return (EDITOR_COUNTRY_ONLY_CAPABILITY_IDS as readonly string[]).includes(capability);
+}
+
+export function isEditorActivatedPanelCapability(
+  capability: EditorCapabilityId,
+): boolean {
+  return (EDITOR_ACTIVATED_PANEL_CAPABILITY_IDS as readonly string[]).includes(capability);
+}
 
 export type EditorGrantStatus = "ACTIVE" | "INACTIVE";
 

@@ -1,4 +1,11 @@
 import {
+  getCommunityLabel,
+  getCountryLabel,
+  getRegionLabel,
+  normalizeCountryInput,
+  normalizeRegionInput,
+} from "@hu/geography";
+import {
   EDITOR_CAPABILITY_LABELS,
   formatModerationBlockLabel,
   resolveEffectiveModerationBlock,
@@ -42,7 +49,8 @@ export type EditorPanelToolId =
   | "publishing"
   | "media-resources"
   | "country-people"
-  | "beta-access";
+  | "beta-access"
+  | "directory";
 
 export interface EditorPanelStatistic {
   readonly toolId: EditorPanelToolId;
@@ -66,6 +74,9 @@ export interface EditorInitiativeRow {
   readonly title: string;
   readonly status: string;
   readonly geographyLabel: string;
+  readonly countryCode?: string;
+  readonly regionCode?: string;
+  readonly communityCode?: string;
   readonly administrativelyBlocked: boolean;
   readonly blockAuthority: ModerationBlockAuthority | null;
   readonly blockLabel: string | null;
@@ -78,6 +89,9 @@ export interface EditorPublicChoiceRow {
   readonly electionTitle: string;
   readonly votingStatus: string;
   readonly geographyLabel: string;
+  readonly countryCode?: string;
+  readonly regionCode?: string;
+  readonly communityCode?: string;
   readonly candidateCount: number;
   readonly administrativelyBlocked: boolean;
   readonly blockAuthority: ModerationBlockAuthority | null;
@@ -190,6 +204,16 @@ function toolsForGrant(input: {
       moderationSupported: false,
     });
   }
+  // HU-EDITOR-PANEL-02 — later-task capabilities stay assignable but are not panel tools yet.
+  if (caps.has("DIRECTORY_READ") && input.scope.level === "COUNTRY" && input.scope.countryCode) {
+    tools.push({
+      toolId: "directory",
+      capability: "DIRECTORY_READ",
+      label: EDITOR_CAPABILITY_LABELS.DIRECTORY_READ,
+      mutationSupported: false,
+      moderationSupported: false,
+    });
+  }
 
   return tools;
 }
@@ -215,6 +239,29 @@ function initiativeInScope(
   );
 }
 
+function geographyCodes(initiative: {
+  metadata: {
+    countrySlug?: string;
+    regionSlug?: string;
+    communitySlug?: string;
+    region?: string;
+  };
+}): { countryCode?: string; regionCode?: string; communityCode?: string } {
+  const countryCode = initiative.metadata.countrySlug
+    ? normalizeCountryInput(initiative.metadata.countrySlug)
+    : undefined;
+  const regionCode =
+    countryCode && initiative.metadata.regionSlug
+      ? normalizeRegionInput(countryCode, initiative.metadata.regionSlug)
+      : undefined;
+  const communityCode = initiative.metadata.communitySlug?.trim().toLowerCase() || undefined;
+  return {
+    ...(countryCode ? { countryCode } : {}),
+    ...(regionCode ? { regionCode } : {}),
+    ...(communityCode ? { communityCode } : {}),
+  };
+}
+
 function geographyLabel(initiative: {
   metadata: {
     countrySlug?: string;
@@ -223,11 +270,19 @@ function geographyLabel(initiative: {
     region?: string;
   };
 }): string {
-  const parts = [
-    initiative.metadata.countrySlug,
-    initiative.metadata.regionSlug ?? initiative.metadata.region,
-    initiative.metadata.communitySlug,
-  ].filter(Boolean);
+  const codes = geographyCodes(initiative);
+  const country = codes.countryCode ? getCountryLabel(codes.countryCode) : undefined;
+  const region =
+    codes.countryCode && codes.regionCode
+      ? getRegionLabel(codes.countryCode, codes.regionCode)
+      : initiative.metadata.region;
+  const community =
+    codes.countryCode && codes.regionCode && codes.communityCode
+      ? getCommunityLabel(codes.countryCode, codes.regionCode, codes.communityCode)
+      : undefined;
+  const parts = [country ?? codes.countryCode, region ?? codes.regionCode, community ?? codes.communityCode].filter(
+    Boolean,
+  );
   return parts.length > 0 ? parts.join(" → ") : "Unclassified";
 }
 
@@ -366,11 +421,13 @@ export async function listEditorInitiatives(input: {
 
   const items: EditorInitiativeRow[] = page.map((initiative) => {
     const resolved = resolveEffectiveModerationBlock(initiative);
+    const codes = geographyCodes(initiative);
     return {
       initiativeId: initiative.initiativeId,
       title: initiative.title,
       status: String(initiative.status ?? ""),
       geographyLabel: geographyLabel(initiative),
+      ...codes,
       administrativelyBlocked: resolved.isBlocked,
       blockAuthority: resolved.isBlocked ? resolved.authority : null,
       blockLabel: formatModerationBlockLabel(initiative),
@@ -425,12 +482,14 @@ export async function listEditorPublicChoice(input: {
     page.map(async (initiative) => {
       const candidates = await listPublicChoiceCandidatesByInitiative(initiative.initiativeId);
       const resolved = resolveEffectiveModerationBlock(initiative);
+      const codes = geographyCodes(initiative);
       return {
         initiativeId: initiative.initiativeId,
         electionTitle:
           initiative.metadata.communityAssociation?.trim() || initiative.title,
         votingStatus: String(initiative.status ?? ""),
         geographyLabel: geographyLabel(initiative),
+        ...codes,
         candidateCount: candidates.length,
         administrativelyBlocked: resolved.isBlocked,
         blockAuthority: resolved.isBlocked ? resolved.authority : null,

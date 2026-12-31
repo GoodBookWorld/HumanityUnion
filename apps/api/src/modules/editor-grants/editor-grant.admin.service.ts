@@ -23,7 +23,10 @@ import { AuditService } from "../administration/audit.service.js";
 import { findAuthUserById, findAuthUserByMemberId } from "../auth/auth-user.repository.js";
 import { findMemberProfileByUserId } from "../member-profile/member-profile.repository.js";
 import { findMemberById } from "../member/infrastructure/member.repository.js";
-import { normalizeEditorCapabilities } from "./editor-grant.authorization.js";
+import {
+  assertEditorCapabilitiesCompatibleWithScope,
+  normalizeEditorCapabilities,
+} from "./editor-grant.authorization.js";
 import {
   notifyEditorAccessActivated,
   notifyEditorAccessAssigned,
@@ -189,6 +192,7 @@ export async function assignEditorGrant(input: {
 
   const capabilities = normalizeEditorCapabilities(input.body.capabilities ?? []);
   const geographicScope = normalizeEditorGeographicScope(input.body.geographicScope);
+  assertEditorCapabilitiesCompatibleWithScope(capabilities, geographicScope);
   const status: EditorGrantStatus = input.body.status === "INACTIVE" ? "INACTIVE" : "ACTIVE";
   const now = new Date().toISOString();
 
@@ -264,6 +268,8 @@ export async function updateEditorGrant(input: {
       auditActions.push("editor.update_scope");
     }
   }
+
+  assertEditorCapabilitiesCompatibleWithScope(capabilities, geographicScope);
 
   if (input.body.status !== undefined) {
     if (input.body.status !== "ACTIVE" && input.body.status !== "INACTIVE") {

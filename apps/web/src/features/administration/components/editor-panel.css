@@ -55,10 +55,89 @@
 
 .editor-panel__table th,
 .editor-panel__table td {
-  text-align: left;
+  text-align: start;
   padding: 0.55rem 0.45rem;
   border-bottom: 1px solid var(--hu-color-border, #d8d8d8);
   vertical-align: top;
+}
+
+.editor-panel__table td:last-child,
+.editor-panel__table th:last-child {
+  min-width: 11rem;
+}
+
+.editor-panel-navigation {
+  margin: 0 0 1.25rem;
+  border-bottom: 1px solid var(--hu-workspace-border, rgba(26, 77, 109, 0.16));
+}
+
+.editor-panel-navigation__list {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0 0 0.65rem;
+  list-style: none;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+
+.editor-panel-navigation__item {
+  flex: 0 0 auto;
+}
+
+.editor-panel-navigation__link {
+  display: inline-block;
+  padding: 0.45rem 0.85rem;
+  border-radius: 0.35rem;
+  color: var(--hu-workspace-text-muted, #4a5d6a);
+  text-decoration: none;
+  font-size: 0.92rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.editor-panel-navigation__link:hover,
+.editor-panel-navigation__link:focus-visible,
+.editor-panel-navigation__link--active {
+  color: var(--hu-workspace-primary, #1a4d6d);
+  background: rgba(1, 116, 176, 0.08);
+  outline: none;
+}
+
+.editor-panel-navigation__link--active {
+  background: rgba(1, 116, 176, 0.14);
+}
+
+.editor-panel__pager,
+.editor-panel__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem 0.75rem;
+  align-items: end;
+  margin: 0.75rem 0;
+}
+
+.editor-panel__filters label {
+  display: grid;
+  gap: 0.25rem;
+  min-width: min(100%, 12rem);
+}
+
+.editor-panel__filters input,
+.editor-panel__filters select {
+  min-width: min(100%, 12rem);
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 0.4rem 0.55rem;
+}
+
+[dir="rtl"] .editor-panel__actions,
+[dir="rtl"] .editor-panel__pager,
+[dir="rtl"] .editor-panel__filters,
+[dir="rtl"] .editor-panel__invite {
+  flex-direction: row-reverse;
 }
 
 .editor-panel__table th {
@@ -82,7 +161,8 @@
   margin-bottom: 0.85rem;
 }
 
-.editor-panel__invite input {
+.editor-panel__invite input,
+.editor-panel__invite select {
   min-width: min(100%, 14rem);
   max-width: 100%;
   box-sizing: border-box;

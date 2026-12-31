@@ -46,6 +46,7 @@ import {
   unblockInitiativeAsEditor,
   unblockPublicChoiceCandidateAsEditor,
 } from "./editor-moderation.service.js";
+import { listEditorDirectory } from "./editor-directory.service.js";
 import {
   getEditorPanel,
   listEditorCountryPeople,
@@ -54,6 +55,7 @@ import {
   listEditorPublicChoice,
   listEditorPublicChoiceCandidates,
 } from "./editor-panel.service.js";
+import { MemberProfilePersistenceUnavailableError } from "../member-profile/member-profile.errors.js";
 
 const editorPanelRouter = Router();
 
@@ -80,6 +82,9 @@ function resolveErrorStatus(error: unknown): number {
   }
   if (error instanceof AdministrationValidationError) {
     return 400;
+  }
+  if (error instanceof MemberProfilePersistenceUnavailableError) {
+    return 503;
   }
   const message = error instanceof Error ? error.message : "";
   if (/authentication|required/i.test(message)) {
@@ -118,6 +123,33 @@ editorPanelRouter.get(
     try {
       const panel = await getEditorPanel({ actorUserId: req.auth!.id });
       res.json(createSuccessResponse(panel, "Editor Panel loaded."));
+    } catch (error) {
+      handleError(res, error);
+    }
+  },
+);
+
+editorPanelRouter.get(
+  "/directory",
+  authenticationMiddleware,
+  requireAuthenticationMiddleware,
+  async (req, res) => {
+    try {
+      const result = await listEditorDirectory({
+        actorUserId: req.auth!.id,
+        clientCountryCode:
+          typeof req.query.countryCode === "string" ? req.query.countryCode : undefined,
+        search: typeof req.query.search === "string" ? req.query.search : undefined,
+        regionCode: typeof req.query.regionCode === "string" ? req.query.regionCode : undefined,
+        communityCode:
+          typeof req.query.communityCode === "string" ? req.query.communityCode : undefined,
+        membership: typeof req.query.membership === "string" ? req.query.membership : undefined,
+        limit:
+          typeof req.query.limit === "string" ? Number.parseInt(req.query.limit, 10) : 25,
+        offset:
+          typeof req.query.offset === "string" ? Number.parseInt(req.query.offset, 10) : 0,
+      });
+      res.json(createSuccessResponse(result, "Editor directory loaded."));
     } catch (error) {
       handleError(res, error);
     }

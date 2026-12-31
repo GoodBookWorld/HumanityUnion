@@ -5,6 +5,8 @@ import type {
   CountryAffiliationEntry,
   CountryAffiliationEntryType,
   EditorCapabilityId,
+  EditorDirectoryQuery,
+  EditorDirectoryResponse,
   EditorGeographicScopePresentation,
   Initiative,
   MediaResource,
@@ -20,7 +22,8 @@ export type EditorPanelToolId =
   | "publishing"
   | "media-resources"
   | "country-people"
-  | "beta-access";
+  | "beta-access"
+  | "directory";
 
 export interface EditorPanelStatistic {
   readonly toolId: EditorPanelToolId;
@@ -55,6 +58,9 @@ export interface EditorInitiativeRow {
   readonly title: string;
   readonly status: string;
   readonly geographyLabel: string;
+  readonly countryCode?: string;
+  readonly regionCode?: string;
+  readonly communityCode?: string;
   readonly administrativelyBlocked: boolean;
   readonly blockAuthority?: "ADMIN" | "EDITOR" | null;
   readonly blockLabel?: string | null;
@@ -67,12 +73,35 @@ export interface EditorPublicChoiceRow {
   readonly electionTitle: string;
   readonly votingStatus: string;
   readonly geographyLabel: string;
+  readonly countryCode?: string;
+  readonly regionCode?: string;
+  readonly communityCode?: string;
   readonly candidateCount: number;
   readonly administrativelyBlocked: boolean;
   readonly blockAuthority?: "ADMIN" | "EDITOR" | null;
   readonly blockLabel?: string | null;
   readonly publicHref: string;
   readonly updatedAt: string;
+}
+
+export interface EditorListPage<T> {
+  readonly items: T[];
+  readonly total: number;
+  readonly limit: number;
+  readonly offset: number;
+  readonly hasMore: boolean;
+}
+
+function editorListQuery(input?: { limit?: number; offset?: number }): string {
+  const params = new URLSearchParams();
+  if (input?.limit != null) {
+    params.set("limit", String(input.limit));
+  }
+  if (input?.offset != null) {
+    params.set("offset", String(input.offset));
+  }
+  const query = params.toString();
+  return query ? `?${query}` : "";
 }
 
 export interface EditorPublicChoiceCandidateRow {
@@ -119,11 +148,37 @@ export async function fetchEditorPanel(): Promise<EditorPanelPayload> {
   return apiRequest<EditorPanelPayload>("/api/v1/workspace/editor/panel");
 }
 
-export async function fetchEditorInitiatives(): Promise<{
-  items: EditorInitiativeRow[];
-  total: number;
-}> {
-  return apiRequest("/api/v1/workspace/editor/initiatives");
+export async function fetchEditorInitiatives(input?: {
+  limit?: number;
+  offset?: number;
+}): Promise<EditorListPage<EditorInitiativeRow>> {
+  return apiRequest(`/api/v1/workspace/editor/initiatives${editorListQuery(input)}`);
+}
+
+export async function fetchEditorDirectory(
+  input: EditorDirectoryQuery = {},
+): Promise<EditorDirectoryResponse> {
+  const params = new URLSearchParams();
+  if (input.search) {
+    params.set("search", input.search);
+  }
+  if (input.regionCode) {
+    params.set("regionCode", input.regionCode);
+  }
+  if (input.communityCode) {
+    params.set("communityCode", input.communityCode);
+  }
+  if (input.membership) {
+    params.set("membership", input.membership);
+  }
+  if (input.limit != null) {
+    params.set("limit", String(input.limit));
+  }
+  if (input.offset != null) {
+    params.set("offset", String(input.offset));
+  }
+  const query = params.toString();
+  return apiRequest(`/api/v1/workspace/editor/directory${query ? `?${query}` : ""}`);
 }
 
 export async function fetchEditorInitiative(initiativeId: string): Promise<Initiative> {
@@ -155,11 +210,11 @@ export async function republishEditorInitiative(
   );
 }
 
-export async function fetchEditorPublicChoice(): Promise<{
-  items: EditorPublicChoiceRow[];
-  total: number;
-}> {
-  return apiRequest("/api/v1/workspace/editor/public-choice");
+export async function fetchEditorPublicChoice(input?: {
+  limit?: number;
+  offset?: number;
+}): Promise<EditorListPage<EditorPublicChoiceRow>> {
+  return apiRequest(`/api/v1/workspace/editor/public-choice${editorListQuery(input)}`);
 }
 
 export async function fetchEditorPublicChoiceCandidates(initiativeId: string): Promise<{

@@ -1,28 +1,38 @@
 "use client";
 
 import Link from "next/link";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
-import { toGeographyCountryOptions } from "@hu/geography";
+import {
+  getCommunityLabel,
+  getLocalizedAdminRegionDisplayName,
+  toGeographyCountryOptions,
+} from "@hu/geography";
 import type {
   AuthUserPublic,
   CountryAffiliationEntry,
   CountryAffiliationEntryType,
   EditorCapabilityId,
+  EditorDirectoryEntry,
+  EditorDirectoryResponse,
   Initiative,
   MediaResource,
   MediaResourceScopeType,
   MediaResourceType,
 } from "@hu/types";
-import { EDITOR_CAPABILITY_LABELS } from "@hu/types";
 
 import { ProfileSection } from "../../../components/member/ProfileSection";
 import { Button } from "../../../design-system/components/Button";
 import { StatusBanner } from "../../../design-system/components/StatusBanner";
 import { formatAuthFormError } from "../../../lib/api-client";
+import { CitySelect } from "../../geography-integrity/CitySelect";
+import { RegionSelect } from "../../geography-integrity/RegionSelect";
+import { useCountryDisplayName } from "../../geography-display/GeographyDisplayProvider";
 import { getMyMemberProfile } from "../../member-profile/member-profile-api";
 import { resolveDisplayName } from "../../member-profile/participant-profile-surface-presentation";
+import { resolveInitiativeStatusDisplayLabel } from "../../public-initiative-experience/initiative-experience-i18n";
 import { isInvalidPublicChoiceInformationPageUrlError } from "../../public-choice-candidate/api";
 import {
   activateEditorCountryPerson,
@@ -36,6 +46,7 @@ import {
   deactivateEditorMediaResource,
   fetchEditorBetaInvites,
   fetchEditorCountryPeople,
+  fetchEditorDirectory,
   fetchEditorInitiative,
   fetchEditorInitiatives,
   fetchEditorMediaResources,
@@ -63,9 +74,16 @@ interface EditorPanelSectionProps {
   user: AuthUserPublic;
 }
 
-function capabilityLabels(capabilities: readonly EditorCapabilityId[]): string {
-  return capabilities.map((id) => EDITOR_CAPABILITY_LABELS[id]).join(", ");
-}
+type EditorPanelSectionId =
+  | "overview"
+  | "directory"
+  | "initiatives"
+  | "public-choice"
+  | "country-people"
+  | "media-resources"
+  | "beta-access";
+
+const PAGE_SIZE = 25;
 
 function emptyMediaForm(): EditorMediaResourceWriteInput {
   return {
@@ -97,17 +115,45 @@ function emptyPeopleForm(defaultCountry: string): EditorCountryPeopleWriteInput 
   };
 }
 
+function resolveSectionId(value: string | null): EditorPanelSectionId {
+  switch (value) {
+    case "directory":
+    case "initiatives":
+    case "public-choice":
+    case "country-people":
+    case "media-resources":
+    case "beta-access":
+      return value;
+    default:
+      return "overview";
+  }
+}
+
 export function EditorPanelSection({ user }: EditorPanelSectionProps) {
-  const t = useTranslations("initiativeExperience");
+  const t = useTranslations("editorPanel");
+  const tExperience = useTranslations("initiativeExperience");
+  const locale = useLocale();
+  const resolveCountryName = useCountryDisplayName();
+  const searchParams = useSearchParams();
+  const requestedSection = resolveSectionId(searchParams.get("section"));
+
   const [panel, setPanel] = useState<EditorPanelPayload | null>(null);
   const [profileName, setProfileName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [sectionLoading, setSectionLoading] = useState(false);
+  const [sectionError, setSectionError] = useState<string | null>(null);
 
   const [initiatives, setInitiatives] = useState<EditorInitiativeRow[]>([]);
+  const [initiativeTotal, setInitiativeTotal] = useState(0);
+  const [initiativeOffset, setInitiativeOffset] = useState(0);
+  const [initiativeHasMore, setInitiativeHasMore] = useState(false);
   const [editingInitiative, setEditingInitiative] = useState<Initiative | null>(null);
 
   const [elections, setElections] = useState<EditorPublicChoiceRow[]>([]);
+  const [electionTotal, setElectionTotal] = useState(0);
+  const [electionOffset, setElectionOffset] = useState(0);
+  const [electionHasMore, setElectionHasMore] = useState(false);
   const [pcDetailId, setPcDetailId] = useState<string | null>(null);
   const [pcCandidates, setPcCandidates] = useState<EditorPublicChoiceCandidateRow[]>([]);
   const [pcElectionTitle, setPcElectionTitle] = useState("");
@@ -131,6 +177,13 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
   );
   const [inviteEmail, setInviteEmail] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const [directory, setDirectory] = useState<EditorDirectoryResponse | null>(null);
+  const [directorySearch, setDirectorySearch] = useState("");
+  const [directoryRegion, setDirectoryRegion] = useState("");
+  const [directoryCommunity, setDirectoryCommunity] = useState("");
+  const [directoryMembership, setDirectoryMembership] = useState("");
+  const [directoryOffset, setDirectoryOffset] = useState(0);
 
   const countryOptions = useMemo(
     () => [...toGeographyCountryOptions()].sort((a, b) => a.label.localeCompare(b.label)),
@@ -173,216 +226,516 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
     };
   }, [reloadPanel, user.displayName]);
 
-  useEffect(() => {
+  const hasTool = (id: EditorPanelToolId) => Boolean(panel?.tools.some((tool) => tool.toolId === id));
+  const toolMeta = (id: EditorPanelToolId) => panel?.tools.find((tool) => tool.toolId === id);
+
+  const sectionAllowed = useMemo(() => {
     if (!panel) {
+      return requestedSection === "overview";
+    }
+    if (requestedSection === "overview") {
+      return true;
+    }
+    return panel.tools.some((tool) => tool.toolId === requestedSection);
+  }, [panel, requestedSection]);
+
+  const activeSection: EditorPanelSectionId = sectionAllowed ? requestedSection : "overview";
+
+  const formatGeography = useCallback(
+    (row: {
+      geographyLabel?: string;
+      countryCode?: string;
+      regionCode?: string;
+      communityCode?: string;
+    }) => {
+      const parts = [
+        row.countryCode ? resolveCountryName(row.countryCode, row.geographyLabel) : null,
+        row.countryCode && row.regionCode
+          ? getLocalizedAdminRegionDisplayName(row.countryCode, row.regionCode, locale, row.regionCode)
+          : null,
+        row.countryCode && row.regionCode && row.communityCode
+          ? getCommunityLabel(row.countryCode, row.regionCode, row.communityCode) ?? row.communityCode
+          : null,
+      ].filter((part): part is string => Boolean(part));
+      return parts.length > 0 ? parts.join(" → ") : t("unclassified");
+    },
+    [locale, resolveCountryName, t],
+  );
+
+  const formatStatus = useCallback(
+    (status: string) => resolveInitiativeStatusDisplayLabel(status, tExperience) || status,
+    [tExperience],
+  );
+
+  const localizeLifecycle = useCallback(
+    (value: string) => {
+      if (value === "active" || value === "ACTIVE") {
+        return t("active");
+      }
+      if (value === "inactive" || value === "INACTIVE" || value === "revoked") {
+        return t("inactive");
+      }
+      return formatStatus(value);
+    },
+    [formatStatus, t],
+  );
+
+  useEffect(() => {
+    if (!panel || activeSection === "overview") {
       return;
     }
-    const tools = new Set(panel.tools.map((tool) => tool.toolId));
-    let cancelled = false;
 
-    async function loadTools() {
+    let cancelled = false;
+    setSectionLoading(true);
+    setSectionError(null);
+
+    async function loadSection() {
       try {
-        if (tools.has("initiatives")) {
-          const result = await fetchEditorInitiatives();
+        if (activeSection === "initiatives" && hasTool("initiatives")) {
+          const result = await fetchEditorInitiatives({
+            limit: PAGE_SIZE,
+            offset: initiativeOffset,
+          });
           if (!cancelled) {
             setInitiatives(result.items);
+            setInitiativeTotal(result.total);
+            setInitiativeHasMore(result.hasMore);
           }
         }
-        if (tools.has("public-choice")) {
-          const result = await fetchEditorPublicChoice();
+        if (activeSection === "public-choice" && hasTool("public-choice")) {
+          const result = await fetchEditorPublicChoice({
+            limit: PAGE_SIZE,
+            offset: electionOffset,
+          });
           if (!cancelled) {
             setElections(result.items);
+            setElectionTotal(result.total);
+            setElectionHasMore(result.hasMore);
           }
         }
-        if (tools.has("media-resources")) {
+        if (activeSection === "media-resources" && hasTool("media-resources")) {
           const result = await fetchEditorMediaResources();
           if (!cancelled) {
             setMedia(result.items);
           }
         }
-        if (tools.has("country-people")) {
+        if (activeSection === "country-people" && hasTool("country-people")) {
           const result = await fetchEditorCountryPeople();
           if (!cancelled) {
             setPeople(result.items);
           }
         }
-        if (tools.has("beta-access")) {
+        if (activeSection === "beta-access" && hasTool("beta-access")) {
           const result = await fetchEditorBetaInvites();
           if (!cancelled) {
             setInvites(result.invites as typeof invites);
           }
         }
+        if (activeSection === "directory" && hasTool("directory")) {
+          const result = await fetchEditorDirectory({
+            search: directorySearch.trim() || undefined,
+            regionCode: directoryRegion || undefined,
+            communityCode: directoryCommunity || undefined,
+            membership:
+              directoryMembership === "participant" || directoryMembership === "member"
+                ? directoryMembership
+                : undefined,
+            limit: PAGE_SIZE,
+            offset: directoryOffset,
+          });
+          if (!cancelled) {
+            setDirectory(result);
+          }
+        }
       } catch (err: unknown) {
         if (!cancelled) {
-          setActionError(formatAuthFormError(err));
+          setSectionError(formatAuthFormError(err));
+        }
+      } finally {
+        if (!cancelled) {
+          setSectionLoading(false);
         }
       }
     }
 
-    void loadTools();
+    void loadSection();
     return () => {
       cancelled = true;
     };
-  }, [panel]);
+  }, [
+    panel,
+    activeSection,
+    initiativeOffset,
+    electionOffset,
+    directoryOffset,
+    directorySearch,
+    directoryRegion,
+    directoryCommunity,
+    directoryMembership,
+  ]);
 
   if (loading) {
-    return <p className="hu-body">Loading Editor Panel…</p>;
+    return <p className="hu-body">{t("loading")}</p>;
   }
 
   if (error || !panel) {
     return (
       <StatusBanner
-        title="Editor Panel unavailable"
-        message={error ?? "Unable to load Editor Panel."}
+        title={t("unavailableTitle")}
+        message={error ?? t("unavailableMessage")}
       />
     );
   }
 
   const scope = panel.editor.geographicScope;
-  const hasTool = (id: EditorPanelToolId) => panel.tools.some((tool) => tool.toolId === id);
-  const toolMeta = (id: EditorPanelToolId) => panel.tools.find((tool) => tool.toolId === id);
+  const capabilityLabels = panel.editor.capabilities
+    .map((id: EditorCapabilityId) => t(`capabilities.${id}`))
+    .join(", ");
+
+  const navItems: Array<{ id: EditorPanelSectionId; label: string; visible: boolean }> = [
+    { id: "overview", label: t("nav.overview"), visible: true },
+    { id: "directory", label: t("nav.directory"), visible: hasTool("directory") },
+    { id: "initiatives", label: t("nav.initiatives"), visible: hasTool("initiatives") },
+    { id: "public-choice", label: t("nav.publicChoice"), visible: hasTool("public-choice") },
+    { id: "country-people", label: t("nav.teamPartners"), visible: hasTool("country-people") },
+    { id: "media-resources", label: t("nav.mediaResources"), visible: hasTool("media-resources") },
+    { id: "beta-access", label: t("nav.betaAccess"), visible: hasTool("beta-access") },
+  ];
+
+  async function reloadInitiatives() {
+    const result = await fetchEditorInitiatives({ limit: PAGE_SIZE, offset: initiativeOffset });
+    setInitiatives(result.items);
+    setInitiativeTotal(result.total);
+    setInitiativeHasMore(result.hasMore);
+  }
+
+  async function reloadElections() {
+    const result = await fetchEditorPublicChoice({ limit: PAGE_SIZE, offset: electionOffset });
+    setElections(result.items);
+    setElectionTotal(result.total);
+    setElectionHasMore(result.hasMore);
+  }
 
   return (
     <div className="editor-panel">
-      <ProfileSection title="Editor Panel">
-        <dl className="editor-panel__header" aria-label="Editor identity">
-          <div>
-            <dt>Editor</dt>
-            <dd>{profileName ?? panel.displayName}</dd>
-          </div>
-          <div>
-            <dt>Status</dt>
-            <dd>
-              <span className="editor-panel__status editor-panel__status--active">Active</span>
-            </dd>
-          </div>
-          <div>
-            <dt>Editing area</dt>
-            <dd>
-              <strong>{scope.summary}</strong>
-              {scope.detail ? <div className="hu-caption">{scope.detail}</div> : null}
-            </dd>
-          </div>
-          <div>
-            <dt>Permissions</dt>
-            <dd>{capabilityLabels(panel.editor.capabilities)}</dd>
-          </div>
-        </dl>
-      </ProfileSection>
+      <nav className="editor-panel-navigation" aria-label={t("navAria")}>
+        <ul className="editor-panel-navigation__list">
+          {navItems
+            .filter((item) => item.visible)
+            .map((item) => {
+              const href =
+                item.id === "overview" ? "/workspace/editor" : `/workspace/editor?section=${item.id}`;
+              const active = item.id === activeSection;
+              return (
+                <li key={item.id} className="editor-panel-navigation__item">
+                  <Link
+                    href={href}
+                    className={`editor-panel-navigation__link${active ? " editor-panel-navigation__link--active" : ""}`}
+                    aria-current={active ? "page" : undefined}
+                  >
+                    {item.label}
+                  </Link>
+                </li>
+              );
+            })}
+        </ul>
+      </nav>
 
-      {panel.statistics.length > 0 ? (
-        <ProfileSection title="Editing area statistics">
-          <ul className="editor-panel__stats" aria-label="Scoped content statistics">
-            {panel.statistics.map((stat) => (
-              <li key={stat.toolId}>
-                <span>{stat.label}</span>
-                <strong>
-                  {stat.value === null
-                    ? (stat.unavailableReason ?? "Unavailable")
-                    : String(stat.value)}
-                </strong>
+      {actionError ? (
+        <StatusBanner title={t("actionFailed")} message={actionError} />
+      ) : null}
+      {sectionError ? (
+        <StatusBanner title={t("sectionErrorTitle")} message={sectionError} />
+      ) : null}
+
+      {activeSection === "overview" ? (
+        <>
+          <ProfileSection title={t("title")}>
+            <dl className="editor-panel__header" aria-label={t("identityAria")}>
+              <div>
+                <dt>{t("editor")}</dt>
+                <dd>{profileName ?? panel.displayName}</dd>
+              </div>
+              <div>
+                <dt>{t("status")}</dt>
+                <dd>
+                  <span className="editor-panel__status editor-panel__status--active">
+                    {t("active")}
+                  </span>
+                </dd>
+              </div>
+              <div>
+                <dt>{t("editingArea")}</dt>
+                <dd>
+                  <strong>{scope.summary}</strong>
+                  {scope.detail ? <div className="hu-caption">{scope.detail}</div> : null}
+                </dd>
+              </div>
+              <div>
+                <dt>{t("permissions")}</dt>
+                <dd>{capabilityLabels}</dd>
+              </div>
+            </dl>
+          </ProfileSection>
+
+          {panel.statistics.length > 0 ? (
+            <ProfileSection title={t("statisticsTitle")}>
+              <ul className="editor-panel__stats" aria-label={t("statisticsAria")}>
+                {panel.statistics.map((stat) => (
+                  <li key={stat.toolId}>
+                    <span>{t(`statistics.${stat.toolId}`)}</span>
+                    <strong>
+                      {stat.value === null
+                        ? stat.unavailableReason
+                          ? t("notScoped")
+                          : t("unavailable")
+                        : String(stat.value)}
+                    </strong>
+                  </li>
+                ))}
+              </ul>
+              <p className="hu-caption">{t("statisticsHint")}</p>
+            </ProfileSection>
+          ) : null}
+
+          <ProfileSection title={t("overviewToolsTitle")}>
+            <ul>
+              {navItems
+                .filter((item) => item.visible && item.id !== "overview")
+                .map((item) => (
+                  <li key={item.id}>
+                    <Link href={`/workspace/editor?section=${item.id}`}>{item.label}</Link>
+                  </li>
+                ))}
+            </ul>
+          </ProfileSection>
+        </>
+      ) : null}
+
+      {activeSection !== "overview" && sectionLoading ? (
+        <p className="hu-body">{t("sectionLoading")}</p>
+      ) : null}
+
+      {activeSection === "directory" && hasTool("directory") && !sectionLoading ? (
+        <ProfileSection title={t("nav.directory")}>
+          <p className="hu-caption">{t("directoryPrivacy")}</p>
+          {directory ? (
+            <ul className="editor-panel__stats" aria-label={t("directoryCountsAria")}>
+              <li>
+                <span>{t("visibleDirectoryTotal")}</span>
+                <strong>{directory.counts.visibleDirectoryTotal}</strong>
               </li>
-            ))}
-          </ul>
-          <p className="hu-caption">
-            These counts are editable-domain inventory for your grant — not site traffic analytics.
-          </p>
+              <li>
+                <span>{t("visibleParticipants")}</span>
+                <strong>{directory.counts.visibleParticipants}</strong>
+              </li>
+              <li>
+                <span>{t("visibleMembers")}</span>
+                <strong>{directory.counts.visibleMembers}</strong>
+              </li>
+              <li>
+                <span>{t("countryPopulationParticipants")}</span>
+                <strong>{directory.counts.countryPopulationParticipants}</strong>
+              </li>
+              <li>
+                <span>{t("countryPopulationMembers")}</span>
+                <strong>{directory.counts.countryPopulationMembers}</strong>
+              </li>
+            </ul>
+          ) : null}
+          <div className="editor-panel__filters">
+            <label>
+              {t("searchDisplayName")}
+              <input
+                value={directorySearch}
+                onChange={(event) => {
+                  setDirectoryOffset(0);
+                  setDirectorySearch(event.target.value);
+                }}
+              />
+            </label>
+            {scope.countryCode ? (
+              <RegionSelect
+                id="editor-directory-region"
+                countryCode={scope.countryCode}
+                value={directoryRegion}
+                onChange={(next) => {
+                  setDirectoryOffset(0);
+                  setDirectoryRegion(next);
+                  setDirectoryCommunity("");
+                }}
+                includeOther={false}
+                label={t("regionFilter")}
+              />
+            ) : null}
+            {scope.countryCode && directoryRegion ? (
+              <CitySelect
+                id="editor-directory-community"
+                countryCode={scope.countryCode}
+                regionCode={directoryRegion}
+                value={directoryCommunity}
+                onChange={(next) => {
+                  setDirectoryOffset(0);
+                  setDirectoryCommunity(next);
+                }}
+                includeOther={false}
+                label={t("communityFilter")}
+              />
+            ) : null}
+            <label>
+              {t("membershipFilter")}
+              <select
+                value={directoryMembership}
+                onChange={(event) => {
+                  setDirectoryOffset(0);
+                  setDirectoryMembership(event.target.value);
+                }}
+              >
+                <option value="">{t("membershipAll")}</option>
+                <option value="participant">{t("participant")}</option>
+                <option value="member">{t("member")}</option>
+              </select>
+            </label>
+          </div>
+          <EditorScopedTable
+            empty={t("directoryEmpty")}
+            headers={[
+              t("displayName"),
+              t("publicProfile"),
+              t("geography"),
+              t("designation"),
+            ]}
+            rows={(directory?.items ?? []).map((row: EditorDirectoryEntry) => [
+              row.displayName,
+              row.publicProfileHref ? (
+                <Link className="admin-panel__link" href={row.publicProfileHref}>
+                  {t("viewProfile")}
+                </Link>
+              ) : (
+                t("profileUnavailable")
+              ),
+              formatGeography(row),
+              row.membershipDesignation === "member" ? t("member") : t("participant"),
+            ])}
+          />
+          <EditorPager
+            offset={directoryOffset}
+            total={directory?.total ?? 0}
+            hasMore={directory?.hasMore ?? false}
+            pageSize={PAGE_SIZE}
+            previousLabel={t("previous")}
+            nextLabel={t("next")}
+            summary={t("pageSummary", {
+              from: (directory?.total ?? 0) === 0 ? 0 : directoryOffset + 1,
+              to: directoryOffset + (directory?.items.length ?? 0),
+              total: directory?.total ?? 0,
+            })}
+            onPrevious={() => setDirectoryOffset(Math.max(0, directoryOffset - PAGE_SIZE))}
+            onNext={() => setDirectoryOffset(directoryOffset + PAGE_SIZE)}
+          />
         </ProfileSection>
       ) : null}
 
-      {actionError ? (
-        <StatusBanner title="Editor action failed" message={actionError} />
-      ) : null}
-
-      {hasTool("initiatives") ? (
-        <ProfileSection title="Initiatives">
+      {activeSection === "initiatives" && hasTool("initiatives") && !sectionLoading ? (
+        <ProfileSection title={t("nav.initiatives")}>
           {editingInitiative ? (
             <EditorInitiativeEditPanel
               initiativeId={editingInitiative.initiativeId}
               initial={editingInitiative}
               onClose={() => setEditingInitiative(null)}
               onSaved={async () => {
-                const result = await fetchEditorInitiatives();
-                setInitiatives(result.items);
+                await reloadInitiatives();
                 await reloadPanel();
               }}
             />
           ) : (
-            <EditorScopedTable
-              empty="No Initiatives in your editing area."
-              headers={["Initiative", "Geography", "Status", "Actions"]}
-              rows={initiatives.map((row) => [
-                row.title,
-                row.geographyLabel,
-                row.blockLabel ?? row.status,
-                <div key={row.initiativeId} className="editor-panel__actions">
-                  <Link className="admin-panel__link" href={row.publicHref}>
-                    View
-                  </Link>
-                  {toolMeta("initiatives")?.mutationSupported &&
-                  !row.administrativelyBlocked ? (
-                    <Button
-                      variant="tertiary"
-                      onClick={() => {
-                        setActionError(null);
-                        void fetchEditorInitiative(row.initiativeId)
-                          .then((initiative) => setEditingInitiative(initiative))
-                          .catch((err: unknown) => setActionError(formatAuthFormError(err)));
-                      }}
-                    >
-                      Edit
-                    </Button>
-                  ) : null}
-                  {toolMeta("initiatives")?.moderationSupported ? (
-                    row.blockAuthority === "ADMIN" ? (
-                      <span className="hu-caption">Blocked by administrator</span>
-                    ) : row.administrativelyBlocked ? (
+            <>
+              <EditorScopedTable
+                empty={t("initiativesEmpty")}
+                headers={[t("initiative"), t("geography"), t("status"), t("actions")]}
+                rows={initiatives.map((row) => [
+                  row.title,
+                  formatGeography(row),
+                  row.blockLabel ?? formatStatus(row.status),
+                  <div key={row.initiativeId} className="editor-panel__actions">
+                    <Link className="admin-panel__link" href={row.publicHref}>
+                      {t("view")}
+                    </Link>
+                    {toolMeta("initiatives")?.mutationSupported &&
+                    !row.administrativelyBlocked ? (
                       <Button
                         variant="tertiary"
                         onClick={() => {
                           setActionError(null);
-                          void unblockEditorInitiative(row.initiativeId)
-                            .then(async () => {
-                              const result = await fetchEditorInitiatives();
-                              setInitiatives(result.items);
-                              await reloadPanel();
-                            })
+                          void fetchEditorInitiative(row.initiativeId)
+                            .then((initiative) => setEditingInitiative(initiative))
                             .catch((err: unknown) => setActionError(formatAuthFormError(err)));
                         }}
                       >
-                        Unblock
+                        {t("edit")}
                       </Button>
-                    ) : (
-                      <Button
-                        variant="tertiary"
-                        onClick={() => {
-                          setActionError(null);
-                          void blockEditorInitiative(row.initiativeId)
-                            .then(async () => {
-                              const result = await fetchEditorInitiatives();
-                              setInitiatives(result.items);
-                              await reloadPanel();
-                            })
-                            .catch((err: unknown) => setActionError(formatAuthFormError(err)));
-                        }}
-                      >
-                        Block
-                      </Button>
-                    )
-                  ) : null}
-                </div>,
-              ])}
-            />
+                    ) : null}
+                    {toolMeta("initiatives")?.moderationSupported ? (
+                      row.blockAuthority === "ADMIN" ? (
+                        <span className="hu-caption">{t("blockedByAdministrator")}</span>
+                      ) : row.administrativelyBlocked ? (
+                        <Button
+                          variant="tertiary"
+                          onClick={() => {
+                            setActionError(null);
+                            void unblockEditorInitiative(row.initiativeId)
+                              .then(async () => {
+                                await reloadInitiatives();
+                                await reloadPanel();
+                              })
+                              .catch((err: unknown) => setActionError(formatAuthFormError(err)));
+                          }}
+                        >
+                          {t("unblock")}
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="tertiary"
+                          onClick={() => {
+                            setActionError(null);
+                            void blockEditorInitiative(row.initiativeId)
+                              .then(async () => {
+                                await reloadInitiatives();
+                                await reloadPanel();
+                              })
+                              .catch((err: unknown) => setActionError(formatAuthFormError(err)));
+                          }}
+                        >
+                          {t("block")}
+                        </Button>
+                      )
+                    ) : null}
+                  </div>,
+                ])}
+              />
+              <EditorPager
+                offset={initiativeOffset}
+                total={initiativeTotal}
+                hasMore={initiativeHasMore}
+                pageSize={PAGE_SIZE}
+                previousLabel={t("previous")}
+                nextLabel={t("next")}
+                summary={t("pageSummary", {
+                  from: initiativeTotal === 0 ? 0 : initiativeOffset + 1,
+                  to: initiativeOffset + initiatives.length,
+                  total: initiativeTotal,
+                })}
+                onPrevious={() => setInitiativeOffset(Math.max(0, initiativeOffset - PAGE_SIZE))}
+                onNext={() => setInitiativeOffset(initiativeOffset + PAGE_SIZE)}
+              />
+            </>
           )}
         </ProfileSection>
       ) : null}
 
-      {hasTool("public-choice") ? (
-        <ProfileSection title="Public Choice">
-          <p className="hu-caption">
-            Edit and moderate elections/candidates in your editing area when those capabilities are
-            granted. Admin blocks cannot be removed by Editors.
-          </p>
+      {activeSection === "public-choice" && hasTool("public-choice") && !sectionLoading ? (
+        <ProfileSection title={t("nav.publicChoice")}>
+          <p className="hu-caption">{t("publicChoiceHint")}</p>
           {editingInitiative &&
           editingInitiative.lifecycleProfile === "PUBLIC_CHOICE" &&
           !hasTool("initiatives") ? (
@@ -391,8 +744,7 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
               initial={editingInitiative}
               onClose={() => setEditingInitiative(null)}
               onSaved={async () => {
-                const result = await fetchEditorPublicChoice();
-                setElections(result.items);
+                await reloadElections();
                 await reloadPanel();
               }}
             />
@@ -409,12 +761,17 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                     setEditingCandidateId(null);
                   }}
                 >
-                  Back to elections
+                  {t("backToElections")}
                 </Button>
               </div>
               <EditorScopedTable
-                empty="No candidates in this election."
-                headers={["Name", t("collaboration.vote.campaignPage"), "Blocked", "Actions"]}
+                empty={t("candidatesEmpty")}
+                headers={[
+                  t("name"),
+                  tExperience("collaboration.vote.campaignPage"),
+                  t("blocked"),
+                  t("actions"),
+                ]}
                 rows={pcCandidates.map((candidate) => {
                   const isEditing = editingCandidateId === candidate.candidateId;
                   if (isEditing) {
@@ -426,19 +783,19 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                       />,
                       <div key="fields" className="editor-panel__invite">
                         <input
-                          aria-label={t("publicChoice.candidateSubmit.informationPageUrlLabel")}
-                          placeholder={t("publicChoice.candidateSubmit.informationPageUrlLabel")}
+                          aria-label={tExperience("publicChoice.candidateSubmit.informationPageUrlLabel")}
+                          placeholder={tExperience("publicChoice.candidateSubmit.informationPageUrlLabel")}
                           inputMode="url"
                           value={editCandidateCampaign}
                           onChange={(event) => setEditCandidateCampaign(event.target.value)}
                         />
                         <input
-                          placeholder="Photo URL"
+                          placeholder={t("photoUrl")}
                           value={editCandidatePhoto}
                           onChange={(event) => setEditCandidatePhoto(event.target.value)}
                         />
                       </div>,
-                      candidate.isBlocked ? "Yes" : "No",
+                      candidate.isBlocked ? t("yes") : t("no"),
                       <div key="actions" className="editor-panel__actions">
                         <Button
                           variant="primary"
@@ -457,19 +814,19 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                               .catch((err: unknown) =>
                                 setActionError(
                                   isInvalidPublicChoiceInformationPageUrlError(err)
-                                    ? t("publicChoice.candidateSubmit.invalidInformationPageUrl")
+                                    ? tExperience("publicChoice.candidateSubmit.invalidInformationPageUrl")
                                     : formatAuthFormError(err),
                                 ),
                               );
                           }}
                         >
-                          Save
+                          {t("save")}
                         </Button>
                         <Button
                           variant="tertiary"
                           onClick={() => setEditingCandidateId(null)}
                         >
-                          Cancel
+                          {t("cancel")}
                         </Button>
                       </div>,
                     ];
@@ -477,7 +834,7 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                   return [
                     candidate.name,
                     candidate.campaignPageUrl ?? "—",
-                    candidate.blockLabel ?? (candidate.isBlocked ? "Blocked" : "No"),
+                    candidate.blockLabel ?? (candidate.isBlocked ? t("blocked") : t("no")),
                     <div key={candidate.candidateId} className="editor-panel__actions">
                       {toolMeta("public-choice")?.mutationSupported &&
                       !candidate.isBlocked ? (
@@ -490,12 +847,12 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                             setEditCandidatePhoto(candidate.photoUrl ?? "");
                           }}
                         >
-                          Edit
+                          {t("edit")}
                         </Button>
                       ) : null}
                       {toolMeta("public-choice")?.moderationSupported ? (
                         candidate.blockAuthority === "ADMIN" ? (
-                          <span className="hu-caption">Blocked by administrator</span>
+                          <span className="hu-caption">{t("blockedByAdministrator")}</span>
                         ) : candidate.isBlocked ? (
                           <Button
                             variant="tertiary"
@@ -515,7 +872,7 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                                 );
                             }}
                           >
-                            Unblock
+                            {t("unblock")}
                           </Button>
                         ) : (
                           <Button
@@ -536,12 +893,12 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                                 );
                             }}
                           >
-                            Block
+                            {t("block")}
                           </Button>
                         )
                       ) : candidate.isBlocked ? (
                         <span className="hu-caption">
-                          {candidate.blockLabel ?? "Blocked"}
+                          {candidate.blockLabel ?? t("blocked")}
                         </span>
                       ) : null}
                     </div>,
@@ -550,95 +907,110 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
               />
             </div>
           ) : (
-            <EditorScopedTable
-              empty="No Public Choice elections in your editing area."
-              headers={["Election", "Geography", "Candidates", "Status", "Actions"]}
-              rows={elections.map((row) => [
-                row.electionTitle,
-                row.geographyLabel,
-                String(row.candidateCount),
-                row.blockLabel ?? row.votingStatus,
-                <div key={row.initiativeId} className="editor-panel__actions">
-                  <Link className="admin-panel__link" href={row.publicHref}>
-                    View
-                  </Link>
-                  {toolMeta("public-choice")?.mutationSupported &&
-                  !row.administrativelyBlocked ? (
+            <>
+              <EditorScopedTable
+                empty={t("electionsEmpty")}
+                headers={[t("election"), t("geography"), t("candidates"), t("status"), t("actions")]}
+                rows={elections.map((row) => [
+                  row.electionTitle,
+                  formatGeography(row),
+                  String(row.candidateCount),
+                  row.blockLabel ?? formatStatus(row.votingStatus),
+                  <div key={row.initiativeId} className="editor-panel__actions">
+                    <Link className="admin-panel__link" href={row.publicHref}>
+                      {t("view")}
+                    </Link>
+                    {toolMeta("public-choice")?.mutationSupported &&
+                    !row.administrativelyBlocked ? (
+                      <Button
+                        variant="tertiary"
+                        onClick={() => {
+                          setActionError(null);
+                          void fetchEditorInitiative(row.initiativeId)
+                            .then((initiative) => setEditingInitiative(initiative))
+                            .catch((err: unknown) => setActionError(formatAuthFormError(err)));
+                        }}
+                      >
+                        {t("editElection")}
+                      </Button>
+                    ) : null}
                     <Button
                       variant="tertiary"
                       onClick={() => {
                         setActionError(null);
-                        void fetchEditorInitiative(row.initiativeId)
-                          .then((initiative) => setEditingInitiative(initiative))
+                        void fetchEditorPublicChoiceCandidates(row.initiativeId)
+                          .then((detail) => {
+                            setPcDetailId(detail.initiativeId);
+                            setPcElectionTitle(detail.electionTitle);
+                            setPcCandidates(detail.candidates);
+                          })
                           .catch((err: unknown) => setActionError(formatAuthFormError(err)));
                       }}
                     >
-                      Edit election
+                      {t("candidates")}
                     </Button>
-                  ) : null}
-                  <Button
-                    variant="tertiary"
-                    onClick={() => {
-                      setActionError(null);
-                      void fetchEditorPublicChoiceCandidates(row.initiativeId)
-                        .then((detail) => {
-                          setPcDetailId(detail.initiativeId);
-                          setPcElectionTitle(detail.electionTitle);
-                          setPcCandidates(detail.candidates);
-                        })
-                        .catch((err: unknown) => setActionError(formatAuthFormError(err)));
-                    }}
-                  >
-                    Candidates
-                  </Button>
-                  {toolMeta("public-choice")?.moderationSupported ? (
-                    row.blockAuthority === "ADMIN" ? (
-                      <span className="hu-caption">Blocked by administrator</span>
-                    ) : row.administrativelyBlocked ? (
-                      <Button
-                        variant="tertiary"
-                        onClick={() => {
-                          setActionError(null);
-                          void unblockEditorInitiative(row.initiativeId)
-                            .then(async () => {
-                              const result = await fetchEditorPublicChoice();
-                              setElections(result.items);
-                              await reloadPanel();
-                            })
-                            .catch((err: unknown) => setActionError(formatAuthFormError(err)));
-                        }}
-                      >
-                        Unblock
-                      </Button>
-                    ) : (
-                      <Button
-                        variant="tertiary"
-                        onClick={() => {
-                          setActionError(null);
-                          void blockEditorInitiative(row.initiativeId)
-                            .then(async () => {
-                              const result = await fetchEditorPublicChoice();
-                              setElections(result.items);
-                              await reloadPanel();
-                            })
-                            .catch((err: unknown) => setActionError(formatAuthFormError(err)));
-                        }}
-                      >
-                        Block
-                      </Button>
-                    )
-                  ) : null}
-                </div>,
-              ])}
-            />
+                    {toolMeta("public-choice")?.moderationSupported ? (
+                      row.blockAuthority === "ADMIN" ? (
+                        <span className="hu-caption">{t("blockedByAdministrator")}</span>
+                      ) : row.administrativelyBlocked ? (
+                        <Button
+                          variant="tertiary"
+                          onClick={() => {
+                            setActionError(null);
+                            void unblockEditorInitiative(row.initiativeId)
+                              .then(async () => {
+                                await reloadElections();
+                                await reloadPanel();
+                              })
+                              .catch((err: unknown) => setActionError(formatAuthFormError(err)));
+                          }}
+                        >
+                          {t("unblock")}
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="tertiary"
+                          onClick={() => {
+                            setActionError(null);
+                            void blockEditorInitiative(row.initiativeId)
+                              .then(async () => {
+                                await reloadElections();
+                                await reloadPanel();
+                              })
+                              .catch((err: unknown) => setActionError(formatAuthFormError(err)));
+                          }}
+                        >
+                          {t("block")}
+                        </Button>
+                      )
+                    ) : null}
+                  </div>,
+                ])}
+              />
+              <EditorPager
+                offset={electionOffset}
+                total={electionTotal}
+                hasMore={electionHasMore}
+                pageSize={PAGE_SIZE}
+                previousLabel={t("previous")}
+                nextLabel={t("next")}
+                summary={t("pageSummary", {
+                  from: electionTotal === 0 ? 0 : electionOffset + 1,
+                  to: electionOffset + elections.length,
+                  total: electionTotal,
+                })}
+                onPrevious={() => setElectionOffset(Math.max(0, electionOffset - PAGE_SIZE))}
+                onNext={() => setElectionOffset(electionOffset + PAGE_SIZE)}
+              />
+            </>
           )}
         </ProfileSection>
       ) : null}
 
-      {hasTool("media-resources") ? (
-        <ProfileSection title="Media Resources">
+      {activeSection === "media-resources" && hasTool("media-resources") && !sectionLoading ? (
+        <ProfileSection title={t("nav.mediaResources")}>
           {toolMeta("media-resources")?.mutationSupported === false ? (
-            <p className="hu-caption">{toolMeta("media-resources")?.unavailableReason}</p>
+            <p className="hu-caption">{t("mediaRegionCityUnavailable")}</p>
           ) : (
             <>
               <div className="editor-panel__actions">
@@ -651,7 +1023,7 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                     setMediaFormOpen(true);
                   }}
                 >
-                  Add media resource
+                  {t("addMedia")}
                 </Button>
               </div>
               {mediaFormOpen ? (
@@ -689,9 +1061,9 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                       .catch((err: unknown) => setActionError(formatAuthFormError(err)));
                   }}
                 >
-                  <h3>{mediaEditingId ? "Edit media resource" : "Add media resource"}</h3>
+                  <h3>{mediaEditingId ? t("editMedia") : t("addMedia")}</h3>
                   <label>
-                    Type
+                    {t("type")}
                     <select
                       value={mediaForm.resourceType}
                       disabled={Boolean(mediaEditingId)}
@@ -702,14 +1074,14 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                         }))
                       }
                     >
-                      <option value="TRUSTED_MEDIA">Trusted media</option>
-                      <option value="NEWS_SOURCE">News source</option>
-                      <option value="FACT_CHECKING">Fact checking</option>
-                      <option value="PROPAGANDA_ANALYSIS">Propaganda analysis</option>
+                      <option value="TRUSTED_MEDIA">{t("trustedMedia")}</option>
+                      <option value="NEWS_SOURCE">{t("newsSource")}</option>
+                      <option value="FACT_CHECKING">{t("factChecking")}</option>
+                      <option value="PROPAGANDA_ANALYSIS">{t("propagandaAnalysis")}</option>
                     </select>
                   </label>
                   <label>
-                    Scope
+                    {t("scope")}
                     <select
                       value={mediaForm.scopeType}
                       onChange={(event) => {
@@ -721,13 +1093,13 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                         }));
                       }}
                     >
-                      <option value="WORLD">WORLD</option>
-                      <option value="COUNTRY">COUNTRY</option>
+                      <option value="WORLD">{t("world")}</option>
+                      <option value="COUNTRY">{t("country")}</option>
                     </select>
                   </label>
                   {mediaForm.scopeType === "COUNTRY" ? (
                     <label>
-                      Country
+                      {t("country")}
                       <select
                         value={mediaForm.countryCode ?? ""}
                         onChange={(event) =>
@@ -738,17 +1110,17 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                         }
                         required
                       >
-                        <option value="">Select country</option>
+                        <option value="">{t("selectCountry")}</option>
                         {countryOptions.map((country) => (
                           <option key={country.code} value={country.code}>
-                            {country.label}
+                            {resolveCountryName(country.code, country.label)}
                           </option>
                         ))}
                       </select>
                     </label>
                   ) : null}
                   <label>
-                    Name
+                    {t("name")}
                     <input
                       value={mediaForm.name}
                       onChange={(event) =>
@@ -758,7 +1130,7 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                     />
                   </label>
                   <label>
-                    Logo label
+                    {t("logoLabel")}
                     <input
                       value={mediaForm.logoLabel}
                       onChange={(event) =>
@@ -768,7 +1140,7 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                     />
                   </label>
                   <label>
-                    Website URL
+                    {t("websiteUrl")}
                     <input
                       value={mediaForm.websiteUrl}
                       onChange={(event) =>
@@ -778,7 +1150,7 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                     />
                   </label>
                   <label>
-                    Logo URL
+                    {t("logoUrl")}
                     <input
                       value={mediaForm.logoUrl ?? ""}
                       onChange={(event) =>
@@ -791,7 +1163,7 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                   </label>
                   <div className="editor-panel__actions">
                     <Button type="submit" variant="primary">
-                      {mediaEditingId ? "Save" : "Create"}
+                      {mediaEditingId ? t("save") : t("create")}
                     </Button>
                     <Button
                       type="button"
@@ -801,18 +1173,20 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                         setMediaEditingId(null);
                       }}
                     >
-                      Cancel
+                      {t("cancel")}
                     </Button>
                   </div>
                 </form>
               ) : null}
               <EditorScopedTable
-                empty="No Media Resources in your editing area."
-                headers={["Name", "Scope", "Status", "Actions"]}
+                empty={t("mediaEmpty")}
+                headers={[t("name"), t("scope"), t("status"), t("actions")]}
                 rows={media.map((row) => [
                   row.name,
-                  row.scopeType === "WORLD" ? "World" : `Country ${row.countryCode ?? ""}`,
-                  row.active ? "Active" : "Inactive",
+                  row.scopeType === "WORLD"
+                    ? t("world")
+                    : `${t("country")} ${row.countryCode ? resolveCountryName(row.countryCode, row.countryCode) : ""}`,
+                  row.active ? t("active") : t("inactive"),
                   <div key={row.id} className="editor-panel__actions">
                     <Button
                       variant="tertiary"
@@ -834,7 +1208,7 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                         setMediaFormOpen(true);
                       }}
                     >
-                      Edit
+                      {t("edit")}
                     </Button>
                     <Button
                       variant="tertiary"
@@ -852,7 +1226,7 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                           .catch((err: unknown) => setActionError(formatAuthFormError(err)));
                       }}
                     >
-                      {row.active ? "Deactivate" : "Activate"}
+                      {row.active ? t("deactivate") : t("activate")}
                     </Button>
                   </div>,
                 ])}
@@ -862,10 +1236,10 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
         </ProfileSection>
       ) : null}
 
-      {hasTool("country-people") ? (
-        <ProfileSection title="Country Team & Partners">
+      {activeSection === "country-people" && hasTool("country-people") && !sectionLoading ? (
+        <ProfileSection title={t("nav.teamPartners")}>
           {toolMeta("country-people")?.mutationSupported === false ? (
-            <p className="hu-caption">{toolMeta("country-people")?.unavailableReason}</p>
+            <p className="hu-caption">{t("peopleRegionCityUnavailable")}</p>
           ) : (
             <>
               <div className="editor-panel__actions">
@@ -884,7 +1258,7 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                     setPeopleFormOpen(true);
                   }}
                 >
-                  Add entry
+                  {t("addEntry")}
                 </Button>
               </div>
               {peopleFormOpen ? (
@@ -907,9 +1281,9 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                       .catch((err: unknown) => setActionError(formatAuthFormError(err)));
                   }}
                 >
-                  <h3>{peopleEditingId ? "Edit entry" : "Add entry"}</h3>
+                  <h3>{peopleEditingId ? t("editEntry") : t("addEntry")}</h3>
                   <label>
-                    Country
+                    {t("country")}
                     <select
                       value={peopleForm.countryCode}
                       onChange={(event) =>
@@ -921,13 +1295,13 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                     >
                       {countryOptions.map((country) => (
                         <option key={country.code} value={country.code}>
-                          {country.label}
+                          {resolveCountryName(country.code, country.label)}
                         </option>
                       ))}
                     </select>
                   </label>
                   <label>
-                    Type
+                    {t("type")}
                     <select
                       value={peopleForm.entryType}
                       disabled={Boolean(peopleEditingId)}
@@ -938,12 +1312,12 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                         }))
                       }
                     >
-                      <option value="TEAM_MEMBER">Team member</option>
-                      <option value="PARTNER">Partner</option>
+                      <option value="TEAM_MEMBER">{t("teamMember")}</option>
+                      <option value="PARTNER">{t("partner")}</option>
                     </select>
                   </label>
                   <label>
-                    Name
+                    {t("name")}
                     <input
                       value={peopleForm.name}
                       onChange={(event) =>
@@ -953,7 +1327,7 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                     />
                   </label>
                   <label>
-                    Role / Position
+                    {t("roleOrPosition")}
                     <input
                       value={peopleForm.roleOrPosition ?? ""}
                       onChange={(event) =>
@@ -965,7 +1339,7 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                     />
                   </label>
                   <label>
-                    Website URL
+                    {t("websiteUrl")}
                     <input
                       value={peopleForm.websiteUrl ?? ""}
                       onChange={(event) =>
@@ -978,7 +1352,7 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                   </label>
                   <div className="editor-panel__actions">
                     <Button type="submit" variant="primary">
-                      {peopleEditingId ? "Save" : "Create"}
+                      {peopleEditingId ? t("save") : t("create")}
                     </Button>
                     <Button
                       type="button"
@@ -988,19 +1362,19 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                         setPeopleEditingId(null);
                       }}
                     >
-                      Cancel
+                      {t("cancel")}
                     </Button>
                   </div>
                 </form>
               ) : null}
               <EditorScopedTable
-                empty="No Team & Partners entries in your editing area."
-                headers={["Name", "Country", "Type", "Status", "Actions"]}
+                empty={t("peopleEmpty")}
+                headers={[t("name"), t("country"), t("type"), t("status"), t("actions")]}
                 rows={people.map((row) => [
                   row.name,
-                  row.countryCode,
-                  row.entryType,
-                  row.active ? "Active" : "Inactive",
+                  resolveCountryName(row.countryCode, row.countryCode),
+                  row.entryType === "PARTNER" ? t("partner") : t("teamMember"),
+                  row.active ? t("active") : t("inactive"),
                   <div key={row.entryId} className="editor-panel__actions">
                     <Button
                       variant="tertiary"
@@ -1020,7 +1394,7 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                         setPeopleFormOpen(true);
                       }}
                     >
-                      Edit
+                      {t("edit")}
                     </Button>
                     <Button
                       variant="tertiary"
@@ -1038,7 +1412,7 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                           .catch((err: unknown) => setActionError(formatAuthFormError(err)));
                       }}
                     >
-                      {row.active ? "Deactivate" : "Activate"}
+                      {row.active ? t("deactivate") : t("activate")}
                     </Button>
                   </div>,
                 ])}
@@ -1048,8 +1422,8 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
         </ProfileSection>
       ) : null}
 
-      {hasTool("beta-access") ? (
-        <ProfileSection title="Beta Access">
+      {activeSection === "beta-access" && hasTool("beta-access") && !sectionLoading ? (
+        <ProfileSection title={t("nav.betaAccess")}>
           <form
             className="editor-panel__invite"
             onSubmit={(event) => {
@@ -1064,7 +1438,7 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
                 .catch((err: unknown) => setActionError(formatAuthFormError(err)));
             }}
           >
-            <label htmlFor="editor-beta-email">Invite email</label>
+            <label htmlFor="editor-beta-email">{t("inviteEmail")}</label>
             <input
               id="editor-beta-email"
               type="email"
@@ -1073,16 +1447,53 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
               required
             />
             <Button type="submit" variant="primary">
-              Create invite
+              {t("createInvite")}
             </Button>
           </form>
           <EditorScopedTable
-            empty="No invites created by you yet."
-            headers={["Email", "Status"]}
-            rows={invites.map((row) => [row.email, row.status])}
+            empty={t("invitesEmpty")}
+            headers={[t("email"), t("status")]}
+            rows={invites.map((row) => [row.email, localizeLifecycle(row.status)])}
           />
         </ProfileSection>
       ) : null}
+    </div>
+  );
+}
+
+function EditorPager(props: {
+  offset: number;
+  total: number;
+  hasMore: boolean;
+  pageSize: number;
+  previousLabel: string;
+  nextLabel: string;
+  summary: string;
+  onPrevious: () => void;
+  onNext: () => void;
+}) {
+  if (props.total <= props.pageSize && props.offset === 0) {
+    return null;
+  }
+  return (
+    <div className="editor-panel__pager">
+      <span className="hu-caption">{props.summary}</span>
+      <Button
+        type="button"
+        variant="tertiary"
+        disabled={props.offset <= 0}
+        onClick={props.onPrevious}
+      >
+        {props.previousLabel}
+      </Button>
+      <Button
+        type="button"
+        variant="tertiary"
+        disabled={!props.hasMore}
+        onClick={props.onNext}
+      >
+        {props.nextLabel}
+      </Button>
     </div>
   );
 }

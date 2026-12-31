@@ -59,6 +59,14 @@ describe("Pack 12A — capability IDs", () => {
       "MEDIA_RESOURCE_EDIT",
       "COUNTRY_PEOPLE_EDIT",
       "BETA_ACCESS_EDIT",
+      "ANALYTICS_TRAFFIC_READ",
+      "ANALYTICS_PAGES_READ",
+      "DIRECTORY_READ",
+      "CIVIC_ACTIVITY_READ",
+      "GEO_DEVELOPMENT_READ",
+      "EDITOR_NOTIFICATIONS_READ",
+      "RRP_OVERVIEW_READ",
+      "MODERATION_HISTORY_READ",
     ]);
 
     assert.deepEqual(normalizeEditorCapabilities(["MEDIA_RESOURCE_EDIT", "INITIATIVE_EDIT"]), [

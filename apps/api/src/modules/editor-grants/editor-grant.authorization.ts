@@ -1,10 +1,11 @@
 import type {
   AuthUserAccountRole,
   EditorCapabilityId,
+  EditorGeographicScope,
   EditorGrantRecord,
   EditorGrantStatus,
 } from "@hu/types";
-import { EDITOR_CAPABILITY_IDS } from "@hu/types";
+import { EDITOR_CAPABILITY_IDS, isEditorCountryOnlyCapability } from "@hu/types";
 
 import {
   AdministrationForbiddenError,
@@ -40,6 +41,21 @@ export function normalizeEditorCapabilities(
     throw new AdministrationValidationError("At least one editing permission is required.");
   }
   return EDITOR_CAPABILITY_IDS.filter((id) => unique.has(id));
+}
+
+export function assertEditorCapabilitiesCompatibleWithScope(
+  capabilities: readonly EditorCapabilityId[],
+  scope: EditorGeographicScope,
+): void {
+  const countryOnly = capabilities.filter((id) => isEditorCountryOnlyCapability(id));
+  if (countryOnly.length === 0) {
+    return;
+  }
+  if (scope.level !== "COUNTRY" || !scope.countryCode) {
+    throw new AdministrationValidationError(
+      "Territorial read permissions can be assigned only to Country Editor grants.",
+    );
+  }
 }
 
 export interface EditorAuthorizationActor {
@@ -164,4 +180,44 @@ export async function assertEditorCanMutate(input: {
 
 export function isActiveEditorStatus(status: EditorGrantStatus | null | undefined): boolean {
   return status === "ACTIVE";
+}
+
+/**
+ * HU-EDITOR-PANEL-02/03/04 — new territorial read endpoints.
+ * Admins do not use the Editor Panel. Territory comes from the live ACTIVE grant.
+ */
+export async function assertActiveCountryEditorCapability(input: {
+  actorUserId: string;
+  capability: EditorCapabilityId;
+}): Promise<{
+  actor: EditorAuthorizationActor;
+  grant: EditorGrantRecord;
+  countryCode: string;
+}> {
+  const actor = await resolveEditorAuthorizationActor(input.actorUserId);
+
+  if (actor.role === "admin") {
+    throw new AdministrationForbiddenError(
+      "Editor Panel is available to active Editors only. Use the Admin Panel for administration.",
+    );
+  }
+
+  const grant = assertActiveEditorGrant(actor);
+  if (!grant.capabilities.includes(input.capability)) {
+    throw new AdministrationInsufficientCapabilityError(
+      input.capability,
+      `Editor capability ${input.capability} is required.`,
+    );
+  }
+  if (grant.geographicScope.level !== "COUNTRY" || !grant.geographicScope.countryCode) {
+    throw new AdministrationScopeMismatchError(
+      "This capability is available only for Country Editor grants.",
+    );
+  }
+
+  return {
+    actor,
+    grant,
+    countryCode: grant.geographicScope.countryCode,
+  };
 }

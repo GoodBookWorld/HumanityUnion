@@ -2300,10 +2300,22 @@ export type {
   UpdateEditorGrantInput,
 } from "./editor-grant.js";
 export {
+  EDITOR_ACTIVATED_PANEL_CAPABILITY_IDS,
   EDITOR_ASSIGNABLE_CAPABILITY_IDS,
+  EDITOR_CAPABILITY_GROUPS,
   EDITOR_CAPABILITY_IDS,
   EDITOR_CAPABILITY_LABELS,
+  EDITOR_COUNTRY_ONLY_CAPABILITY_IDS,
+  isEditorActivatedPanelCapability,
+  isEditorCountryOnlyCapability,
 } from "./editor-grant.js";
+export type {
+  EditorDirectoryCounts,
+  EditorDirectoryEntry,
+  EditorDirectoryMembershipDesignation,
+  EditorDirectoryQuery,
+  EditorDirectoryResponse,
+} from "./editor-directory.js";
 export type {
   SeoPageOverride,
   SeoPageOverrideFamily,

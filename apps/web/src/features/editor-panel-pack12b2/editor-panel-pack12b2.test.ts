@@ -53,8 +53,8 @@ describe("Pack 12B2 — Editor Panel operational workflows", () => {
     const section = readWeb("features/administration/components/EditorPanelSection.tsx");
     assert.match(section, /fetchEditorPublicChoiceCandidates/);
     assert.match(section, /updateEditorPublicChoiceCandidate/);
-    assert.match(section, /Edit candidates|Candidates/);
-    assert.match(section, /Edit election/);
+    assert.match(section, /t\("candidates"\)|Candidates/);
+    assert.match(section, /t\("editElection"\)|Edit election/);
     assert.doesNotMatch(section, /block-candidate|unblock-candidate/);
   });
 

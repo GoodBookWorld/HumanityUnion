@@ -22,7 +22,7 @@ describe("Pack 12C — Editor Panel moderation UI", () => {
     assert.match(section, /blockEditorPublicChoiceCandidate/);
     assert.match(section, /unblockEditorPublicChoiceCandidate/);
     assert.match(section, /moderationSupported/);
-    assert.match(section, /Blocked by administrator/);
+    assert.match(section, /blockedByAdministrator|Blocked by administrator/);
     assert.doesNotMatch(section, /Block \/ unblock remains Administrator-only/);
   });
 

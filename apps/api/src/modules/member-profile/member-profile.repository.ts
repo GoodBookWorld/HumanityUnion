@@ -204,6 +204,25 @@ export async function listPublicSitemapMemberProfileDocuments(): Promise<
   }));
 }
 
+/**
+ * HU-EDITOR-PANEL-02 — active public profiles for the Editor directory.
+ * Privacy is enforced in the query: only active + public profiles leave Mongo.
+ * The returned records are still projected through the Editor-safe mapper.
+ */
+export async function listActivePublicMemberProfiles(): Promise<MemberProfile[]> {
+  await ensureMemberProfileMongoReady();
+
+  const collection = getMongoCollection<MemberProfileDocument>(MONGO_COLLECTIONS.memberProfiles);
+  const documents = await collection
+    .find({
+      profileVisibility: "public",
+      status: "active",
+    })
+    .toArray();
+
+  return documents.map((document) => stripDocument(document));
+}
+
 export async function findMemberProfilesByUserIds(
   userIds: readonly string[],
 ): Promise<Map<string, MemberProfile>> {
