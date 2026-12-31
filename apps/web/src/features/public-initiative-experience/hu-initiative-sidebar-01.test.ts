@@ -62,6 +62,30 @@ describe("HU-INITIATIVE-SIDEBAR-01 — unified Standard Initiative sidebar", () 
     assert.ok(alliesAt > participationAt);
     assert.ok(revisionsAt > alliesAt);
     assert.ok(relatedAt > revisionsAt);
+    assert.doesNotMatch(sidebar, /PublicInitiativeLatestInitiatives/);
+    assert.doesNotMatch(standardBlock, /PublicInitiativeLatestInitiatives/);
+  });
+
+  it("keeps the Author Working Sidebar for stage-only authoring tools", () => {
+    const sidebarSlot = readWeb(
+      "features/public-initiative-experience/components/PublicExperienceSidebarOrChannel.tsx",
+    );
+    const workingSidebar = readWeb(
+      "features/initiative-lifecycle-stage-workspace/components/InitiativeLifecycleWorkingSidebar.tsx",
+    );
+    const stageWorkspace = readWeb(
+      "features/initiative-lifecycle-stage-workspace/components/InitiativeLifecycleStageWorkspace.tsx",
+    );
+
+    assert.match(sidebarSlot, /<InitiativeLifecycleWorkingSidebar/);
+    assert.match(sidebarSlot, /viewerRole === "author"/);
+    assert.match(sidebarSlot, /isInitiativeLifecycleAuthorWorkspaceStage/);
+    assert.match(workingSidebar, /InitiativeImplementationCommitmentProposalInbox/);
+    assert.match(workingSidebar, /InitiativeImplementationTrackingProgressInbox/);
+    assert.match(workingSidebar, /HumanityUnionAssistantOpenButton/);
+    assert.match(workingSidebar, /author\.sidebar\.draftCompleteness/);
+    assert.match(stageWorkspace, /author\.shared\.publicPreview/);
+    assert.match(stageWorkspace, /author\.shared\.nextStage/);
   });
 
   it("stacks Revision History version, status labels, and date without a technical initiative id", async () => {

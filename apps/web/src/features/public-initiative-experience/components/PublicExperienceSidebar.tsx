@@ -1,6 +1,6 @@
 "use client";
 
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps } from "react";
 import { useTranslations } from "next-intl";
 
 import type {
@@ -8,7 +8,6 @@ import type {
   InitiativeLifecycleProfile,
   PublicInitiativeSupportStatistics as PublicInitiativeSupportStatisticsModel,
   PublicInitiativeWithVersionHistory,
-  WorldInitiativeCardProjection,
 } from "@hu/types";
 import { resolveInitiativeLifecycleProfile } from "@hu/types";
 
@@ -24,7 +23,6 @@ import {
   type AdminReadOnlyElectionBallot,
 } from "./AdminReadOnlyElectionBallot";
 import { PublicChoiceElectionSidebarWidget } from "./PublicChoiceElectionSidebarWidget";
-import { PublicInitiativeLatestInitiatives } from "./PublicInitiativeLatestInitiatives";
 import { PublicInitiativeRevisionHistory } from "./PublicInitiativeRevisionHistory";
 import { PublicInitiativeSupportStatistics } from "./PublicInitiativeSupportStatistics";
 import { YourParticipationPanel } from "./YourParticipationPanel";
@@ -34,12 +32,10 @@ interface PublicExperienceSidebarProps {
   supportLabel?: string;
   statistics: PublicInitiativeSupportStatisticsModel;
   revisionHistory: PublicInitiativeWithVersionHistory;
-  latestInitiatives: WorldInitiativeCardProjection[];
   onSignalChange: ComponentProps<typeof PublicInitiativeSupportStatistics>["onSignalChange"];
   onBookmarkToggle: () => void;
   onRevisionSelect: (version: number) => void;
   supportBusy?: boolean;
-  latestInitiativesSlot?: ReactNode;
   /** Phase 05 — Collective Participation Journey (optional soft field). */
   participationJourney?: CollectiveParticipationJourney | null;
   viewerIsSteward?: boolean;
@@ -58,12 +54,10 @@ export function PublicExperienceSidebar({
   supportLabel,
   statistics,
   revisionHistory,
-  latestInitiatives,
   onSignalChange,
   onBookmarkToggle,
   onRevisionSelect,
   supportBusy = false,
-  latestInitiativesSlot,
   participationJourney = null,
   viewerIsSteward = false,
   lifecycleProfile = null,
@@ -146,9 +140,6 @@ export function PublicExperienceSidebar({
         readOnly={readOnly}
       />
       <DeferredRelatedInitiatives initiativeId={initiativeId} />
-      {latestInitiativesSlot ?? (
-        <PublicInitiativeLatestInitiatives initiatives={latestInitiatives} />
-      )}
     </>
   );
 }

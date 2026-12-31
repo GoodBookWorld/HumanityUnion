@@ -58,11 +58,12 @@ interface PublicExperienceSidebarOrChannelProps extends PublicExperienceSidebarP
 }
 
 /**
- * HU-INITIATIVE-SIDEBAR-01 — Standard Initiative detail pages share one civic
- * right sidebar. Channel/Sessions membership must not replace that sidebar.
- * Author Working Sidebar remains the existing lifecycle-stage authoring
- * surface; Public Choice and admin read-only keep the allowlisted public
- * sidebar.
+ * HU-INITIATIVE-SIDEBAR-01 / 01B — Standard Initiative detail pages share one
+ * civic right sidebar. Channel/Sessions membership must not replace that
+ * sidebar. Author Working Sidebar remains the lifecycle-stage authoring
+ * surface because stage assistant insights, draft completeness, and the
+ * Commitment/Tracking inboxes live only there. Public Choice and admin
+ * read-only keep the allowlisted public sidebar.
  */
 export function PublicExperienceSidebarOrChannel({
   currentStageId: _currentStageId,

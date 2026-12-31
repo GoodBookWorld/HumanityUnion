@@ -661,7 +661,6 @@ export function PublicInitiativeExperiencePage({
             initiativeDisplayTitle={initiativePresentation.title}
             statistics={experience.supportStatistics}
             revisionHistory={experience.revisionHistory}
-            latestInitiatives={experience.latestInitiatives}
             onSignalChange={(signal) => void handleSignalChange(signal)}
             onBookmarkToggle={() => void handleBookmarkToggle()}
             readOnly={readOnly}
