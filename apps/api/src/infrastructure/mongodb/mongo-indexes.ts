@@ -872,6 +872,25 @@ const MODULE_INDEXES: ReadonlyArray<{
     ],
   },
   {
+    collectionName: MONGO_COLLECTIONS.editorNotifications,
+    indexes: [
+      {
+        key: { recipientParticipantId: 1, countryCode: 1, createdAt: -1 },
+        name: "editor_notification_recipient_country_created",
+      },
+      {
+        key: { recipientParticipantId: 1, sourceEventId: 1 },
+        unique: true,
+        name: "editor_notification_recipient_source_event_unique",
+      },
+      {
+        key: { expireAt: 1 },
+        expireAfterSeconds: 0,
+        name: "editor_notification_expire_at_ttl",
+      },
+    ],
+  },
+  {
     collectionName: MONGO_COLLECTIONS.adminOperationalIncidents,
     indexes: [
       {
@@ -1794,6 +1813,10 @@ const MODULE_INDEXES: ReadonlyArray<{
       },
       { key: { action: 1, createdAt: -1 }, name: "administration_audit_action_created" },
       { key: { createdAt: -1 }, name: "administration_audit_created_at" },
+      {
+        key: { actorParticipantId: 1, actionTimeCountryCode: 1, createdAt: -1 },
+        name: "administration_audit_actor_country_created",
+      },
     ],
   },
   {

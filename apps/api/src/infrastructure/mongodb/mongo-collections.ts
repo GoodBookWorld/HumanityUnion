@@ -60,6 +60,8 @@ export const MONGO_COLLECTIONS = {
   memberNotificationEmailSendRateLimits: "member_notification_email_send_rate_limits",
   /** Pack 22E.1 — Admin Notification Center inbox (per-Admin projection rows). */
   adminNotifications: "admin_notifications",
+  /** HU-EDITOR-PANEL-04 — isolated Country Editor notification inbox. */
+  editorNotifications: "editor_notifications",
   /** Pack 22E.3 — operational incident state (separate from visible inbox rows). */
   adminOperationalIncidents: "admin_operational_incidents",
   memberReminders: "member_reminders",

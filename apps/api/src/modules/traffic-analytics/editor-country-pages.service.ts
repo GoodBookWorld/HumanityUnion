@@ -113,11 +113,13 @@ export async function getEditorCountryPageAnalytics(input: {
     endDay: window.endDay,
   });
 
-  const pathRows = await aggregateTrafficPathViews(
+  const pathRowsWithSentinel = await aggregateTrafficPathViews(
     raw.start,
     raw.end,
-    EDITOR_PAGE_PATH_AGGREGATION_LIMIT,
+    EDITOR_PAGE_PATH_AGGREGATION_LIMIT + 1,
   );
+  const pathAggregationTruncated = pathRowsWithSentinel.length > EDITOR_PAGE_PATH_AGGREGATION_LIMIT;
+  const pathRows = pathRowsWithSentinel.slice(0, EDITOR_PAGE_PATH_AGGREGATION_LIMIT);
 
   const merged = new Map<string, EditorTerritorialPageRow>();
   const territorialPaths: string[] = [];
@@ -166,29 +168,32 @@ export async function getEditorCountryPageAnalytics(input: {
   });
 
   let comparison: TrafficPeriodComparison | null = null;
-  if (window.previous && !raw.coverageLimited) {
+  if (window.previous && !raw.coverageLimited && !pathAggregationTruncated) {
     const previousStart = new Date(`${window.previous.startDay}T00:00:00.000Z`);
     const previousEnd = new Date(`${addUtcDays(window.previous.endDay, 1)}T00:00:00.000Z`);
-    const previousPaths = await aggregateTrafficPathViews(
+    const previousPathsWithSentinel = await aggregateTrafficPathViews(
       previousStart,
       previousEnd,
-      EDITOR_PAGE_PATH_AGGREGATION_LIMIT,
+      EDITOR_PAGE_PATH_AGGREGATION_LIMIT + 1,
     );
-    let previousViews = 0;
-    let previousVisitors = 0;
-    for (const row of previousPaths) {
-      const attribution = resolveTerritorialPageAttribution(row.path);
-      if (attribution.attributed && attribution.countryCode === countryCode) {
-        previousViews += row.views;
-        previousVisitors += row.visitors;
+    if (previousPathsWithSentinel.length <= EDITOR_PAGE_PATH_AGGREGATION_LIMIT) {
+      const previousPaths = previousPathsWithSentinel;
+      let previousViews = 0;
+      let previousVisitors = 0;
+      for (const row of previousPaths) {
+        const attribution = resolveTerritorialPageAttribution(row.path);
+        if (attribution.attributed && attribution.countryCode === countryCode) {
+          previousViews += row.views;
+          previousVisitors += row.visitors;
+        }
       }
+      comparison = comparisonFromTotals(
+        countryPageViews + regionPageViews + communityPageViews,
+        previousViews,
+        pages.reduce((sum, page) => sum + page.visitors, 0),
+        previousVisitors,
+      );
     }
-    comparison = comparisonFromTotals(
-      countryPageViews + regionPageViews + communityPageViews,
-      previousViews,
-      pages.reduce((sum, page) => sum + page.visitors, 0),
-      previousVisitors,
-    );
   }
 
   return {
@@ -206,14 +211,36 @@ export async function getEditorCountryPageAnalytics(input: {
       limitation:
         "Page analytics use retained raw traffic events only. Historical coverage beyond 90 days is unavailable.",
     },
-    countryPageViews: availableMetric(countryPageViews),
-    regionPageViews: availableMetric(regionPageViews),
-    communityPageViews: availableMetric(communityPageViews),
+    countryPageViews: pathAggregationTruncated
+      ? {
+          available: false,
+          reason:
+            "Page analytics path aggregation reached its safety bound. Totals are incomplete and are not shown as complete.",
+          kind: "period-event",
+        }
+      : availableMetric(countryPageViews),
+    regionPageViews: pathAggregationTruncated
+      ? {
+          available: false,
+          reason:
+            "Page analytics path aggregation reached its safety bound. Totals are incomplete and are not shown as complete.",
+          kind: "period-event",
+        }
+      : availableMetric(regionPageViews),
+    communityPageViews: pathAggregationTruncated
+      ? {
+          available: false,
+          reason:
+            "Page analytics path aggregation reached its safety bound. Totals are incomplete and are not shown as complete.",
+          kind: "period-event",
+        }
+      : availableMetric(communityPageViews),
     topPages: pages.slice(0, 50),
     trend,
     comparison,
     collapsedInitiativePathsExcluded: true,
     visitorOriginIndependent: true,
+    pathAggregationTruncated,
     availablePeriods: EDITOR_ANALYTICS_PERIODS,
   };
 }

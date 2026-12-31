@@ -86,6 +86,7 @@ export interface EditorCountryPageAnalyticsResponse {
   readonly comparison: TrafficPeriodComparison | null;
   readonly collapsedInitiativePathsExcluded: true;
   readonly visitorOriginIndependent: true;
+  readonly pathAggregationTruncated: boolean;
   readonly availablePeriods: readonly EditorAnalyticsPeriod[];
 }
 

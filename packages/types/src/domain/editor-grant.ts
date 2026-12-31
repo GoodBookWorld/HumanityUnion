@@ -86,6 +86,8 @@ export const EDITOR_ACTIVATED_PANEL_CAPABILITY_IDS: readonly EditorCapabilityId[
   "CIVIC_ACTIVITY_READ",
   "GEO_DEVELOPMENT_READ",
   "RRP_OVERVIEW_READ",
+  "EDITOR_NOTIFICATIONS_READ",
+  "MODERATION_HISTORY_READ",
 ] as const;
 
 export const EDITOR_CAPABILITY_LABELS: Record<EditorCapabilityId, string> = {

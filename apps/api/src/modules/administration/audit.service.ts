@@ -60,18 +60,38 @@ export async function record(
     throw new AdministrationValidationError("targetType and targetId are required.");
   }
 
+  const { enrichEditorActionAuditInput } = await import(
+    "../editor-grants/editor-action-audit.js"
+  );
+  const enriched = await enrichEditorActionAuditInput(input);
+
   const recordDoc: AdministrationAuditRecord = {
     auditId: `admin-audit-${randomUUID()}`,
-    actorParticipantId: input.actorParticipantId.trim(),
-    action: input.action,
-    targetType: input.targetType.trim(),
-    targetId: input.targetId.trim(),
-    scope: input.scope ?? { scopeType: "global" },
-    reason: sanitizeSummary(input.reason, "reason"),
-    beforeSummary: sanitizeSummary(input.beforeSummary, "beforeSummary"),
-    afterSummary: sanitizeSummary(input.afterSummary, "afterSummary"),
+    actorParticipantId: enriched.actorParticipantId.trim(),
+    action: enriched.action,
+    targetType: enriched.targetType.trim(),
+    targetId: enriched.targetId.trim(),
+    scope: enriched.scope ?? { scopeType: "global" },
+    reason: sanitizeSummary(enriched.reason, "reason"),
+    beforeSummary: sanitizeSummary(enriched.beforeSummary, "beforeSummary"),
+    afterSummary: sanitizeSummary(enriched.afterSummary, "afterSummary"),
     createdAt: new Date().toISOString(),
-    correlationId: input.correlationId?.trim() || undefined,
+    correlationId: enriched.correlationId?.trim() || undefined,
+    ...(enriched.actorEditorGrantId
+      ? { actorEditorGrantId: enriched.actorEditorGrantId.trim() }
+      : {}),
+    ...(enriched.actionTimeScopeLevel
+      ? { actionTimeScopeLevel: enriched.actionTimeScopeLevel }
+      : {}),
+    ...(enriched.actionTimeCountryCode
+      ? { actionTimeCountryCode: enriched.actionTimeCountryCode.trim().toUpperCase() }
+      : {}),
+    ...(enriched.actionTimeRegionCode
+      ? { actionTimeRegionCode: enriched.actionTimeRegionCode.trim() }
+      : {}),
+    ...(enriched.actionTimeCommunityCode
+      ? { actionTimeCommunityCode: enriched.actionTimeCommunityCode.trim() }
+      : {}),
   };
 
   const saved = await appendAdministrationAuditRecord(recordDoc, session);

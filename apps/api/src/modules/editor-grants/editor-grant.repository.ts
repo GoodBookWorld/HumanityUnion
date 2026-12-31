@@ -56,6 +56,31 @@ export async function listEditorGrants(input: {
   return { items, total, activeCount };
 }
 
+export async function listActiveCountryEditorGrants(
+  countryCode: string,
+): Promise<EditorGrantRecord[]> {
+  if (process.env.NODE_TEST_ENV === "true" && !isMongoConfigured()) {
+    return [];
+  }
+  return collection()
+    .find(
+      {
+        status: "ACTIVE",
+        "geographicScope.level": "COUNTRY",
+        "geographicScope.countryCode": countryCode,
+      },
+      { projection: { _id: 0 } },
+    )
+    .toArray();
+}
+
+export async function listAllEditorGrants(): Promise<EditorGrantRecord[]> {
+  if (process.env.NODE_TEST_ENV === "true" && !isMongoConfigured()) {
+    return [];
+  }
+  return collection().find({}, { projection: { _id: 0 } }).toArray();
+}
+
 export async function countEditorGrantsByStatus(): Promise<{
   total: number;
   activeCount: number;

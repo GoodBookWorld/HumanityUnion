@@ -22,11 +22,11 @@ function readRepo(relativePath: string): string {
 }
 
 describe("Pack 12E3 — collection + assignment pipeline", () => {
-  it("uses editor_grants + member_notifications only (no editor_notifications)", () => {
+  it("keeps grant-lifecycle alerts on member_notifications and isolates the Editor Panel inbox", () => {
     assert.equal(MONGO_COLLECTIONS.editorGrants, "editor_grants");
     assert.equal(MONGO_COLLECTIONS.memberNotifications, "member_notifications");
-    const collections = readRepo("apps/api/src/infrastructure/mongodb/mongo-collections.ts");
-    assert.doesNotMatch(collections, /editor_notifications/);
+    assert.equal(MONGO_COLLECTIONS.editorNotifications, "editor_notifications");
+    assert.equal(MONGO_COLLECTIONS.adminNotifications, "admin_notifications");
   });
 
   it("assign returns notificationDelivered; duplicate assign is rejected", () => {

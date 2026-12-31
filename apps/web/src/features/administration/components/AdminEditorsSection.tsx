@@ -15,6 +15,7 @@ import {
   deactivateAdminEditor,
   listAdminEditors,
 } from "../admin-editors-api";
+import { AdminEditorActivitySection } from "./AdminEditorActivitySection";
 import { AdminPanelNavigation } from "./AdminPanelNavigation";
 
 import "./admin-panel.css";
@@ -51,6 +52,7 @@ function AdminEditorsSectionInner({ user: _user }: AdminEditorsSectionProps) {
   const [statusFilter, setStatusFilter] = useState<"" | EditorGrantStatus>("");
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
+  const [view, setView] = useState<"directory" | "activity">("directory");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -132,6 +134,18 @@ function AdminEditorsSectionInner({ user: _user }: AdminEditorsSectionProps) {
     <div className="admin-panel">
       <AdminPanelNavigation />
 
+      <div className="admin-editors__toolbar" role="tablist" aria-label="Editor administration views">
+        <button type="button" aria-pressed={view === "directory"} onClick={() => setView("directory")}>
+          Editor Directory
+        </button>
+        <button type="button" aria-pressed={view === "activity"} onClick={() => setView("activity")}>
+          Editor Activity
+        </button>
+      </div>
+
+      {view === "activity" ? <AdminEditorActivitySection /> : null}
+
+      {view === "directory" ? (
       <ProfileSection title="Editors">
         <p className="hu-caption admin-editors__lede">
           Assign delegated editing access to existing Participants. Editors never receive Admin
@@ -271,6 +285,7 @@ function AdminEditorsSectionInner({ user: _user }: AdminEditorsSectionProps) {
           </table>
         </div>
       </ProfileSection>
+      ) : null}
     </div>
   );
 }

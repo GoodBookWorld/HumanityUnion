@@ -53,6 +53,13 @@ import { getEditorCountryPageAnalytics } from "../traffic-analytics/editor-count
 import { getEditorCivicActivityAnalytics } from "../civic-activity/civic-activity.service.js";
 import { getEditorGeoDevelopment } from "./editor-geo-development.service.js";
 import { getEditorRrpOverview } from "../rrp-application/rrp-overview.service.js";
+import {
+  countEditorNotificationsForActor,
+  dismissAllEditorNotificationsForActor,
+  dismissEditorNotificationForActor,
+  listEditorNotificationsForActor,
+} from "../editor-notifications/editor-notification.service.js";
+import { listEditorModerationHistory } from "./editor-moderation-history.service.js";
 import { parseBoundedLimit, parseBoundedOffset } from "./editor-country-scope.js";
 import {
   getEditorPanel,
@@ -65,6 +72,11 @@ import {
 import { MemberProfilePersistenceUnavailableError } from "../member-profile/member-profile.errors.js";
 
 const editorPanelRouter = Router();
+
+editorPanelRouter.use((_req, res, next) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  next();
+});
 
 function createFailureResponse(message: string) {
   return {
@@ -134,6 +146,7 @@ editorPanelRouter.get(
   requireAuthenticationMiddleware,
   async (req, res) => {
     try {
+      setPrivateNoStore(res);
       const panel = await getEditorPanel({ actorUserId: req.auth!.id });
       res.json(createSuccessResponse(panel, "Editor Panel loaded."));
     } catch (error) {
@@ -615,6 +628,16 @@ function setPrivateNoStore(res: Response): void {
   res.setHeader("Cache-Control", "private, no-store");
 }
 
+function routeParam(value: string | string[] | undefined): string {
+  if (typeof value === "string") {
+    return value;
+  }
+  if (Array.isArray(value) && typeof value[0] === "string") {
+    return value[0];
+  }
+  return "";
+}
+
 editorPanelRouter.get(
   "/analytics/traffic",
   authenticationMiddleware,
@@ -714,6 +737,105 @@ editorPanelRouter.get(
           typeof req.query.countryCode === "string" ? req.query.countryCode : undefined,
       });
       res.json(createSuccessResponse(result, "Editor Regional Development overview loaded."));
+    } catch (error) {
+      handleError(res, error);
+    }
+  },
+);
+
+editorPanelRouter.get(
+  "/notifications",
+  authenticationMiddleware,
+  requireAuthenticationMiddleware,
+  async (req, res) => {
+    setPrivateNoStore(res);
+    try {
+      const result = await listEditorNotificationsForActor({
+        actorUserId: req.auth!.id,
+        limit: parseBoundedLimit(req.query.limit, 50, 100),
+        offset: parseBoundedOffset(req.query.offset),
+        clientCountryCode:
+          typeof req.query.countryCode === "string" ? req.query.countryCode : undefined,
+      });
+      res.json(createSuccessResponse(result, "Editor notifications loaded."));
+    } catch (error) {
+      handleError(res, error);
+    }
+  },
+);
+
+editorPanelRouter.get(
+  "/notifications/count",
+  authenticationMiddleware,
+  requireAuthenticationMiddleware,
+  async (req, res) => {
+    setPrivateNoStore(res);
+    try {
+      const result = await countEditorNotificationsForActor({
+        actorUserId: req.auth!.id,
+        clientCountryCode:
+          typeof req.query.countryCode === "string" ? req.query.countryCode : undefined,
+      });
+      res.json(createSuccessResponse(result, "Editor notification count loaded."));
+    } catch (error) {
+      handleError(res, error);
+    }
+  },
+);
+
+editorPanelRouter.delete(
+  "/notifications",
+  authenticationMiddleware,
+  requireAuthenticationMiddleware,
+  async (req, res) => {
+    setPrivateNoStore(res);
+    try {
+      const result = await dismissAllEditorNotificationsForActor({
+        actorUserId: req.auth!.id,
+      });
+      res.json(createSuccessResponse(result, "Editor notifications cleared."));
+    } catch (error) {
+      handleError(res, error);
+    }
+  },
+);
+
+editorPanelRouter.delete(
+  "/notifications/:editorNotificationId",
+  authenticationMiddleware,
+  requireAuthenticationMiddleware,
+  async (req, res) => {
+    setPrivateNoStore(res);
+    try {
+      const result = await dismissEditorNotificationForActor({
+        actorUserId: req.auth!.id,
+        editorNotificationId: routeParam(req.params.editorNotificationId),
+      });
+      res.json(createSuccessResponse(result, "Editor notification cleared."));
+    } catch (error) {
+      handleError(res, error);
+    }
+  },
+);
+
+editorPanelRouter.get(
+  "/moderation-history",
+  authenticationMiddleware,
+  requireAuthenticationMiddleware,
+  async (req, res) => {
+    setPrivateNoStore(res);
+    try {
+      const result = await listEditorModerationHistory({
+        actorUserId: req.auth!.id,
+        action: typeof req.query.action === "string" ? req.query.action : undefined,
+        from: typeof req.query.from === "string" ? req.query.from : undefined,
+        to: typeof req.query.to === "string" ? req.query.to : undefined,
+        limit: parseBoundedLimit(req.query.limit),
+        offset: parseBoundedOffset(req.query.offset),
+        clientCountryCode:
+          typeof req.query.countryCode === "string" ? req.query.countryCode : undefined,
+      });
+      res.json(createSuccessResponse(result, "Editor moderation history loaded."));
     } catch (error) {
       handleError(res, error);
     }

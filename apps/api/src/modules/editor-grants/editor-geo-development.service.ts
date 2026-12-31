@@ -348,10 +348,10 @@ export async function getEditorGeoDevelopment(input: {
       standardInitiatives: available(countryInitiatives),
       publicChoiceElections: available(countryElections),
       visibleDirectoryParticipants: directoryAvailable
-        ? available(visibleParticipants)
+        ? suppressSmallGroup(visibleParticipants, true)
         : unavailable("Visible directory counts are unavailable."),
       visibleDirectoryMembers: directoryAvailable
-        ? available(visibleMembers)
+        ? suppressSmallGroup(visibleMembers, true)
         : unavailable("Visible directory counts are unavailable."),
     },
     regions: regionRows.slice(offset, offset + limit),

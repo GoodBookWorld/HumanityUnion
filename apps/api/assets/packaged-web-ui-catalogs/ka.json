@@ -9620,7 +9620,8 @@
       "pageViews": "გვერდის ნახვები",
       "civicActivity": "სამოქალაქო აქტივობა",
       "geoDevelopment": "გეოგრაფიული განვითარება",
-      "regionalDevelopment": "რეგიონული განვითარება"
+      "regionalDevelopment": "რეგიონული განვითარება",
+      "moderationHistory": "მოდერაციის ისტორია"
     },
     "actionFailed": "რედაქტორის მოქმედება ვერ შესრულდა",
     "sectionErrorTitle": "ამ განყოფილების ჩატვირთვა ვერ მოხერხდა",
@@ -9802,6 +9803,82 @@
       "approved": "დამტკიცებული",
       "rejected": "უარყოფილი",
       "withdrawn": "გატანილი"
+    },
+    "pageAggregationTruncated": "გვერდების ჯამები მიუწვდომელია, რადგან ბილიკების შეზღუდულმა აგრეგაციამ უსაფრთხოების ზღვარს მიაღწია. ჩამოთვლილი გვერდები არასრულია.",
+    "notifications": {
+      "title": "შეტყობინებები",
+      "countAria": "შეტყობინებები, {count}",
+      "loading": "შეტყობინებები იტვირთება…",
+      "empty": "შეტყობინებები არ არის",
+      "error": "რედაქტორის შეტყობინებების ჩატვირთვა ვერ მოხერხდა.",
+      "clearError": "შეტყობინების გასუფთავება ვერ მოხერხდა.",
+      "clearAll": "შეტყობინებების გასუფთავება",
+      "clearOne": "გასუფთავება: {title}",
+      "types": {
+        "initiative_published": "ახალი სტანდარტული ინიციატივა",
+        "public_choice_published": "ახალი Public Choice არჩევნები",
+        "initiative_republished": "ინიციატივა განახლდა",
+        "public_choice_republished": "Public Choice არჩევნები განახლდა",
+        "country_people_changed": "გუნდი და პარტნიორები განახლდა"
+      },
+      "descriptions": {
+        "initiative_published": "თქვენს მინიჭებულ ქვეყანაში გამოქვეყნდა სტანდარტული ინიციატივა.",
+        "public_choice_published": "თქვენს მინიჭებულ ქვეყანაში გამოქვეყნდა Public Choice არჩევნები.",
+        "initiative_republished": "თქვენს მინიჭებულ ქვეყანაში სტანდარტული ინიციატივა ხელახლა გამოქვეყნდა.",
+        "public_choice_republished": "თქვენს მინიჭებულ ქვეყანაში Public Choice არჩევნები ხელახლა გამოქვეყნდა.",
+        "country_people_changed": "თქვენს მინიჭებულ ქვეყანაში შეიცვალა გუნდისა და პარტნიორების საჯარო ჩანაწერი."
+      },
+      "severity": {
+        "info": "ინფორმაცია",
+        "warning": "გაფრთხილება"
+      }
+    },
+    "history": {
+      "hint": "ეს ისტორია აჩვენებს მხოლოდ თქვენს ჩაწერილ რედაქტორის ქმედებებს მიმდინარე უფლებამოსილ ქვეყანაში. გამოტოვებული ისტორიული დეტალები მონიშნულია როგორც ჩაუწერელი.",
+      "actionType": "ქმედების ტიპი",
+      "allActions": "ყველა ქმედება",
+      "from": "დან",
+      "to": "მდე",
+      "when": "თარიღი და დრო",
+      "object": "შეცვლილი ობიექტი",
+      "reason": "მიზეზი",
+      "outcome": "შედეგი",
+      "territory": "ტერიტორია",
+      "empty": "ამ ფილტრებს არ შეესაბამება ჩაწერილი რედაქტორის ქმედებები.",
+      "notRecorded": "არ არის ჩაწერილი",
+      "territoryNotRecorded": "ტერიტორია არ არის ჩაწერილი",
+      "actions": {
+        "editor_moderation_block": "შიგთავსი დაიბლოკა",
+        "editor_moderation_unblock": "შიგთავსი განიბლოკა",
+        "editor_initiative_update": "ინიციატივა განახლდა",
+        "editor_initiative_republish": "ინიციატივა ხელახლა გამოქვეყნდა",
+        "editor_public_choice_update": "არჩევნები განახლდა",
+        "editor_public_choice_republish": "არჩევნები ხელახლა გამოქვეყნდა",
+        "editor_public_choice_candidate_update": "კანდიდატი განახლდა",
+        "country_affiliation_create": "შეიქმნა გუნდისა და პარტნიორების ჩანაწერი",
+        "country_affiliation_update": "განახლდა გუნდისა და პარტნიორების ჩანაწერი",
+        "country_affiliation_activate": "გააქტიურდა გუნდისა და პარტნიორების ჩანაწერი",
+        "country_affiliation_deactivate": "გაითიშა გუნდისა და პარტნიორების ჩანაწერი",
+        "country_affiliation_delete": "წაიშალა გუნდისა და პარტნიორების ჩანაწერი",
+        "media_resource_create": "შეიქმნა მედია რესურსი",
+        "media_resource_update": "განახლდა მედია რესურსი",
+        "media_resource_activate": "გააქტიურდა მედია რესურსი",
+        "media_resource_deactivate": "გაითიშა მედია რესურსი",
+        "media_resource_delete": "წაიშალა მედია რესურსი",
+        "beta_invite_create": "შეიქმნა ბეტა მოწვევა",
+        "beta_invite_revoke": "გაუქმდა ბეტა მოწვევა",
+        "blog_publish": "პუბლიკაცია გამოქვეყნდა",
+        "blog_publish_after_safety_review": "გამოქვეყნდა უსაფრთხოების შემოწმების შემდეგ",
+        "blog_archive": "პუბლიკაცია დაარქივდა",
+        "blog_draft_discarded": "მონახაზი გაუქმდა",
+        "blog_update_published": "პუბლიკაცია განახლდა",
+        "blog_published_correction_started": "დაიწყო პუბლიკაციის შესწორება",
+        "blog_comment_moderate": "კომენტარი მოდერირდა",
+        "author_block": "ავტორი დაიბლოკა",
+        "author_unblock": "ავტორი განიბლოკა",
+        "publication_block": "პუბლიკაცია დაიბლოკა",
+        "publication_unblock": "პუბლიკაცია განიბლოკა"
+      }
     }
   }
 }

@@ -9620,7 +9620,8 @@
       "pageViews": "Page Views",
       "civicActivity": "Civic Activity",
       "geoDevelopment": "Geographic Development",
-      "regionalDevelopment": "Regional Development"
+      "regionalDevelopment": "Regional Development",
+      "moderationHistory": "Moderation History"
     },
     "actionFailed": "Editor action failed",
     "sectionErrorTitle": "Unable to load this section",
@@ -9802,6 +9803,82 @@
       "approved": "Approved",
       "rejected": "Rejected",
       "withdrawn": "Withdrawn"
+    },
+    "pageAggregationTruncated": "Page totals are unavailable because the bounded path aggregation reached its safety limit. The listed pages are incomplete.",
+    "notifications": {
+      "title": "Notifications",
+      "countAria": "Notifications, {count} items",
+      "loading": "Loading notifications…",
+      "empty": "No notifications",
+      "error": "Unable to load Editor notifications.",
+      "clearError": "Unable to clear notification.",
+      "clearAll": "Clear notifications",
+      "clearOne": "Clear {title}",
+      "types": {
+        "initiative_published": "New Standard Initiative",
+        "public_choice_published": "New Public Choice election",
+        "initiative_republished": "Initiative updated",
+        "public_choice_republished": "Public Choice election updated",
+        "country_people_changed": "Team & Partners updated"
+      },
+      "descriptions": {
+        "initiative_published": "A Standard Initiative was published in your assigned country.",
+        "public_choice_published": "A Public Choice election was published in your assigned country.",
+        "initiative_republished": "A Standard Initiative in your assigned country was republished.",
+        "public_choice_republished": "A Public Choice election in your assigned country was republished.",
+        "country_people_changed": "A public Team & Partners entry for your assigned country changed."
+      },
+      "severity": {
+        "info": "Information",
+        "warning": "Warning"
+      }
+    },
+    "history": {
+      "hint": "This history shows only your own recorded Editor actions for the currently authorized country. Missing historical details are labeled as not recorded.",
+      "actionType": "Action type",
+      "allActions": "All actions",
+      "from": "From",
+      "to": "To",
+      "when": "Date and time",
+      "object": "Affected object",
+      "reason": "Reason",
+      "outcome": "Outcome",
+      "territory": "Territory",
+      "empty": "No recorded Editor actions match these filters.",
+      "notRecorded": "Not recorded",
+      "territoryNotRecorded": "Territory was not recorded",
+      "actions": {
+        "editor_moderation_block": "Blocked content",
+        "editor_moderation_unblock": "Unblocked content",
+        "editor_initiative_update": "Updated initiative",
+        "editor_initiative_republish": "Republished initiative",
+        "editor_public_choice_update": "Updated election",
+        "editor_public_choice_republish": "Republished election",
+        "editor_public_choice_candidate_update": "Updated candidate",
+        "country_affiliation_create": "Created Team & Partners entry",
+        "country_affiliation_update": "Updated Team & Partners entry",
+        "country_affiliation_activate": "Activated Team & Partners entry",
+        "country_affiliation_deactivate": "Deactivated Team & Partners entry",
+        "country_affiliation_delete": "Removed Team & Partners entry",
+        "media_resource_create": "Created media resource",
+        "media_resource_update": "Updated media resource",
+        "media_resource_activate": "Activated media resource",
+        "media_resource_deactivate": "Deactivated media resource",
+        "media_resource_delete": "Removed media resource",
+        "beta_invite_create": "Created beta invite",
+        "beta_invite_revoke": "Revoked beta invite",
+        "blog_publish": "Published publication",
+        "blog_publish_after_safety_review": "Published after safety review",
+        "blog_archive": "Archived publication",
+        "blog_draft_discarded": "Discarded draft",
+        "blog_update_published": "Updated publication",
+        "blog_published_correction_started": "Started publication correction",
+        "blog_comment_moderate": "Moderated comment",
+        "author_block": "Blocked author",
+        "author_unblock": "Unblocked author",
+        "publication_block": "Blocked publication",
+        "publication_unblock": "Unblocked publication"
+      }
     }
   }
 }

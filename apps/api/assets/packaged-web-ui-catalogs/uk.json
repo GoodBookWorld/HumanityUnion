@@ -9620,7 +9620,8 @@
       "pageViews": "Перегляди сторінок",
       "civicActivity": "Громадянська активність",
       "geoDevelopment": "Географічний розвиток",
-      "regionalDevelopment": "Регіональний розвиток"
+      "regionalDevelopment": "Регіональний розвиток",
+      "moderationHistory": "Історія модерації"
     },
     "actionFailed": "Дію редактора не виконано",
     "sectionErrorTitle": "Не вдалося завантажити цей розділ",
@@ -9802,6 +9803,82 @@
       "approved": "Схвалено",
       "rejected": "Відхилено",
       "withdrawn": "Відкликано"
+    },
+    "pageAggregationTruncated": "Підсумки сторінок недоступні, бо обмежена агрегація шляхів досягла межі безпеки. Перелік сторінок неповний.",
+    "notifications": {
+      "title": "Сповіщення",
+      "countAria": "Сповіщення, {count}",
+      "loading": "Завантаження сповіщень…",
+      "empty": "Немає сповіщень",
+      "error": "Не вдалося завантажити сповіщення редактора.",
+      "clearError": "Не вдалося прибрати сповіщення.",
+      "clearAll": "Очистити сповіщення",
+      "clearOne": "Прибрати {title}",
+      "types": {
+        "initiative_published": "Нова стандартна ініціатива",
+        "public_choice_published": "Нові вибори Public Choice",
+        "initiative_republished": "Ініціативу оновлено",
+        "public_choice_republished": "Вибори Public Choice оновлено",
+        "country_people_changed": "Команду та партнерів оновлено"
+      },
+      "descriptions": {
+        "initiative_published": "У вашій призначеній країні опубліковано стандартну ініціативу.",
+        "public_choice_published": "У вашій призначеній країні опубліковано вибори Public Choice.",
+        "initiative_republished": "Стандартну ініціативу у вашій призначеній країні повторно опубліковано.",
+        "public_choice_republished": "Вибори Public Choice у вашій призначеній країні повторно опубліковано.",
+        "country_people_changed": "Змінено публічний запис Команди та партнерів для вашої призначеної країни."
+      },
+      "severity": {
+        "info": "Інформація",
+        "warning": "Попередження"
+      }
+    },
+    "history": {
+      "hint": "Ця історія показує лише ваші записані дії редактора для поточної уповноваженої країни. Відсутні історичні відомості позначено як незаписані.",
+      "actionType": "Тип дії",
+      "allActions": "Усі дії",
+      "from": "Від",
+      "to": "До",
+      "when": "Дата і час",
+      "object": "Об’єкт",
+      "reason": "Причина",
+      "outcome": "Результат",
+      "territory": "Територія",
+      "empty": "Немає записаних дій редактора за цими фільтрами.",
+      "notRecorded": "Не записано",
+      "territoryNotRecorded": "Територію не записано",
+      "actions": {
+        "editor_moderation_block": "Вміст заблоковано",
+        "editor_moderation_unblock": "Вміст розблоковано",
+        "editor_initiative_update": "Ініціативу оновлено",
+        "editor_initiative_republish": "Ініціативу повторно опубліковано",
+        "editor_public_choice_update": "Вибори оновлено",
+        "editor_public_choice_republish": "Вибори повторно опубліковано",
+        "editor_public_choice_candidate_update": "Кандидата оновлено",
+        "country_affiliation_create": "Створено запис Команди та партнерів",
+        "country_affiliation_update": "Оновлено запис Команди та партнерів",
+        "country_affiliation_activate": "Активовано запис Команди та партнерів",
+        "country_affiliation_deactivate": "Деактивовано запис Команди та партнерів",
+        "country_affiliation_delete": "Видалено запис Команди та партнерів",
+        "media_resource_create": "Створено медіаресурс",
+        "media_resource_update": "Оновлено медіаресурс",
+        "media_resource_activate": "Активовано медіаресурс",
+        "media_resource_deactivate": "Деактивовано медіаресурс",
+        "media_resource_delete": "Видалено медіаресурс",
+        "beta_invite_create": "Створено бета-запрошення",
+        "beta_invite_revoke": "Відкликано бета-запрошення",
+        "blog_publish": "Публікацію опубліковано",
+        "blog_publish_after_safety_review": "Опубліковано після перевірки безпеки",
+        "blog_archive": "Публікацію архівовано",
+        "blog_draft_discarded": "Чернетку відхилено",
+        "blog_update_published": "Публікацію оновлено",
+        "blog_published_correction_started": "Розпочато виправлення публікації",
+        "blog_comment_moderate": "Коментар промодеровано",
+        "author_block": "Автора заблоковано",
+        "author_unblock": "Автора розблоковано",
+        "publication_block": "Публікацію заблоковано",
+        "publication_unblock": "Публікацію розблоковано"
+      }
     }
   }
 }

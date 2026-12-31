@@ -9620,7 +9620,8 @@
       "pageViews": "مشاهدات الصفحات",
       "civicActivity": "النشاط المدني",
       "geoDevelopment": "التنمية الجغرافية",
-      "regionalDevelopment": "التنمية الإقليمية"
+      "regionalDevelopment": "التنمية الإقليمية",
+      "moderationHistory": "سجل الإشراف"
     },
     "actionFailed": "فشل إجراء المحرر",
     "sectionErrorTitle": "تعذر تحميل هذا القسم",
@@ -9802,6 +9803,82 @@
       "approved": "معتمد",
       "rejected": "مرفوض",
       "withdrawn": "مسحوب"
+    },
+    "pageAggregationTruncated": "إجماليات الصفحات غير متاحة لأن تجميع المسارات المحدود بلغ حد الأمان. الصفحات المدرجة غير مكتملة.",
+    "notifications": {
+      "title": "الإشعارات",
+      "countAria": "الإشعارات، {count}",
+      "loading": "جارٍ تحميل الإشعارات…",
+      "empty": "لا توجد إشعارات",
+      "error": "تعذر تحميل إشعارات المحرر.",
+      "clearError": "تعذر مسح الإشعار.",
+      "clearAll": "مسح الإشعارات",
+      "clearOne": "مسح {title}",
+      "types": {
+        "initiative_published": "مبادرة قياسية جديدة",
+        "public_choice_published": "انتخابات Public Choice جديدة",
+        "initiative_republished": "تم تحديث المبادرة",
+        "public_choice_republished": "تم تحديث انتخابات Public Choice",
+        "country_people_changed": "تم تحديث الفريق والشركاء"
+      },
+      "descriptions": {
+        "initiative_published": "نُشرت مبادرة قياسية في بلدك المعيَّن.",
+        "public_choice_published": "نُشرت انتخابات Public Choice في بلدك المعيَّن.",
+        "initiative_republished": "أُعيد نشر مبادرة قياسية في بلدك المعيَّن.",
+        "public_choice_republished": "أُعيد نشر انتخابات Public Choice في بلدك المعيَّن.",
+        "country_people_changed": "تغيّر سجل عام للفريق والشركاء في بلدك المعيَّن."
+      },
+      "severity": {
+        "info": "معلومات",
+        "warning": "تحذير"
+      }
+    },
+    "history": {
+      "hint": "يعرض هذا السجل إجراءات المحرر المسجّلة الخاصة بك فقط للدولة المصرّح بها حالياً. تُوسم التفاصيل التاريخية الناقصة بأنها غير مسجّلة.",
+      "actionType": "نوع الإجراء",
+      "allActions": "كل الإجراءات",
+      "from": "من",
+      "to": "إلى",
+      "when": "التاريخ والوقت",
+      "object": "العنصر المتأثر",
+      "reason": "السبب",
+      "outcome": "النتيجة",
+      "territory": "النطاق الجغرافي",
+      "empty": "لا توجد إجراءات محرر مسجّلة تطابق عوامل التصفية هذه.",
+      "notRecorded": "غير مسجّل",
+      "territoryNotRecorded": "لم يُسجَّل النطاق الجغرافي",
+      "actions": {
+        "editor_moderation_block": "تم حظر المحتوى",
+        "editor_moderation_unblock": "تم رفع الحظر عن المحتوى",
+        "editor_initiative_update": "تم تحديث المبادرة",
+        "editor_initiative_republish": "أُعيد نشر المبادرة",
+        "editor_public_choice_update": "تم تحديث الانتخابات",
+        "editor_public_choice_republish": "أُعيد نشر الانتخابات",
+        "editor_public_choice_candidate_update": "تم تحديث المرشح",
+        "country_affiliation_create": "تم إنشاء سجل الفريق والشركاء",
+        "country_affiliation_update": "تم تحديث سجل الفريق والشركاء",
+        "country_affiliation_activate": "تم تفعيل سجل الفريق والشركاء",
+        "country_affiliation_deactivate": "تم إلغاء تفعيل سجل الفريق والشركاء",
+        "country_affiliation_delete": "تم حذف سجل الفريق والشركاء",
+        "media_resource_create": "تم إنشاء مورد إعلامي",
+        "media_resource_update": "تم تحديث مورد إعلامي",
+        "media_resource_activate": "تم تفعيل مورد إعلامي",
+        "media_resource_deactivate": "تم إلغاء تفعيل مورد إعلامي",
+        "media_resource_delete": "تم حذف مورد إعلامي",
+        "beta_invite_create": "تم إنشاء دعوة تجريبية",
+        "beta_invite_revoke": "تم إلغاء دعوة تجريبية",
+        "blog_publish": "تم نشر المنشور",
+        "blog_publish_after_safety_review": "نُشر بعد مراجعة السلامة",
+        "blog_archive": "تمت أرشفة المنشور",
+        "blog_draft_discarded": "تم تجاهل المسودة",
+        "blog_update_published": "تم تحديث المنشور",
+        "blog_published_correction_started": "بدأ تصحيح المنشور",
+        "blog_comment_moderate": "تمت مراجعة التعليق",
+        "author_block": "تم حظر المؤلف",
+        "author_unblock": "تم رفع الحظر عن المؤلف",
+        "publication_block": "تم حظر المنشور",
+        "publication_unblock": "تم رفع الحظر عن المنشور"
+      }
     }
   }
 }

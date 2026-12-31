@@ -13,7 +13,11 @@ import {
 } from "@hu/types";
 
 import { AdministrationValidationError } from "../administration/administration.errors.js";
+import { record } from "../administration/audit.service.js";
+import { findAuthUserById } from "../auth/auth-user.repository.js";
+import { resolveEditorActionAuditContext } from "../editor-grants/editor-action-audit.js";
 import { assertEditorCanMutate } from "../editor-grants/editor-grant.authorization.js";
+import { projectEditorNotificationForRepublishedInitiative } from "../editor-notifications/editor-notification.service.js";
 import { initiativeContentGeography } from "../editor-grants/editor-content-geography.js";
 import { resolveInitiativeBallotModeUpdate } from "./initiative-ballot-mode.js";
 import { getInitiativeById } from "./initiative.store.js";
@@ -165,18 +169,47 @@ export async function updateInitiativeAsEditor(input: {
   });
 
   const current = getCurrentInitiativeForEditorMutation(initiative);
+  let updated: Initiative;
   switch (current.lifecyclePhase) {
     case "draft":
-      return saveInitiativeDraftContent(current, input.body);
+      updated = saveInitiativeDraftContent(current, input.body);
+      break;
     case "published":
     case "projected":
-      return updatePublishedInitiativeContent(current, input.body);
+      updated = updatePublishedInitiativeContent(current, input.body);
+      break;
     case "archived":
       resolveInitiativeBallotModeUpdate(current, input.body.ballotMode);
       throw new Error("Archived initiatives cannot be updated.");
     default:
       throw new Error("Initiative update is not allowed from the current lifecycle phase.");
   }
+
+  const actor = await findAuthUserById(input.actorUserId);
+  if (!actor) {
+    throw new Error("Editor actor is required to record the completed action.");
+  }
+  const auditContext = await resolveEditorActionAuditContext(input.actorUserId);
+  const publicChoice =
+    resolveInitiativeLifecycleProfile(updated.lifecycleProfile) === "PUBLIC_CHOICE";
+  await record({
+    actorParticipantId: actor.memberId,
+    action: publicChoice ? "editor.public_choice.update" : "editor.initiative.update",
+    targetType: "initiative",
+    targetId: updated.initiativeId,
+    afterSummary: `lifecyclePhase=${updated.lifecyclePhase}`,
+    ...(auditContext
+      ? {
+          actorEditorGrantId: auditContext.actorEditorGrantId,
+          actionTimeScopeLevel: auditContext.actionTimeScopeLevel,
+          ...(auditContext.actionTimeCountryCode
+            ? { actionTimeCountryCode: auditContext.actionTimeCountryCode }
+            : {}),
+        }
+      : {}),
+  });
+
+  return updated;
 }
 
 export async function republishInitiativeAsEditor(input: {
@@ -200,5 +233,36 @@ export async function republishInitiativeAsEditor(input: {
     nextCommunitySlug: body.communitySlug,
   });
 
-  return republishInitiativeContent(getCurrentInitiativeForEditorMutation(initiative), body);
+  const republished = republishInitiativeContent(
+    getCurrentInitiativeForEditorMutation(initiative),
+    body,
+  );
+  const actor = await findAuthUserById(input.actorUserId);
+  if (!actor) {
+    throw new Error("Editor actor is required to record the completed action.");
+  }
+  const auditContext = await resolveEditorActionAuditContext(input.actorUserId);
+  const publicChoice =
+    resolveInitiativeLifecycleProfile(republished.lifecycleProfile) === "PUBLIC_CHOICE";
+  await record({
+    actorParticipantId: actor.memberId,
+    action: publicChoice ? "editor.public_choice.republish" : "editor.initiative.republish",
+    targetType: "initiative",
+    targetId: republished.initiativeId,
+    afterSummary: `lifecyclePhase=${republished.lifecyclePhase}`,
+    ...(auditContext
+      ? {
+          actorEditorGrantId: auditContext.actorEditorGrantId,
+          actionTimeScopeLevel: auditContext.actionTimeScopeLevel,
+          ...(auditContext.actionTimeCountryCode
+            ? { actionTimeCountryCode: auditContext.actionTimeCountryCode }
+            : {}),
+        }
+      : {}),
+  });
+  void projectEditorNotificationForRepublishedInitiative({
+    initiativeId: republished.initiativeId,
+    updatedAt: republished.updatedAt,
+  }).catch(() => undefined);
+  return republished;
 }

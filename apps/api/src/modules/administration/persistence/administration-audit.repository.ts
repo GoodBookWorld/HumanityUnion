@@ -203,6 +203,154 @@ export async function listAdministrationAuditForAdmin(
   return { records: docs.map(fromDoc), total };
 }
 
+/**
+ * HU-EDITOR-PANEL-04 — bounded Editor history query.
+ * Recorded action-time country must match; missing territory remains visible as unlabeled.
+ */
+export async function listAdministrationAuditForEditorHistory(filter: {
+  actorParticipantId: string;
+  actions: readonly string[];
+  countryCode: string;
+  from?: string;
+  to?: string;
+  limit: number;
+  offset: number;
+}): Promise<{ records: AdministrationAuditRecord[]; total: number }> {
+  const limit = Math.min(Math.max(filter.limit, 1), 100);
+  const offset = Math.max(filter.offset, 0);
+  await ensureReady();
+
+  const matchesCountry = (entry: AdministrationAuditRecord): boolean => {
+    if (entry.actorParticipantId !== filter.actorParticipantId) {
+      return false;
+    }
+    if (!filter.actions.includes(entry.action)) {
+      return false;
+    }
+    if (filter.from && entry.createdAt < filter.from) {
+      return false;
+    }
+    if (filter.to && entry.createdAt > filter.to) {
+      return false;
+    }
+    if (entry.actionTimeCountryCode && entry.actionTimeCountryCode !== filter.countryCode) {
+      return false;
+    }
+    return true;
+  };
+
+  if (shouldUseMemoryAdapter()) {
+    const filtered = memoryAudits
+      .filter(matchesCountry)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return {
+      records: filtered.slice(offset, offset + limit).map((entry) => ({ ...entry })),
+      total: filtered.length,
+    };
+  }
+
+  const query: Record<string, unknown> = {
+    actorParticipantId: filter.actorParticipantId,
+    action: { $in: [...filter.actions] },
+    $or: [
+      { actionTimeCountryCode: filter.countryCode },
+      { actionTimeCountryCode: { $exists: false } },
+      { actionTimeCountryCode: null },
+    ],
+  };
+  if (filter.from || filter.to) {
+    const createdAt: Record<string, string> = {};
+    if (filter.from) {
+      createdAt.$gte = filter.from;
+    }
+    if (filter.to) {
+      createdAt.$lte = filter.to;
+    }
+    query.createdAt = createdAt;
+  }
+
+  const [total, docs] = await Promise.all([
+    collection().countDocuments(query),
+    collection().find(query).sort({ createdAt: -1, auditId: -1 }).skip(offset).limit(limit).toArray(),
+  ]);
+  return { records: docs.map(fromDoc), total };
+}
+
+export async function listAdministrationAuditForAdminEditorActivity(filter: {
+  actorParticipantIds: readonly string[];
+  actorParticipantId?: string;
+  actions: readonly string[];
+  countryCode?: string;
+  from?: string;
+  to?: string;
+  limit: number;
+  offset: number;
+}): Promise<{ records: AdministrationAuditRecord[]; total: number }> {
+  const limit = Math.min(Math.max(filter.limit, 1), 100);
+  const offset = Math.max(filter.offset, 0);
+  const actorIds = filter.actorParticipantId
+    ? filter.actorParticipantIds.filter((id) => id === filter.actorParticipantId)
+    : [...filter.actorParticipantIds];
+  if (actorIds.length === 0) {
+    return { records: [], total: 0 };
+  }
+
+  await ensureReady();
+
+  const matches = (entry: AdministrationAuditRecord): boolean => {
+    if (!actorIds.includes(entry.actorParticipantId)) {
+      return false;
+    }
+    if (!filter.actions.includes(entry.action)) {
+      return false;
+    }
+    if (filter.from && entry.createdAt < filter.from) {
+      return false;
+    }
+    if (filter.to && entry.createdAt > filter.to) {
+      return false;
+    }
+    if (filter.countryCode && entry.actionTimeCountryCode !== filter.countryCode) {
+      return false;
+    }
+    return true;
+  };
+
+  if (shouldUseMemoryAdapter()) {
+    const filtered = memoryAudits
+      .filter(matches)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return {
+      records: filtered.slice(offset, offset + limit).map((entry) => ({ ...entry })),
+      total: filtered.length,
+    };
+  }
+
+  const query: Record<string, unknown> = {
+    actorParticipantId: { $in: actorIds },
+    action: { $in: [...filter.actions] },
+  };
+  if (filter.countryCode) {
+    query.actionTimeCountryCode = filter.countryCode;
+  }
+  if (filter.from || filter.to) {
+    const createdAt: Record<string, string> = {};
+    if (filter.from) {
+      createdAt.$gte = filter.from;
+    }
+    if (filter.to) {
+      createdAt.$lte = filter.to;
+    }
+    query.createdAt = createdAt;
+  }
+
+  const [total, docs] = await Promise.all([
+    collection().countDocuments(query),
+    collection().find(query).sort({ createdAt: -1, auditId: -1 }).skip(offset).limit(limit).toArray(),
+  ]);
+  return { records: docs.map(fromDoc), total };
+}
+
 /** Explicitly forbidden — audit is append-only. */
 export function rejectAuditMutation(): never {
   throw new AdministrationAuditImmutableError();

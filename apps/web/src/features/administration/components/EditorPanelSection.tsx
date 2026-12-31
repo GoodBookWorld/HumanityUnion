@@ -70,6 +70,8 @@ import { EditorInitiativeEditPanel } from "./EditorInitiativeEditPanel";
 import { EditorAnalyticsSection } from "./EditorAnalyticsSection";
 import { EditorGeoDevelopmentSection } from "./EditorGeoDevelopmentSection";
 import { EditorRegionalDevelopmentSection } from "./EditorRegionalDevelopmentSection";
+import { EditorModerationHistorySection } from "./EditorModerationHistorySection";
+import { EditorNotificationWidget } from "./EditorNotificationWidget";
 
 import "./editor-panel.css";
 
@@ -87,7 +89,8 @@ type EditorPanelSectionId =
   | "beta-access"
   | "analytics"
   | "geo-development"
-  | "regional-development";
+  | "regional-development"
+  | "moderation-history";
 
 const PAGE_SIZE = 25;
 
@@ -132,6 +135,7 @@ function resolveSectionId(value: string | null): EditorPanelSectionId {
     case "analytics":
     case "geo-development":
     case "regional-development":
+    case "moderation-history":
       return value;
     default:
       return "overview";
@@ -235,6 +239,16 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
     };
   }, [reloadPanel, user.displayName]);
 
+  useEffect(() => {
+    setInitiatives([]);
+    setElections([]);
+    setMedia([]);
+    setPeople([]);
+    setInvites([]);
+    setDirectory(null);
+    setSectionError(null);
+  }, [panel?.editor.capabilities.join("|"), panel?.editor.geographicScope.summary]);
+
   const hasTool = (id: EditorPanelToolId) => Boolean(panel?.tools.some((tool) => tool.toolId === id));
   const toolMeta = (id: EditorPanelToolId) => panel?.tools.find((tool) => tool.toolId === id);
 
@@ -295,7 +309,8 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
       activeSection === "overview" ||
       activeSection === "analytics" ||
       activeSection === "geo-development" ||
-      activeSection === "regional-development"
+      activeSection === "regional-development" ||
+      activeSection === "moderation-history"
     ) {
       return;
     }
@@ -409,17 +424,22 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
 
   const navItems: Array<{ id: EditorPanelSectionId; label: string; visible: boolean }> = [
     { id: "overview", label: t("nav.overview"), visible: true },
-    { id: "directory", label: t("nav.directory"), visible: hasTool("directory") },
     { id: "analytics", label: t("nav.analytics"), visible: hasTool("analytics") },
     { id: "geo-development", label: t("nav.geoDevelopment"), visible: hasTool("geo-development") },
+    { id: "directory", label: t("nav.directory"), visible: hasTool("directory") },
+    { id: "initiatives", label: t("nav.initiatives"), visible: hasTool("initiatives") },
+    { id: "public-choice", label: t("nav.publicChoice"), visible: hasTool("public-choice") },
+    { id: "country-people", label: t("nav.teamPartners"), visible: hasTool("country-people") },
     {
       id: "regional-development",
       label: t("nav.regionalDevelopment"),
       visible: hasTool("regional-development"),
     },
-    { id: "initiatives", label: t("nav.initiatives"), visible: hasTool("initiatives") },
-    { id: "public-choice", label: t("nav.publicChoice"), visible: hasTool("public-choice") },
-    { id: "country-people", label: t("nav.teamPartners"), visible: hasTool("country-people") },
+    {
+      id: "moderation-history",
+      label: t("nav.moderationHistory"),
+      visible: hasTool("moderation-history"),
+    },
     { id: "media-resources", label: t("nav.mediaResources"), visible: hasTool("media-resources") },
     { id: "beta-access", label: t("nav.betaAccess"), visible: hasTool("beta-access") },
   ];
@@ -440,6 +460,9 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
 
   return (
     <div className="editor-panel">
+      <EditorNotificationWidget
+        enabled={panel.editor.capabilities.includes("EDITOR_NOTIFICATIONS_READ")}
+      />
       <nav className="editor-panel-navigation" aria-label={t("navAria")}>
         <ul className="editor-panel-navigation__list">
           {navItems
@@ -548,6 +571,10 @@ export function EditorPanelSection({ user }: EditorPanelSectionProps) {
 
       {activeSection === "regional-development" && hasTool("regional-development") ? (
         <EditorRegionalDevelopmentSection />
+      ) : null}
+
+      {activeSection === "moderation-history" && hasTool("moderation-history") ? (
+        <EditorModerationHistorySection />
       ) : null}
 
       {activeSection === "directory" && hasTool("directory") && !sectionLoading ? (

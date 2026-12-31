@@ -20,6 +20,7 @@ import {
   listAdminEditors,
   updateEditorGrant,
 } from "./editor-grant.admin.service.js";
+import { listAdminEditorActivity } from "./admin-editor-activity.service.js";
 
 const adminEditorGrantsRouter = Router();
 
@@ -92,6 +93,33 @@ adminEditorGrantsRouter.get(
         offset,
       });
       res.json(createSuccessResponse(result, "Editors loaded."));
+    } catch (error) {
+      handleError(res, error);
+    }
+  },
+);
+
+adminEditorGrantsRouter.get(
+  "/activity",
+  authenticationMiddleware,
+  requireAuthenticationMiddleware,
+  async (req, res) => {
+    res.setHeader("Cache-Control", "private, no-store");
+    try {
+      const result = await listAdminEditorActivity({
+        actorUserId: req.auth!.id,
+        editorParticipantId:
+          typeof req.query.editorParticipantId === "string"
+            ? req.query.editorParticipantId
+            : undefined,
+        countryCode: typeof req.query.countryCode === "string" ? req.query.countryCode : undefined,
+        action: typeof req.query.action === "string" ? req.query.action : undefined,
+        from: typeof req.query.from === "string" ? req.query.from : undefined,
+        to: typeof req.query.to === "string" ? req.query.to : undefined,
+        limit: typeof req.query.limit === "string" ? Number.parseInt(req.query.limit, 10) : 25,
+        offset: typeof req.query.offset === "string" ? Number.parseInt(req.query.offset, 10) : 0,
+      });
+      res.json(createSuccessResponse(result, "Editor activity loaded."));
     } catch (error) {
       handleError(res, error);
     }

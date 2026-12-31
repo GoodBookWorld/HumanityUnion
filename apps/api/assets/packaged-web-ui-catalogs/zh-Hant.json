@@ -9620,7 +9620,8 @@
       "pageViews": "頁面瀏覽",
       "civicActivity": "公民活動",
       "geoDevelopment": "地理發展",
-      "regionalDevelopment": "區域發展"
+      "regionalDevelopment": "區域發展",
+      "moderationHistory": "審核紀錄"
     },
     "actionFailed": "編輯操作失敗",
     "sectionErrorTitle": "無法載入此區段",
@@ -9802,6 +9803,82 @@
       "approved": "已核准",
       "rejected": "已拒絕",
       "withdrawn": "已撤回"
+    },
+    "pageAggregationTruncated": "由於路徑彙總已達安全上限，頁面總計無法顯示為完整結果。列出的頁面並不完整。",
+    "notifications": {
+      "title": "通知",
+      "countAria": "通知，{count} 則",
+      "loading": "正在載入通知…",
+      "empty": "沒有通知",
+      "error": "無法載入編輯通知。",
+      "clearError": "無法清除通知。",
+      "clearAll": "清除通知",
+      "clearOne": "清除 {title}",
+      "types": {
+        "initiative_published": "新的標準倡議",
+        "public_choice_published": "新的 Public Choice 選舉",
+        "initiative_republished": "倡議已更新",
+        "public_choice_republished": "Public Choice 選舉已更新",
+        "country_people_changed": "團隊與合作夥伴已更新"
+      },
+      "descriptions": {
+        "initiative_published": "您所負責國家已發布一項標準倡議。",
+        "public_choice_published": "您所負責國家已發布一場 Public Choice 選舉。",
+        "initiative_republished": "您所負責國家的一項標準倡議已重新發布。",
+        "public_choice_republished": "您所負責國家的一場 Public Choice 選舉已重新發布。",
+        "country_people_changed": "您所負責國家的公開團隊與合作夥伴資料已變更。"
+      },
+      "severity": {
+        "info": "資訊",
+        "warning": "警告"
+      }
+    },
+    "history": {
+      "hint": "此紀錄僅顯示您本人在目前授權國家的已記錄編輯操作。缺少的歷史資料會標示為未記錄。",
+      "actionType": "操作類型",
+      "allActions": "全部操作",
+      "from": "開始",
+      "to": "結束",
+      "when": "日期與時間",
+      "object": "受影響對象",
+      "reason": "原因",
+      "outcome": "結果",
+      "territory": "地區",
+      "empty": "沒有符合這些篩選條件的已記錄編輯操作。",
+      "notRecorded": "未記錄",
+      "territoryNotRecorded": "未記錄地區",
+      "actions": {
+        "editor_moderation_block": "已封鎖內容",
+        "editor_moderation_unblock": "已解除封鎖內容",
+        "editor_initiative_update": "已更新倡議",
+        "editor_initiative_republish": "已重新發布倡議",
+        "editor_public_choice_update": "已更新選舉",
+        "editor_public_choice_republish": "已重新發布選舉",
+        "editor_public_choice_candidate_update": "已更新候選人",
+        "country_affiliation_create": "已建立團隊與合作夥伴資料",
+        "country_affiliation_update": "已更新團隊與合作夥伴資料",
+        "country_affiliation_activate": "已啟用團隊與合作夥伴資料",
+        "country_affiliation_deactivate": "已停用團隊與合作夥伴資料",
+        "country_affiliation_delete": "已移除團隊與合作夥伴資料",
+        "media_resource_create": "已建立媒體資源",
+        "media_resource_update": "已更新媒體資源",
+        "media_resource_activate": "已啟用媒體資源",
+        "media_resource_deactivate": "已停用媒體資源",
+        "media_resource_delete": "已移除媒體資源",
+        "beta_invite_create": "已建立測試邀請",
+        "beta_invite_revoke": "已撤銷測試邀請",
+        "blog_publish": "已發布文章",
+        "blog_publish_after_safety_review": "安全審查後已發布",
+        "blog_archive": "已封存文章",
+        "blog_draft_discarded": "已捨棄草稿",
+        "blog_update_published": "已更新文章",
+        "blog_published_correction_started": "已開始文章更正",
+        "blog_comment_moderate": "已審核留言",
+        "author_block": "已封鎖作者",
+        "author_unblock": "已解除封鎖作者",
+        "publication_block": "已封鎖文章",
+        "publication_unblock": "已解除封鎖文章"
+      }
     }
   }
 }

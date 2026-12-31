@@ -9620,7 +9620,8 @@
       "pageViews": "Pages vues",
       "civicActivity": "Activité civique",
       "geoDevelopment": "Développement géographique",
-      "regionalDevelopment": "Développement régional"
+      "regionalDevelopment": "Développement régional",
+      "moderationHistory": "Historique de modération"
     },
     "actionFailed": "L'action de l'éditeur a échoué",
     "sectionErrorTitle": "Impossible de charger cette section",
@@ -9802,6 +9803,82 @@
       "approved": "Approuvée",
       "rejected": "Refusée",
       "withdrawn": "Retirée"
+    },
+    "pageAggregationTruncated": "Les totaux de pages sont indisponibles car l’agrégation bornée des chemins a atteint sa limite de sécurité. Les pages listées sont incomplètes.",
+    "notifications": {
+      "title": "Notifications",
+      "countAria": "Notifications, {count}",
+      "loading": "Chargement des notifications…",
+      "empty": "Aucune notification",
+      "error": "Impossible de charger les notifications de l’éditeur.",
+      "clearError": "Impossible d’effacer la notification.",
+      "clearAll": "Effacer les notifications",
+      "clearOne": "Effacer {title}",
+      "types": {
+        "initiative_published": "Nouvelle initiative standard",
+        "public_choice_published": "Nouvelle élection Public Choice",
+        "initiative_republished": "Initiative mise à jour",
+        "public_choice_republished": "Élection Public Choice mise à jour",
+        "country_people_changed": "Équipe et partenaires mis à jour"
+      },
+      "descriptions": {
+        "initiative_published": "Une initiative standard a été publiée dans votre pays assigné.",
+        "public_choice_published": "Une élection Public Choice a été publiée dans votre pays assigné.",
+        "initiative_republished": "Une initiative standard de votre pays assigné a été republiée.",
+        "public_choice_republished": "Une élection Public Choice de votre pays assigné a été republiée.",
+        "country_people_changed": "Une fiche publique Équipe et partenaires de votre pays assigné a changé."
+      },
+      "severity": {
+        "info": "Information",
+        "warning": "Avertissement"
+      }
+    },
+    "history": {
+      "hint": "Cet historique affiche uniquement vos actions d’éditeur enregistrées pour le pays actuellement autorisé. Les informations historiques manquantes sont indiquées comme non enregistrées.",
+      "actionType": "Type d’action",
+      "allActions": "Toutes les actions",
+      "from": "Du",
+      "to": "Au",
+      "when": "Date et heure",
+      "object": "Objet concerné",
+      "reason": "Motif",
+      "outcome": "Résultat",
+      "territory": "Territoire",
+      "empty": "Aucune action d’éditeur enregistrée ne correspond à ces filtres.",
+      "notRecorded": "Non enregistré",
+      "territoryNotRecorded": "Le territoire n’a pas été enregistré",
+      "actions": {
+        "editor_moderation_block": "Contenu bloqué",
+        "editor_moderation_unblock": "Contenu débloqué",
+        "editor_initiative_update": "Initiative mise à jour",
+        "editor_initiative_republish": "Initiative republiée",
+        "editor_public_choice_update": "Élection mise à jour",
+        "editor_public_choice_republish": "Élection republiée",
+        "editor_public_choice_candidate_update": "Candidat mis à jour",
+        "country_affiliation_create": "Fiche Équipe et partenaires créée",
+        "country_affiliation_update": "Fiche Équipe et partenaires mise à jour",
+        "country_affiliation_activate": "Fiche Équipe et partenaires activée",
+        "country_affiliation_deactivate": "Fiche Équipe et partenaires désactivée",
+        "country_affiliation_delete": "Fiche Équipe et partenaires supprimée",
+        "media_resource_create": "Ressource média créée",
+        "media_resource_update": "Ressource média mise à jour",
+        "media_resource_activate": "Ressource média activée",
+        "media_resource_deactivate": "Ressource média désactivée",
+        "media_resource_delete": "Ressource média supprimée",
+        "beta_invite_create": "Invitation bêta créée",
+        "beta_invite_revoke": "Invitation bêta révoquée",
+        "blog_publish": "Publication publiée",
+        "blog_publish_after_safety_review": "Publié après examen de sécurité",
+        "blog_archive": "Publication archivée",
+        "blog_draft_discarded": "Brouillon abandonné",
+        "blog_update_published": "Publication mise à jour",
+        "blog_published_correction_started": "Correction de publication commencée",
+        "blog_comment_moderate": "Commentaire modéré",
+        "author_block": "Auteur bloqué",
+        "author_unblock": "Auteur débloqué",
+        "publication_block": "Publication bloquée",
+        "publication_unblock": "Publication débloquée"
+      }
     }
   }
 }

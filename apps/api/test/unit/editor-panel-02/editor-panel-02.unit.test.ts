@@ -91,13 +91,13 @@ describe("HU-EDITOR-PANEL-02 — capability contracts", () => {
     assert.ok(EDITOR_COUNTRY_ONLY_CAPABILITY_IDS.includes("ANALYTICS_TRAFFIC_READ"));
     assert.ok(EDITOR_ACTIVATED_PANEL_CAPABILITY_IDS.includes("DIRECTORY_READ"));
     assert.equal(EDITOR_ACTIVATED_PANEL_CAPABILITY_IDS.includes("ANALYTICS_TRAFFIC_READ"), true);
-    assert.equal(EDITOR_ACTIVATED_PANEL_CAPABILITY_IDS.includes("MODERATION_HISTORY_READ"), false);
+    assert.equal(EDITOR_ACTIVATED_PANEL_CAPABILITY_IDS.includes("MODERATION_HISTORY_READ"), true);
 
     const panel = readRepo("apps/api/src/modules/editor-grants/editor-panel.service.ts");
     assert.match(panel, /DIRECTORY_READ/);
     assert.match(panel, /toolId: "analytics"/);
     assert.match(panel, /toolId: "geo-development"/);
-    assert.doesNotMatch(panel, /toolId: "moderation-history"/);
+    assert.match(panel, /toolId: "moderation-history"/);
   });
 
   it("rejects country-only capabilities on non-COUNTRY grants", () => {

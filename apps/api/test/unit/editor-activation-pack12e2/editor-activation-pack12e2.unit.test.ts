@@ -17,10 +17,14 @@ function readRepo(relativePath: string): string {
 }
 
 describe("Pack 12E2 — notification + projection contracts", () => {
-  it("reuses member_notifications; does not invent editor_notifications", () => {
+  it("keeps grant-lifecycle alerts on member_notifications and isolates Editor Panel inbox rows", () => {
     assert.equal(MONGO_COLLECTIONS.memberNotifications, "member_notifications");
+    assert.equal(MONGO_COLLECTIONS.editorNotifications, "editor_notifications");
+    assert.equal(MONGO_COLLECTIONS.adminNotifications, "admin_notifications");
     const collections = readRepo("apps/api/src/infrastructure/mongodb/mongo-collections.ts");
-    assert.doesNotMatch(collections, /editor_notifications/);
+    assert.match(collections, /memberNotifications: "member_notifications"/);
+    assert.match(collections, /editorNotifications: "editor_notifications"/);
+    assert.match(collections, /adminNotifications: "admin_notifications"/);
     assert.match(
       readRepo("apps/api/src/modules/editor-grants/editor-grant-notifications.ts"),
       /createNotification/,

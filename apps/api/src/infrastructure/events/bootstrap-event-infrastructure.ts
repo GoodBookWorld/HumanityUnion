@@ -8,6 +8,7 @@ import { registerInitiativePetitionOpenCompletionHandler } from "../../modules/i
 import { registerBlogPublicationDeliveryHandlers } from "../../modules/blog/blog-publication-delivery.index.js";
 import { registerBlogAdminSubscriberMessageHandlers } from "../../modules/blog/blog-subscription-admin-message.index.js";
 import { registerAdminNotificationHandlers } from "../../modules/admin-notifications/index.js";
+import { registerEditorNotificationHandlers } from "../../modules/editor-notifications/index.js";
 import { registerContentTranslationWarmHandlers } from "../../modules/language/content-translation-warm-consumer.js";
 import { registerInitiativeSocialPreviewHandlers } from "../../modules/social-preview/social-preview-lifecycle.js";
 import { startOutboxDispatcher } from "../outbox/outbox.dispatcher.js";
@@ -38,6 +39,7 @@ export async function bootstrapEventInfrastructure(): Promise<void> {
   registerBlogPublicationDeliveryHandlers();
   registerBlogAdminSubscriberMessageHandlers();
   registerAdminNotificationHandlers();
+  registerEditorNotificationHandlers();
   registerContentTranslationWarmHandlers();
   registerInitiativeSocialPreviewHandlers();
   startOutboxDispatcher();

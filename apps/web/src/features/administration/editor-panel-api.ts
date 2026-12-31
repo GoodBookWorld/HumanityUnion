@@ -26,7 +26,8 @@ export type EditorPanelToolId =
   | "directory"
   | "analytics"
   | "geo-development"
-  | "regional-development";
+  | "regional-development"
+  | "moderation-history";
 
 export interface EditorPanelStatistic {
   readonly toolId: EditorPanelToolId;

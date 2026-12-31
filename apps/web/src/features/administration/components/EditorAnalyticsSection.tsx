@@ -168,6 +168,9 @@ export function EditorAnalyticsSection({
         <>
           <p className="hu-caption">{t("contentTerritoryHint")}</p>
           <p className="hu-caption">{t("pageHistoryHint")}</p>
+          {pages.pathAggregationTruncated ? (
+            <p className="hu-caption">{t("pageAggregationTruncated")}</p>
+          ) : null}
           <ul className="editor-panel__stats">
             <li>
               <span>{t("countryPageViews")}</span>

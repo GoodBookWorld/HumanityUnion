@@ -9620,7 +9620,8 @@
       "pageViews": "צפיות בדפים",
       "civicActivity": "פעילות אזרחית",
       "geoDevelopment": "פיתוח גאוגרפי",
-      "regionalDevelopment": "פיתוח אזורי"
+      "regionalDevelopment": "פיתוח אזורי",
+      "moderationHistory": "היסטוריית פיקוח"
     },
     "actionFailed": "פעולת העורך נכשלה",
     "sectionErrorTitle": "לא ניתן לטעון מדור זה",
@@ -9802,6 +9803,82 @@
       "approved": "אושר",
       "rejected": "נדחה",
       "withdrawn": "נמשך"
+    },
+    "pageAggregationTruncated": "סיכומי העמודים אינם זמינים כי צבירת הנתיבים המוגבלת הגיעה למגבלת הבטיחות. רשימת העמודים אינה מלאה.",
+    "notifications": {
+      "title": "התראות",
+      "countAria": "התראות, {count}",
+      "loading": "טוען התראות…",
+      "empty": "אין התראות",
+      "error": "לא ניתן לטעון את התראות העורך.",
+      "clearError": "לא ניתן לנקות את ההתראה.",
+      "clearAll": "נקה התראות",
+      "clearOne": "נקה {title}",
+      "types": {
+        "initiative_published": "יוזמה רגילה חדשה",
+        "public_choice_published": "בחירות Public Choice חדשות",
+        "initiative_republished": "היוזמה עודכנה",
+        "public_choice_republished": "בחירות Public Choice עודכנו",
+        "country_people_changed": "הצוות והשותפים עודכנו"
+      },
+      "descriptions": {
+        "initiative_published": "יוזמה רגילה פורסמה במדינה שהוקצתה לך.",
+        "public_choice_published": "בחירות Public Choice פורסמו במדינה שהוקצתה לך.",
+        "initiative_republished": "יוזמה רגילה במדינה שהוקצתה לך פורסמה מחדש.",
+        "public_choice_republished": "בחירות Public Choice במדינה שהוקצתה לך פורסמו מחדש.",
+        "country_people_changed": "רשומת צוות ושותפים ציבורית במדינה שהוקצתה לך השתנתה."
+      },
+      "severity": {
+        "info": "מידע",
+        "warning": "אזהרה"
+      }
+    },
+    "history": {
+      "hint": "היסטוריה זו מציגה רק את פעולות העורך המתועדות שלך עבור המדינה המורשית כעת. פרטים היסטוריים חסרים מסומנים כלא תועדו.",
+      "actionType": "סוג פעולה",
+      "allActions": "כל הפעולות",
+      "from": "מתאריך",
+      "to": "עד תאריך",
+      "when": "תאריך ושעה",
+      "object": "האובייקט המושפע",
+      "reason": "סיבה",
+      "outcome": "תוצאה",
+      "territory": "טריטוריה",
+      "empty": "אין פעולות עורך מתועדות התואמות למסננים אלה.",
+      "notRecorded": "לא תועד",
+      "territoryNotRecorded": "הטריטוריה לא תועדה",
+      "actions": {
+        "editor_moderation_block": "התוכן נחסם",
+        "editor_moderation_unblock": "חסימת התוכן הוסרה",
+        "editor_initiative_update": "היוזמה עודכנה",
+        "editor_initiative_republish": "היוזמה פורסמה מחדש",
+        "editor_public_choice_update": "הבחירות עודכנו",
+        "editor_public_choice_republish": "הבחירות פורסמו מחדש",
+        "editor_public_choice_candidate_update": "המועמד עודכן",
+        "country_affiliation_create": "נוצרה רשומת צוות ושותפים",
+        "country_affiliation_update": "רשומת צוות ושותפים עודכנה",
+        "country_affiliation_activate": "רשומת צוות ושותפים הופעלה",
+        "country_affiliation_deactivate": "רשומת צוות ושותפים הושבתה",
+        "country_affiliation_delete": "רשומת צוות ושותפים הוסרה",
+        "media_resource_create": "נוצר משאב מדיה",
+        "media_resource_update": "משאב מדיה עודכן",
+        "media_resource_activate": "משאב מדיה הופעל",
+        "media_resource_deactivate": "משאב מדיה הושבת",
+        "media_resource_delete": "משאב מדיה הוסר",
+        "beta_invite_create": "נוצרה הזמנת בטא",
+        "beta_invite_revoke": "הזמנת בטא בוטלה",
+        "blog_publish": "הפרסום פורסם",
+        "blog_publish_after_safety_review": "פורסם לאחר בדיקת בטיחות",
+        "blog_archive": "הפרסום הועבר לארכיון",
+        "blog_draft_discarded": "הטיוטה נמחקה",
+        "blog_update_published": "הפרסום עודכן",
+        "blog_published_correction_started": "החל תיקון הפרסום",
+        "blog_comment_moderate": "התגובה עברה פיקוח",
+        "author_block": "המחבר נחסם",
+        "author_unblock": "חסימת המחבר הוסרה",
+        "publication_block": "הפרסום נחסם",
+        "publication_unblock": "חסימת הפרסום הוסרה"
+      }
     }
   }
 }

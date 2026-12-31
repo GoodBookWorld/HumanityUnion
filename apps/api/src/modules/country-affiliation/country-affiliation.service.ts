@@ -312,6 +312,17 @@ export async function createAdminCountryAffiliation(
     targetId: entry.entryId,
     afterSummary: summarizeEntry(entry),
   });
+  void import("../editor-notifications/editor-notification.service.js")
+    .then(({ projectEditorNotificationForCountryPeopleChange }) =>
+      projectEditorNotificationForCountryPeopleChange({
+        countryCode: entry.countryCode,
+        entryId: entry.entryId,
+        updatedAt: entry.updatedAt,
+        action: "create",
+        targetLabel: entry.name,
+      }),
+    )
+    .catch(() => undefined);
   return entry;
 }
 
@@ -377,6 +388,17 @@ export async function updateAdminCountryAffiliation(
     beforeSummary: summarizeEntry(existing),
     afterSummary: summarizeEntry(entry),
   });
+  void import("../editor-notifications/editor-notification.service.js")
+    .then(({ projectEditorNotificationForCountryPeopleChange }) =>
+      projectEditorNotificationForCountryPeopleChange({
+        countryCode: entry.countryCode,
+        entryId: entry.entryId,
+        updatedAt: entry.updatedAt,
+        action: "update",
+        targetLabel: entry.name,
+      }),
+    )
+    .catch(() => undefined);
   return entry;
 }
 
@@ -406,6 +428,17 @@ export async function activateAdminCountryAffiliation(input: {
     beforeSummary: summarizeEntry(existing),
     afterSummary: summarizeEntry(entry),
   });
+  void import("../editor-notifications/editor-notification.service.js")
+    .then(({ projectEditorNotificationForCountryPeopleChange }) =>
+      projectEditorNotificationForCountryPeopleChange({
+        countryCode: entry.countryCode,
+        entryId: entry.entryId,
+        updatedAt: entry.updatedAt,
+        action: "activate",
+        targetLabel: entry.name,
+      }),
+    )
+    .catch(() => undefined);
   return entry;
 }
 
@@ -435,6 +468,17 @@ export async function deactivateAdminCountryAffiliation(input: {
     beforeSummary: summarizeEntry(existing),
     afterSummary: summarizeEntry(entry),
   });
+  void import("../editor-notifications/editor-notification.service.js")
+    .then(({ projectEditorNotificationForCountryPeopleChange }) =>
+      projectEditorNotificationForCountryPeopleChange({
+        countryCode: entry.countryCode,
+        entryId: entry.entryId,
+        updatedAt: entry.updatedAt,
+        action: "deactivate",
+        targetLabel: entry.name,
+      }),
+    )
+    .catch(() => undefined);
   return entry;
 }
 

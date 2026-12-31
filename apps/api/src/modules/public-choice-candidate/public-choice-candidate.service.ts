@@ -599,5 +599,29 @@ export async function updatePublicChoiceCandidateAsAdmin(input: {
     updatedAt: new Date().toISOString(),
   };
 
-  return projectCandidate(await updatePublicChoiceCandidate(updated), initiative, null);
+  const projected = projectCandidate(await updatePublicChoiceCandidate(updated), initiative, null);
+  if (user.role !== "admin") {
+    const { record } = await import("../administration/audit.service.js");
+    const { resolveEditorActionAuditContext } = await import(
+      "../editor-grants/editor-action-audit.js"
+    );
+    const auditContext = await resolveEditorActionAuditContext(input.actorUserId);
+    await record({
+      actorParticipantId: user.memberId,
+      action: "editor.public_choice.candidate.update",
+      targetType: "public_choice_candidate",
+      targetId: updated.candidateId,
+      afterSummary: "candidate.updated=true",
+      ...(auditContext
+        ? {
+            actorEditorGrantId: auditContext.actorEditorGrantId,
+            actionTimeScopeLevel: auditContext.actionTimeScopeLevel,
+            ...(auditContext.actionTimeCountryCode
+              ? { actionTimeCountryCode: auditContext.actionTimeCountryCode }
+              : {}),
+          }
+        : {}),
+    });
+  }
+  return projected;
 }

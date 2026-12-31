@@ -9620,7 +9620,8 @@
       "pageViews": "Vistas de página",
       "civicActivity": "Actividad cívica",
       "geoDevelopment": "Desarrollo geográfico",
-      "regionalDevelopment": "Desarrollo regional"
+      "regionalDevelopment": "Desarrollo regional",
+      "moderationHistory": "Historial de moderación"
     },
     "actionFailed": "La acción del editor falló",
     "sectionErrorTitle": "No se pudo cargar esta sección",
@@ -9802,6 +9803,82 @@
       "approved": "Aprobada",
       "rejected": "Rechazada",
       "withdrawn": "Retirada"
+    },
+    "pageAggregationTruncated": "Los totales de páginas no están disponibles porque la agregación limitada de rutas alcanzó el límite de seguridad. Las páginas listadas están incompletas.",
+    "notifications": {
+      "title": "Notificaciones",
+      "countAria": "Notificaciones, {count}",
+      "loading": "Cargando notificaciones…",
+      "empty": "No hay notificaciones",
+      "error": "No se pudieron cargar las notificaciones del editor.",
+      "clearError": "No se pudo borrar la notificación.",
+      "clearAll": "Borrar notificaciones",
+      "clearOne": "Borrar {title}",
+      "types": {
+        "initiative_published": "Nueva iniciativa estándar",
+        "public_choice_published": "Nueva elección Public Choice",
+        "initiative_republished": "Iniciativa actualizada",
+        "public_choice_republished": "Elección Public Choice actualizada",
+        "country_people_changed": "Equipo y socios actualizados"
+      },
+      "descriptions": {
+        "initiative_published": "Se publicó una iniciativa estándar en su país asignado.",
+        "public_choice_published": "Se publicó una elección Public Choice en su país asignado.",
+        "initiative_republished": "Se volvió a publicar una iniciativa estándar en su país asignado.",
+        "public_choice_republished": "Se volvió a publicar una elección Public Choice en su país asignado.",
+        "country_people_changed": "Cambió una ficha pública de Equipo y socios de su país asignado."
+      },
+      "severity": {
+        "info": "Información",
+        "warning": "Advertencia"
+      }
+    },
+    "history": {
+      "hint": "Este historial muestra solo sus acciones de editor registradas para el país actualmente autorizado. Los datos históricos ausentes se marcan como no registrados.",
+      "actionType": "Tipo de acción",
+      "allActions": "Todas las acciones",
+      "from": "Desde",
+      "to": "Hasta",
+      "when": "Fecha y hora",
+      "object": "Objeto afectado",
+      "reason": "Motivo",
+      "outcome": "Resultado",
+      "territory": "Territorio",
+      "empty": "Ninguna acción de editor registrada coincide con estos filtros.",
+      "notRecorded": "No registrado",
+      "territoryNotRecorded": "El territorio no fue registrado",
+      "actions": {
+        "editor_moderation_block": "Contenido bloqueado",
+        "editor_moderation_unblock": "Contenido desbloqueado",
+        "editor_initiative_update": "Iniciativa actualizada",
+        "editor_initiative_republish": "Iniciativa republicada",
+        "editor_public_choice_update": "Elección actualizada",
+        "editor_public_choice_republish": "Elección republicada",
+        "editor_public_choice_candidate_update": "Candidato actualizado",
+        "country_affiliation_create": "Ficha de Equipo y socios creada",
+        "country_affiliation_update": "Ficha de Equipo y socios actualizada",
+        "country_affiliation_activate": "Ficha de Equipo y socios activada",
+        "country_affiliation_deactivate": "Ficha de Equipo y socios desactivada",
+        "country_affiliation_delete": "Ficha de Equipo y socios eliminada",
+        "media_resource_create": "Recurso multimedia creado",
+        "media_resource_update": "Recurso multimedia actualizado",
+        "media_resource_activate": "Recurso multimedia activado",
+        "media_resource_deactivate": "Recurso multimedia desactivado",
+        "media_resource_delete": "Recurso multimedia eliminado",
+        "beta_invite_create": "Invitación beta creada",
+        "beta_invite_revoke": "Invitación beta revocada",
+        "blog_publish": "Publicación publicada",
+        "blog_publish_after_safety_review": "Publicado tras revisión de seguridad",
+        "blog_archive": "Publicación archivada",
+        "blog_draft_discarded": "Borrador descartado",
+        "blog_update_published": "Publicación actualizada",
+        "blog_published_correction_started": "Corrección de publicación iniciada",
+        "blog_comment_moderate": "Comentario moderado",
+        "author_block": "Autor bloqueado",
+        "author_unblock": "Autor desbloqueado",
+        "publication_block": "Publicación bloqueada",
+        "publication_unblock": "Publicación desbloqueada"
+      }
     }
   }
 }

@@ -44,6 +44,11 @@ export const ADMINISTRATION_AUDIT_ACTIONS: readonly AdministrationAuditAction[] 
   "public_choice.candidate.unblock",
   "editor.moderation.block",
   "editor.moderation.unblock",
+  "editor.initiative.update",
+  "editor.initiative.republish",
+  "editor.public_choice.update",
+  "editor.public_choice.republish",
+  "editor.public_choice.candidate.update",
   "media_resource.create",
   "media_resource.update",
   "media_resource.activate",
@@ -140,10 +145,10 @@ export function deriveAdminAuditCategory(action: AdministrationAuditAction): Adm
   ) {
     return "publishing";
   }
-  if (action.startsWith("initiative.")) {
+  if (action.startsWith("initiative.") || action.startsWith("editor.initiative.")) {
     return "initiatives";
   }
-  if (action.startsWith("public_choice.")) {
+  if (action.startsWith("public_choice.") || action.startsWith("editor.public_choice.")) {
     return "public_choice";
   }
   if (action.startsWith("platform.") || action.startsWith("media_resource.")) {

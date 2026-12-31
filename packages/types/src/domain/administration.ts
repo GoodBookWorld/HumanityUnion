@@ -137,6 +137,11 @@ export type AdministrationAuditAction =
   | "public_choice.candidate.unblock"
   | "editor.moderation.block"
   | "editor.moderation.unblock"
+  | "editor.initiative.update"
+  | "editor.initiative.republish"
+  | "editor.public_choice.update"
+  | "editor.public_choice.republish"
+  | "editor.public_choice.candidate.update"
   | "media_resource.create"
   | "media_resource.update"
   | "media_resource.activate"
@@ -209,6 +214,13 @@ export interface AdministrationAuditRecord {
   readonly afterSummary?: string;
   readonly createdAt: string;
   readonly correlationId?: string;
+  /** HU-EDITOR-PANEL-04 — grant identity captured at action time. */
+  readonly actorEditorGrantId?: string;
+  /** HU-EDITOR-PANEL-04 — authoritative grant territory captured at action time. */
+  readonly actionTimeScopeLevel?: "WORLD" | "COUNTRY" | "REGION" | "CITY";
+  readonly actionTimeCountryCode?: string;
+  readonly actionTimeRegionCode?: string;
+  readonly actionTimeCommunityCode?: string;
 }
 
 export interface AdministrationAuditAppendInput {
@@ -221,6 +233,11 @@ export interface AdministrationAuditAppendInput {
   readonly beforeSummary?: string;
   readonly afterSummary?: string;
   readonly correlationId?: string;
+  readonly actorEditorGrantId?: string;
+  readonly actionTimeScopeLevel?: "WORLD" | "COUNTRY" | "REGION" | "CITY";
+  readonly actionTimeCountryCode?: string;
+  readonly actionTimeRegionCode?: string;
+  readonly actionTimeCommunityCode?: string;
 }
 
 /** Pack 23E.3 — derived audit browser category (not persisted). */

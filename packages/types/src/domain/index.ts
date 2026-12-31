@@ -2343,6 +2343,21 @@ export {
   EDITOR_SMALL_GROUP_THRESHOLD,
 } from "./editor-analytics.js";
 export type {
+  AdminEditorActivityItem,
+  AdminEditorActivityResponse,
+  EditorModerationHistoryItem,
+  EditorModerationHistoryResponse,
+  EditorNotification,
+  EditorNotificationCountResponse,
+  EditorNotificationListResponse,
+  EditorNotificationSeverity,
+  EditorNotificationType,
+} from "./editor-activity.js";
+export {
+  EDITOR_ACTIVITY_ACTIONS,
+  EDITOR_NOTIFICATION_TYPES,
+} from "./editor-activity.js";
+export type {
   SeoPageOverride,
   SeoPageOverrideFamily,
   SeoPageOverrideFields,

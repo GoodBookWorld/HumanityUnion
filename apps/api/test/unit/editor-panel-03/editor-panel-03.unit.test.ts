@@ -28,14 +28,14 @@ function readRepo(relativePath: string): string {
 }
 
 describe("HU-EDITOR-PANEL-03 — capability activation and authorization", () => {
-  it("activates 03 read capabilities and keeps 04 inactive", () => {
+  it("activates 03 read capabilities and 04 panel capabilities", () => {
     assert.equal(EDITOR_ACTIVATED_PANEL_CAPABILITY_IDS.includes("ANALYTICS_TRAFFIC_READ"), true);
     assert.equal(EDITOR_ACTIVATED_PANEL_CAPABILITY_IDS.includes("ANALYTICS_PAGES_READ"), true);
     assert.equal(EDITOR_ACTIVATED_PANEL_CAPABILITY_IDS.includes("CIVIC_ACTIVITY_READ"), true);
     assert.equal(EDITOR_ACTIVATED_PANEL_CAPABILITY_IDS.includes("GEO_DEVELOPMENT_READ"), true);
     assert.equal(EDITOR_ACTIVATED_PANEL_CAPABILITY_IDS.includes("RRP_OVERVIEW_READ"), true);
-    assert.equal(EDITOR_ACTIVATED_PANEL_CAPABILITY_IDS.includes("EDITOR_NOTIFICATIONS_READ"), false);
-    assert.equal(EDITOR_ACTIVATED_PANEL_CAPABILITY_IDS.includes("MODERATION_HISTORY_READ"), false);
+    assert.equal(EDITOR_ACTIVATED_PANEL_CAPABILITY_IDS.includes("EDITOR_NOTIFICATIONS_READ"), true);
+    assert.equal(EDITOR_ACTIVATED_PANEL_CAPABILITY_IDS.includes("MODERATION_HISTORY_READ"), true);
   });
 
   it("enforces country grant capability, forged country rejection, and private cache headers", () => {

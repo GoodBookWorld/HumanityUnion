@@ -53,7 +53,8 @@ export type EditorPanelToolId =
   | "directory"
   | "analytics"
   | "geo-development"
-  | "regional-development";
+  | "regional-development"
+  | "moderation-history";
 
 export interface EditorPanelStatistic {
   readonly toolId: EditorPanelToolId;
@@ -250,6 +251,19 @@ function toolsForGrant(input: {
       toolId: "regional-development",
       capability: "RRP_OVERVIEW_READ",
       label: EDITOR_CAPABILITY_LABELS.RRP_OVERVIEW_READ,
+      mutationSupported: false,
+      moderationSupported: false,
+    });
+  }
+  if (
+    caps.has("MODERATION_HISTORY_READ") &&
+    input.scope.level === "COUNTRY" &&
+    input.scope.countryCode
+  ) {
+    tools.push({
+      toolId: "moderation-history",
+      capability: "MODERATION_HISTORY_READ",
+      label: EDITOR_CAPABILITY_LABELS.MODERATION_HISTORY_READ,
       mutationSupported: false,
       moderationSupported: false,
     });
