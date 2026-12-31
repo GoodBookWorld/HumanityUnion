@@ -28,7 +28,7 @@ import {
   formatWebUiCatalogParityReport,
 } from "../apps/api/src/modules/web-ui-message-packs/web-ui-catalog-parity.js";
 import { normalizeLanguageRegistryLocaleKey } from "../packages/types/src/domain/language-registry.js";
-import { isOrdinaryCoverageRequiredPath } from "../packages/types/src/domain/web-ui-coverage-ownership.js";
+import { isLifecycleDiscoverableWebUiPath } from "../packages/types/src/domain/web-ui-coverage-ownership.js";
 
 type Catalog = Readonly<Record<string, unknown>>;
 
@@ -60,7 +60,7 @@ export function discoverWebUiTranslationReview(input: {
   const entries: TranslationReviewCandidate[] = [];
   const skipped: { locale: string; path: string; reason: string }[] = [];
   const paths = [...flattenWebUiCatalogLeaves(input.english).keys()]
-    .filter(isOrdinaryCoverageRequiredPath)
+    .filter(isLifecycleDiscoverableWebUiPath)
     .sort();
   const locales = new Map<string, (typeof input.locales)[number]>();
   for (const locale of input.locales) {

@@ -72,6 +72,16 @@ export const WEB_UI_OTHER_OWNER_PREFIXES = [
  */
 export const WEB_UI_LEGACY_PREFIXES = [] as const;
 
+/**
+ * Restricted Editor-facing catalog keys that remain privileged for
+ * public/Participant readiness, but must still enter discovery and publication.
+ * Admin-only prefixes stay outside this list.
+ */
+export const WEB_UI_EDITOR_FACING_LOCALIZATION_PREFIXES = [
+  "workspace.editorPanel",
+  "editorPanel.",
+] as const;
+
 function matchesPrefix(pathKey: string, prefix: string): boolean {
   if (prefix.endsWith(".")) {
     return pathKey === prefix.slice(0, -1) || pathKey.startsWith(prefix);
@@ -142,6 +152,25 @@ export function classifyWebUiCoveragePath(pathKey: string): WebUiCoverageClassif
 export function isOrdinaryCoverageRequiredPath(pathKey: string): boolean {
   return (
     isPublicReaderWebUiRequiredPath(pathKey) || isParticipantWebUiRequiredPath(pathKey)
+  );
+}
+
+/** True when a path is restricted Editor Panel UI, not Admin-only tooling. */
+export function isEditorFacingWebUiLocalizationPath(pathKey: string): boolean {
+  return WEB_UI_EDITOR_FACING_LOCALIZATION_PREFIXES.some((prefix) =>
+    matchesPrefix(pathKey, prefix),
+  );
+}
+
+/**
+ * Paths eligible for Localization Center discovery and publication.
+ * Ordinary public/Participant keys remain required for language readiness.
+ * Editor-facing keys participate without becoming public or Participant-required.
+ * Admin-only keys stay exempt.
+ */
+export function isLifecycleDiscoverableWebUiPath(pathKey: string): boolean {
+  return (
+    isOrdinaryCoverageRequiredPath(pathKey) || isEditorFacingWebUiLocalizationPath(pathKey)
   );
 }
 

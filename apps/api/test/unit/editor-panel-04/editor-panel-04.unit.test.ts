@@ -12,6 +12,8 @@ import {
   EDITOR_ACTIVITY_ACTIONS,
   EDITOR_NOTIFICATION_TYPES,
   classifyWebUiCoveragePath,
+  isEditorFacingWebUiLocalizationPath,
+  isLifecycleDiscoverableWebUiPath,
   isParticipantWebUiRequiredPath,
   isPublicReaderWebUiRequiredPath,
 } from "@hu/types";
@@ -127,6 +129,8 @@ describe("HU-EDITOR-PANEL-04 — capability activation and isolation", () => {
       assert.equal(classification.kind, "privileged", pathKey);
       assert.equal(isPublicReaderWebUiRequiredPath(pathKey), false, pathKey);
       assert.equal(isParticipantWebUiRequiredPath(pathKey), false, pathKey);
+      assert.equal(isEditorFacingWebUiLocalizationPath(pathKey), true, pathKey);
+      assert.equal(isLifecycleDiscoverableWebUiPath(pathKey), true, pathKey);
     }
   });
 });

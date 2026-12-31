@@ -222,11 +222,14 @@ export {
   WEB_UI_PRIVILEGED_PREFIXES,
   WEB_UI_OTHER_OWNER_PREFIXES,
   WEB_UI_LEGACY_PREFIXES,
+  WEB_UI_EDITOR_FACING_LOCALIZATION_PREFIXES,
   classifyWebUiCoveragePath,
   isWebUiPrivilegedPath,
   isWebUiOtherOwnerPath,
   isWebUiLegacyPath,
   isOrdinaryCoverageRequiredPath,
+  isEditorFacingWebUiLocalizationPath,
+  isLifecycleDiscoverableWebUiPath,
   listUnknownWebUiCoveragePaths,
 } from "./web-ui-coverage-ownership.js";
 export type {

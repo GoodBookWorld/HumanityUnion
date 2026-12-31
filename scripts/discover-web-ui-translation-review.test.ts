@@ -77,7 +77,8 @@ test("shared candidate preparation rejects conflicts and enforces discovery poli
   for (const [changes, reason] of [
     [{ published: { common: { save: undefined } } }, /published/],
     [{ published: { ...input.published, "common.save": "Ancien" } }, /published/],
-    [{ path: "seo.title" }, /ordinary WEB_UI coverage/],
+    [{ path: "seo.title" }, /localization lifecycle coverage/],
+    [{ path: "workspace.administration.title" }, /localization lifecycle coverage/],
     [{ path: "legalPublic.privacy" }, /Privacy Policy/],
     [{ source: "Save at Humanity Union Society" }, /Humanity Union Society/],
     [{ previousSource: "Café", target: " Cafe\u0301 " }, /previous English/],

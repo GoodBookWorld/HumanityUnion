@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
-  isOrdinaryCoverageRequiredPath,
+  isLifecycleDiscoverableWebUiPath,
   normalizeLanguageRegistryLocaleKey,
   type LocalizationLanguagePlan,
   type LocalizationSynchronizationPlan,
@@ -49,7 +49,7 @@ export function readPackagedCatalog(locale: string): {
 export function prepareCatalogSource(messages: unknown, basis: CatalogBasis) {
   const flat = flattenWebUiCatalogLeaves(messages);
   const leaves = [...flat]
-    .filter(([key]) => key && isOrdinaryCoverageRequiredPath(key))
+    .filter(([key]) => key && isLifecycleDiscoverableWebUiPath(key))
     .map(([key, english]) => ({
       key,
       english,

@@ -1,4 +1,4 @@
-import { isOrdinaryCoverageRequiredPath } from "@hu/types";
+import { isLifecycleDiscoverableWebUiPath } from "@hu/types";
 
 import { selectedTranslationProtectionError } from "./plan-selected-packaged-web-ui-updates.js";
 import type { TranslationReviewCandidate } from "./translation-review-evidence.js";
@@ -68,8 +68,8 @@ export function prepareTranslationReviewCandidate({
 }): { candidate: TranslationReviewCandidate | null; reason: string | null } {
   const reject = (reason: string) => ({ candidate: null, reason });
   if (!isSafeTranslationCatalogPath(path)) return reject("unsafe path");
-  if (!isOrdinaryCoverageRequiredPath(path))
-    return reject("path is outside ordinary WEB_UI coverage");
+  if (!isLifecycleDiscoverableWebUiPath(path))
+    return reject("path is outside WEB_UI localization lifecycle coverage");
   if (
     !source.trim() ||
     previousSource?.trim() === "" ||
